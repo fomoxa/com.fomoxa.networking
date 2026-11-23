@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Version | 0.3.4 |
+| Version | 0.3.5 |
 | Unity | 6000.5 or later |
 | Code generation | Windows x64, Linux x64 and macOS Editors |
 | License | Apache-2.0 |
@@ -23,6 +23,7 @@
 - Physics with forces and torques, continuous collision, rays, shape casts, overlaps, contact points and several bodies per network object.
 - WebGL clients through the browser's WebSocket.
 - Debug tools: traffic counters by message, an on-screen statistics display, a simulator for latency and packet loss, and reports of how far prediction corrections move objects.
+- A choice to keep a client connected after its message made a server handler throw, and a warning in Development builds when a state change is not sent because `SetStateDirty()` was not called.
 
 ## Installation
 
