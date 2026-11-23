@@ -30,6 +30,7 @@ namespace Fomoxa.Unity
         [SerializeField] private bool logSendDropped = true;
         [SerializeField] private bool logReceiveDropped = true;
         [SerializeField] private bool collectStatistics;
+        [SerializeField] private float stateMarkWarningSeconds = 2f;
         [SerializeField] private int maxReconnectRetries = -1;
         [SerializeField] private float reconnectIntervalSeconds = 0.5f;
         [SerializeField] private float handshakeTimeoutSeconds = 5f;
@@ -52,6 +53,10 @@ namespace Fomoxa.Unity
         [SerializeField] private NetworkPhysics physics;
 
         private PlayerLoopSystem.UpdateFunction frameStart;
+
+        internal static bool? DebugBuildOverride { get; set; }
+
+        private static bool StateMarkCheckRuns => DebugBuildOverride ?? Debug.isDebugBuild;
         private UnityServerSceneHost serverScenes;
         private UnityServerEntityBackend serverBackend;
         private UnityClientEntityBackend clientBackend;
@@ -126,6 +131,7 @@ namespace Fomoxa.Unity
                 LogSendDropped = logSendDropped,
                 LogReceiveDropped = logReceiveDropped,
                 CollectStatistics = collectStatistics,
+                StateMarkWarning = TimeSpan.FromSeconds(StateMarkCheckRuns ? Math.Max(0f, stateMarkWarningSeconds) : 0f),
                 MaxReconnectRetries = maxReconnectRetries,
                 ReconnectInterval = TimeSpan.FromSeconds(reconnectIntervalSeconds),
                 HandshakeTimeout = TimeSpan.FromSeconds(handshakeTimeoutSeconds),

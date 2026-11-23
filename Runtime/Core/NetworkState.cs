@@ -169,6 +169,10 @@ namespace Fomoxa.Networking
 
         public bool OutOfSync { get; private set; }
 
+        public TimeSpan? UnmarkedSince { get; set; }
+
+        public bool MarkWarned { get; set; }
+
         private ReadOnlyMemory<byte> Received => new ReadOnlyMemory<byte>(received, 0, receivedLength);
 
         public void MarkDirty()
@@ -199,6 +203,8 @@ namespace Fomoxa.Networking
             Keep(current, ref sent, ref sentLength);
             return true;
         }
+
+        public bool MatchesSent() => Encode().Span.SequenceEqual(Sent.Span);
 
         public void Validate(ReadOnlyMemory<byte> bytes)
         {

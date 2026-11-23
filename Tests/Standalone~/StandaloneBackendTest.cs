@@ -35,6 +35,7 @@ namespace Fomoxa.Networking.Standalone.Tests
         private StandaloneBehaviours behaviours;
         private List<ObjectMismatchArgs> mismatches;
         private List<Exception> logged;
+        private List<string> warnings;
 
         [SetUp]
         public void SetUp()
@@ -53,6 +54,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             serverPrefabs.Register(PlayerPrefabId, PlayerFingerprint, () => new StandaloneEntity(PlayerPrefabId, new[] { new CounterBehaviour() }));
             mismatches = new List<ObjectMismatchArgs>();
             logged = new List<Exception>();
+            warnings = new List<string>();
         }
 
         [TearDown]
@@ -447,6 +449,112 @@ namespace Fomoxa.Networking.Standalone.Tests
         }
 
         [Test]
+        public void AStateChangedWithoutAMarkLongerThanTheThresholdIsReportedOnceAndNotSent()
+        {
+            clientPrefabs.Register(PlayerPrefabId, PlayerFingerprint, () => new StandaloneEntity(PlayerPrefabId, new[] { new MarkedCounter() }));
+            Connect(new NetworkSettings { StateMarkWarning = TimeSpan.FromSeconds(1) });
+            var counter = new MarkedCounter();
+            var player = new StandaloneEntity(PlayerPrefabId, new[] { counter });
+            server.ServerManager.Spawn(player);
+            Run(5);
+            var onClient = (MarkedCounter)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviours[0];
+
+            counter.State.Value = 3;
+            Run(20);
+
+            CollectionAssert.IsEmpty(warnings);
+
+            Run(20);
+
+            Assert.AreEqual(1, warnings.Count);
+            StringAssert.Contains($"MarkedCounter on object {player.Record.ObjectId} (prefab 0x{PlayerPrefabId:X8})", warnings[0]);
+            StringAssert.Contains("without SetStateDirty()", warnings[0]);
+
+            Run(60);
+
+            Assert.AreEqual(1, warnings.Count);
+            Assert.AreEqual(0, onClient.State.Value);
+        }
+
+        [Test]
+        public void AStateMarkedWithinTheThresholdIsNotReported()
+        {
+            clientPrefabs.Register(PlayerPrefabId, PlayerFingerprint, () => new StandaloneEntity(PlayerPrefabId, new[] { new MarkedCounter() }));
+            Connect(new NetworkSettings { StateMarkWarning = TimeSpan.FromSeconds(1) });
+            var counter = new MarkedCounter();
+            var player = new StandaloneEntity(PlayerPrefabId, new[] { counter });
+            server.ServerManager.Spawn(player);
+            Run(5);
+
+            for (int round = 0; round < 6; round++)
+            {
+                counter.State.Value++;
+                Run(20);
+                counter.MarkChanged();
+                Run(1);
+            }
+
+            CollectionAssert.IsEmpty(warnings);
+            var onClient = (MarkedCounter)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviours[0];
+            Assert.AreEqual(6, onClient.State.Value);
+        }
+
+        [Test]
+        public void AStateThatReturnsToTheSentValueRestartsTheCount()
+        {
+            clientPrefabs.Register(PlayerPrefabId, PlayerFingerprint, () => new StandaloneEntity(PlayerPrefabId, new[] { new MarkedCounter() }));
+            Connect(new NetworkSettings { StateMarkWarning = TimeSpan.FromSeconds(1) });
+            var counter = new MarkedCounter();
+            var player = new StandaloneEntity(PlayerPrefabId, new[] { counter });
+            server.ServerManager.Spawn(player);
+            Run(5);
+
+            for (int round = 0; round < 4; round++)
+            {
+                counter.State.Value = 9;
+                Run(20);
+                counter.State.Value = 0;
+                Run(1);
+            }
+
+            CollectionAssert.IsEmpty(warnings);
+        }
+
+        [Test]
+        public void AStateMarkedWhileTheObjectHasNoObserversIsNotReported()
+        {
+            clientPrefabs.Register(PlayerPrefabId, PlayerFingerprint, () => new StandaloneEntity(PlayerPrefabId, new[] { new MarkedCounter() }));
+            Connect(new NetworkSettings { StateMarkWarning = TimeSpan.FromSeconds(1) });
+            server.ServerManager.ObserverRule = new SwitchRule();
+            var counter = new MarkedCounter();
+            var player = new StandaloneEntity(PlayerPrefabId, new[] { counter });
+            server.ServerManager.Spawn(player);
+            Run(5);
+
+            counter.State.Value = 7;
+            counter.MarkChanged();
+            Run(60);
+
+            CollectionAssert.IsEmpty(warnings);
+        }
+
+        [Test]
+        public void TheStateMarkCheckIsOffByDefault()
+        {
+            clientPrefabs.Register(PlayerPrefabId, PlayerFingerprint, () => new StandaloneEntity(PlayerPrefabId, new[] { new MarkedCounter() }));
+            Connect();
+            var counter = new MarkedCounter();
+            var player = new StandaloneEntity(PlayerPrefabId, new[] { counter });
+            server.ServerManager.Spawn(player);
+            Run(5);
+
+            counter.State.Value = 3;
+            Run(150);
+
+            CollectionAssert.IsEmpty(warnings);
+        }
+
+        [Test]
         public void MarkedStatesReachClientsInSpawnOrderWhateverTheOrderOfMarking()
         {
             var changes = new List<int>();
@@ -802,11 +910,13 @@ namespace Fomoxa.Networking.Standalone.Tests
             return onClient;
         }
 
-        private void Connect(params uint[] bootScenes)
+        private void Connect(params uint[] bootScenes) => Connect(new NetworkSettings(), bootScenes);
+
+        private void Connect(NetworkSettings serverSettings, params uint[] bootScenes)
         {
             var factory = new LoopbackFactory();
-            var log = new NetworkLog(logged.Add, message => { });
-            server = StandaloneRuntime.Create(registry, new NetworkSettings(), factory, serverPrefabs, behaviours, files, () => now, log, bootScenes: bootScenes);
+            var log = new NetworkLog(logged.Add, warnings.Add);
+            server = StandaloneRuntime.Create(registry, serverSettings, factory, serverPrefabs, behaviours, files, () => now, log, bootScenes: bootScenes);
             client = StandaloneRuntime.Create(registry, new NetworkSettings(), factory, clientPrefabs, behaviours, files, () => now, log, bootScenes: bootScenes);
             client.ClientManager.OnObjectMismatch += mismatches.Add;
             server.ServerManager.StartConnection(7777);

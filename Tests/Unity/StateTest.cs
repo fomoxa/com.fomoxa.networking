@@ -8,8 +8,10 @@ using Fomoxa.Networking;
 using Fomoxa.Networking.Objects;
 using Fomoxa.Unity.Tests.Support;
 using NUnit.Framework;
+using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Fomoxa.Unity.Tests
 {
@@ -193,6 +195,50 @@ namespace Fomoxa.Unity.Tests
             RunFrames(5);
 
             Assert.AreEqual(8u, onClient.State.Value);
+        }
+
+        [Test]
+        public void AMarkedStateChangedWithoutSetStateDirtyIsReportedAfterTwoSecondsInTheEditor()
+        {
+            (NetworkManager client, ulong _) = Connect();
+            NetworkObject instance = UnityEngine.Object.Instantiate(markedPrefab);
+            MarkedStateBehaviour onServer = instance.GetComponent<MarkedStateBehaviour>();
+            server.ServerManager.Spawn(instance);
+            RunFrames(3);
+
+            onServer.State.Value = 8;
+            RunFrames(30);
+            LogAssert.NoUnexpectedReceived();
+
+            LogAssert.Expect(LogType.Warning, new Regex($"MarkedStateBehaviour on object {instance.ObjectId} \\(Marked\\(Clone\\)\\) changed its state .* without SetStateDirty\\(\\)"));
+            RunFrames(40);
+        }
+
+        [Test]
+        public void TheStateMarkCheckDoesNotRunInAReleaseBuild()
+        {
+            server.ServerManager.StopConnection();
+            NetworkManager.DebugBuildOverride = false;
+            try
+            {
+                server = CreateManager(network);
+            }
+            finally
+            {
+                NetworkManager.DebugBuildOverride = null;
+            }
+
+            server.ServerManager.StartConnection(1);
+            (NetworkManager client, ulong _) = Connect();
+            NetworkObject instance = UnityEngine.Object.Instantiate(markedPrefab);
+            MarkedStateBehaviour onServer = instance.GetComponent<MarkedStateBehaviour>();
+            server.ServerManager.Spawn(instance);
+            RunFrames(3);
+
+            onServer.State.Value = 8;
+            RunFrames(120);
+
+            LogAssert.NoUnexpectedReceived();
         }
 
         [TestCase(InvalidStateUse.Unreliable, "is not on the reliable-ordered channel")]
