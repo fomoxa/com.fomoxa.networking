@@ -48,6 +48,15 @@ namespace Fomoxa.Unity.Tests
 
         private static readonly RpcDeclaration Wave = new RpcDeclaration("Game.Player+Hand", "Wave", "HandWave", Channel.Unreliable);
 
+        private static readonly RpcDeclaration Fire = new RpcDeclaration("Game.Gun", "Fire", "GunFire", Channel.ReliableOrdered, new[]
+        {
+            new RpcField("At", "Vector3", "global::UnityEngine.Vector3", null),
+            new RpcField("Count", "i32", "int", null),
+            new RpcField("Label", "string", "string", "string.Empty"),
+            new RpcField("Greeting", "Greeting", "global::Sample.Models.Greeting", "new global::Sample.Models.Greeting()"),
+            new RpcField("Targets", "Array<u32>", "global::System.Collections.Generic.List<global::System.UInt32>", "new global::System.Collections.Generic.List<global::System.UInt32>()"),
+        });
+
         private FomoxaGenerateResult Generate(params ChannelDeclaration[] channels) =>
             FomoxaGenerator.Run(
                 projectRoot,
@@ -308,11 +317,65 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void RpcModelWithValueParametersHasOneFieldPerParameterAndACodecFromFomoxac()
+        {
+            FomoxaGenerateResult result = GenerateRpcs(Fire);
+
+            Assert.IsTrue(result.Succeeded, result.Error);
+            string model = Read("Generated", FomoxaGenerator.RpcModelsFolder, "GunFire.cs");
+            Assert.AreEqual(FomoxaGenerator.RpcModel(Fire), model);
+            StringAssert.Contains(
+                "    public sealed class GunFire\n"
+                + "    {\n"
+                + "        [Network(\"Vector3\")]\n"
+                + "        [Codec(\"net\")]\n"
+                + "        public global::UnityEngine.Vector3 At { get; set; }\n"
+                + "\n"
+                + "        [Network(\"i32\")]\n"
+                + "        [Codec(\"net\")]\n"
+                + "        public int Count { get; set; }\n"
+                + "\n"
+                + "        [Network(\"string\")]\n"
+                + "        [Codec(\"net\")]\n"
+                + "        public string Label { get; set; } = string.Empty;\n"
+                + "\n"
+                + "        [Network(\"Greeting\")]\n"
+                + "        [Codec(\"net\")]\n"
+                + "        public global::Sample.Models.Greeting Greeting { get; set; } = new global::Sample.Models.Greeting();\n"
+                + "\n"
+                + "        [Network(\"Array<u32>\")]\n"
+                + "        [Codec(\"net\")]\n"
+                + "        public global::System.Collections.Generic.List<global::System.UInt32> Targets { get; set; } = new global::System.Collections.Generic.List<global::System.UInt32>();\n"
+                + "    }\n",
+                model);
+            string codec = Read("Generated", "GunFireNetCodec.cs");
+            StringAssert.Contains("Vector3NetCodec.Encode(writer, value.At);", codec);
+            StringAssert.Contains("writer.WriteI32(value.Count);", codec);
+            StringAssert.Contains("writer.WriteString(value.Label);", codec);
+            StringAssert.Contains("GreetingNetCodec.Encode(writer, value.Greeting);", codec);
+            StringAssert.Contains("writer.WriteArrayCount(value.Targets.Count);", codec);
+            Assert.IsTrue(File.Exists(Path.Combine(projectRoot, "Generated", "UnityCodecs", "Vector3NetCodec.cs")));
+            StringAssert.Contains("registry.Rpcs.Set(\"Game.Gun\", \"Fire\", GunFireNetCodec.MessageId);", Read("Generated", FomoxaGenerator.AdaptersFileName));
+            CollectionAssert.IsEmpty(FomoxaGenerator.CheckRpcs(projectRoot, "Generated", new[] { Fire }));
+        }
+
+        [Test]
+        public void ChangedParametersMakeTheRpcModelOutOfDate()
+        {
+            GenerateRpcs(Fire);
+            var fewer = new RpcDeclaration("Game.Gun", "Fire", "GunFire", Channel.ReliableOrdered, new[] { new RpcField("Count", "i32", "int", null) });
+
+            IReadOnlyList<string> errors = FomoxaGenerator.CheckRpcs(projectRoot, "Generated", new[] { fewer });
+
+            StringAssert.Contains("[NetworkRpc] Game.Gun.Fire: its model GunFire", errors[0]);
+        }
+
+        [Test]
         public void SecondRunWithRpcsChangesNothingAndFomoxacCheckAgreesOutsideUnity()
         {
-            GenerateRpcs(Jump);
+            GenerateRpcs(Jump, Fire);
 
-            FomoxaGenerateResult second = GenerateRpcs(Jump);
+            FomoxaGenerateResult second = GenerateRpcs(Jump, Fire);
 
             Assert.IsTrue(second.Succeeded, second.Error);
             Assert.IsFalse(second.Changed);

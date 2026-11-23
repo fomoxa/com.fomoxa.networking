@@ -64,6 +64,21 @@ namespace Fomoxa.Unity.Editor
         public static bool TryGet(string wireTypeName, out FomoxaUnityType type) =>
             Types.TryGetValue(wireTypeName, out type);
 
+        internal static bool TryGetWireTypeName(string fullTypeName, out string wireTypeName)
+        {
+            foreach (KeyValuePair<string, FomoxaUnityType> type in Types)
+            {
+                if (type.Value.FullTypeName == fullTypeName)
+                {
+                    wireTypeName = type.Key;
+                    return true;
+                }
+            }
+
+            wireTypeName = null;
+            return false;
+        }
+
         internal static bool IsScalar(string wireType) => wireType != null && Scalars.Contains(wireType);
 
         private static FomoxaUnityType Layout(string fullTypeName, params (string Name, string WireType)[] fields)

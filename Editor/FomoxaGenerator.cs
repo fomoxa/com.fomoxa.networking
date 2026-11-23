@@ -267,8 +267,14 @@ namespace Fomoxa.Unity.Editor
             + $"    [NetworkChannel(\"{SystemCodec}\", Channel.{rpc.Channel})]\n"
             + $"    public sealed class {rpc.Model}\n"
             + "    {\n"
+            + string.Join("\n", rpc.Fields.Select(RpcModelField))
             + "    }\n"
             + "}\n";
+
+        private static string RpcModelField(RpcField field) =>
+            $"        [Network(\"{field.WireType}\")]\n"
+            + $"        [Codec(\"{SystemCodec}\")]\n"
+            + $"        public {field.TypeName} {field.Name} {{ get; set; }}{(field.Initializer == null ? "" : " = " + field.Initializer + ";")}\n";
 
         public static string NamespaceOf(string outputFolder)
         {

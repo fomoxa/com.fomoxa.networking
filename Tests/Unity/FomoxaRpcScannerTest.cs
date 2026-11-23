@@ -6,6 +6,7 @@ using Fomoxa.Networking;
 using Fomoxa.Unity.Editor;
 using Fomoxa.Unity.Tests.Support;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace Fomoxa.Unity.Tests
 {
@@ -104,6 +105,74 @@ namespace Fomoxa.Unity.Tests
             }
         }
 
+        private sealed partial class Gun : NetworkBehaviour
+        {
+            [ServerRpc]
+            private void Fire(ulong peerId, Vector3 at, int count, string label, GeneratedNotice notice)
+            {
+            }
+
+            [ServerRpc(Channel = Channel.Unreliable)]
+            private void Aim(float yaw, [NetworkType("Array<u32>")] List<uint> targets)
+            {
+            }
+
+            [ServerRpc]
+            private void Select(ulong itemId)
+            {
+            }
+
+            [ClientRpc("GunAnnounced")]
+            private void Announce(ulong value, GeneratedNotice notice)
+            {
+            }
+
+            [ServerRpc]
+            private void Reload(GeneratedNotice notice)
+            {
+            }
+        }
+
+        private sealed partial class Uninferable : NetworkBehaviour
+        {
+            [ServerRpc]
+            private void Drop(decimal amount)
+            {
+            }
+        }
+
+        private sealed partial class UninferableList : NetworkBehaviour
+        {
+            [ServerRpc]
+            private void Mark(List<uint> targets)
+            {
+            }
+        }
+
+        private sealed partial class SameField : NetworkBehaviour
+        {
+            [ClientRpc]
+            private void Move(int step, int Step)
+            {
+            }
+        }
+
+        private sealed partial class FieldLikeModel : NetworkBehaviour
+        {
+            [ClientRpc]
+            private void Score(int fieldLikeModelScore)
+            {
+            }
+        }
+
+        private sealed partial class EmptyWireType : NetworkBehaviour
+        {
+            [ClientRpc]
+            private void Score([NetworkType("")] int points)
+            {
+            }
+        }
+
         private sealed partial class ShadowPlayer : NetworkBehaviour
         {
             [ClientRpc("PlayerJump")]
@@ -146,6 +215,99 @@ namespace Fomoxa.Unity.Tests
             Assert.AreEqual(new[] { "Hop", "Jump", "Ping" }, rpcs.Select(rpc => rpc.Method));
             Assert.AreEqual(new[] { "AttributedLeap", "AttributedJump", "AttributedPing" }, rpcs.Select(rpc => rpc.Model));
             Assert.AreEqual(new[] { Channel.Unreliable, Channel.ReliableOrdered, Channel.ReliableOrdered }, rpcs.Select(rpc => rpc.Channel));
+        }
+
+        [Test]
+        public void ValueParametersBecomeFieldsInDeclarationOrderWithTheirInferredWireTypes()
+        {
+            RpcDeclaration fire = Single(typeof(Gun), "Fire");
+
+            Assert.AreEqual("GunFire", fire.Model);
+            Assert.AreEqual(Channel.ReliableOrdered, fire.Channel);
+            Assert.AreEqual(new[] { "At", "Count", "Label", "Notice" }, fire.Fields.Select(field => field.Name));
+            Assert.AreEqual(new[] { "Vector3", "i32", "string", "GeneratedNotice" }, fire.Fields.Select(field => field.WireType));
+            Assert.AreEqual(
+                new[] { "global::UnityEngine.Vector3", "int", "string", "global::Fomoxa.Unity.Tests.Support.GeneratedNotice" },
+                fire.Fields.Select(field => field.TypeName));
+            Assert.AreEqual(
+                new[] { null, null, "string.Empty", "new global::Fomoxa.Unity.Tests.Support.GeneratedNotice()" },
+                fire.Fields.Select(field => field.Initializer));
+        }
+
+        [Test]
+        public void NetworkTypeOverridesTheWireTypeAndChannelAndModelComeFromTheAttribute()
+        {
+            RpcDeclaration aim = Single(typeof(Gun), "Aim");
+            RpcDeclaration announce = Single(typeof(Gun), "Announce");
+
+            Assert.AreEqual(Channel.Unreliable, aim.Channel);
+            Assert.AreEqual("Targets", aim.Fields[1].Name);
+            Assert.AreEqual("Array<u32>", aim.Fields[1].WireType);
+            Assert.AreEqual("global::System.Collections.Generic.List<global::System.UInt32>", aim.Fields[1].TypeName);
+            Assert.AreEqual("new global::System.Collections.Generic.List<global::System.UInt32>()", aim.Fields[1].Initializer);
+            Assert.AreEqual("GunAnnounced", announce.Model);
+        }
+
+        [Test]
+        public void FirstUlongOfAServerRpcIsThePeerIdAndAClientRpcHasNone()
+        {
+            Assert.IsEmpty(Single(typeof(Gun), "Select").Fields);
+            RpcDeclaration announce = Single(typeof(Gun), "Announce");
+            Assert.AreEqual(new[] { "Value", "Notice" }, announce.Fields.Select(field => field.Name));
+            Assert.AreEqual(new[] { "u64", "GeneratedNotice" }, announce.Fields.Select(field => field.WireType));
+        }
+
+        [Test]
+        public void ASingleModelParameterIsStillAnRpcWithAModelParameter()
+        {
+            IReadOnlyList<RpcDeclaration> rpcs = FomoxaRpcScanner.Scan(Methods(typeof(Gun)), out string error);
+
+            Assert.IsNull(error);
+            CollectionAssert.DoesNotContain(rpcs.Select(rpc => rpc.Method), "Reload");
+        }
+
+        [Test]
+        public void ParameterlessRpcsHaveNoFields()
+        {
+            IReadOnlyList<RpcDeclaration> rpcs = FomoxaRpcScanner.Scan(Methods(typeof(Player), typeof(Attributed)), out string error);
+
+            Assert.IsNull(error);
+            Assert.IsTrue(rpcs.All(rpc => rpc.Fields.Count == 0));
+        }
+
+        [Test]
+        public void ParameterWhoseWireTypeCannotBeInferredIsAnError()
+        {
+            Assert.IsNull(FomoxaRpcScanner.Scan(Methods(typeof(Uninferable)), out string error));
+            StringAssert.Contains(".Drop: the parameter amount has the type System.Decimal, whose wire type com.fomoxa.networking cannot infer; give the parameter [NetworkType(\"...\")]", error);
+        }
+
+        [Test]
+        public void UninferableGenericTypeIsNamedAsCSharpWritesIt()
+        {
+            Assert.IsNull(FomoxaRpcScanner.Scan(Methods(typeof(UninferableList)), out string error));
+            StringAssert.Contains("the parameter targets has the type System.Collections.Generic.List<System.UInt32>, whose wire type", error);
+        }
+
+        [Test]
+        public void TwoParametersGivingOneFieldAreAnError()
+        {
+            Assert.IsNull(FomoxaRpcScanner.Scan(Methods(typeof(SameField)), out string error));
+            StringAssert.Contains("the parameters step and Step both give the field Step", error);
+        }
+
+        [Test]
+        public void ParameterGivingTheModelNameIsAnError()
+        {
+            Assert.IsNull(FomoxaRpcScanner.Scan(Methods(typeof(FieldLikeModel)), out string error));
+            StringAssert.Contains("gives the field FieldLikeModelScore, the name of its model", error);
+        }
+
+        [Test]
+        public void EmptyNetworkTypeIsAnError()
+        {
+            Assert.IsNull(FomoxaRpcScanner.Scan(Methods(typeof(EmptyWireType)), out string error));
+            StringAssert.Contains("the parameter points has [NetworkType(\"\")], which is not a wire type", error);
         }
 
         [Test]
@@ -199,6 +361,13 @@ namespace Fomoxa.Unity.Tests
             CollectionAssert.DoesNotContain(methods.Select(method => method.DeclaringType), typeof(Player));
             CollectionAssert.DoesNotContain(methods.Select(method => method.DeclaringType), typeof(EmptyRpcBehaviour));
             Assert.IsFalse(methods.Any(method => method.DeclaringType.Assembly.GetName().Name.StartsWith("Fomoxa.Unity", StringComparison.Ordinal)));
+        }
+
+        private static RpcDeclaration Single(Type type, string method)
+        {
+            IReadOnlyList<RpcDeclaration> rpcs = FomoxaRpcScanner.Scan(Methods(type), out string error);
+            Assert.IsNull(error);
+            return rpcs.Single(rpc => rpc.Method == method);
         }
 
         private static IEnumerable<MethodInfo> Methods(params Type[] types) =>
