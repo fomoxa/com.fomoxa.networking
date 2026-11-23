@@ -98,6 +98,43 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void ValueRpcsGoThroughTheGeneratedSendMethodsToTheirMethods()
+        {
+            (NetworkManager owner, ulong ownerId) = Connect();
+            (NetworkManager other, ulong _) = Connect();
+            GeneratedRpcBehaviour onServer = SpawnOwnedBy(prefab, ownerId);
+
+            Assert.AreEqual(SendResult.Queued, Remote(owner, onServer).RequestAim(30));
+            Assert.AreEqual(SendResult.Queued, Remote(owner, onServer).RequestMove(1, 2));
+            Assert.AreEqual(SendResult.Queued, Remote(owner, onServer).RequestJumpByItsSendMethod());
+            RunFrames(3);
+
+            Assert.AreEqual(new[] { $"Aim {ownerId} 30", "Move 1 2", $"Jump {ownerId}" }, onServer.Calls);
+
+            Assert.AreEqual(2, onServer.ScoreObservers(5));
+            Assert.AreEqual(SendResult.Queued, onServer.ScoreTo(ownerId, 6));
+            RunFrames(3);
+
+            Assert.AreEqual(new[] { "Score 5", "Score 6" }, Remote(owner, onServer).Calls);
+            Assert.AreEqual(new[] { "Score 5" }, Remote(other, onServer).Calls);
+        }
+
+        [Test]
+        public void ValueRpcFromAPeerThatDoesNotOwnTheObjectIsDroppedUnlessOwnershipIsNotRequired()
+        {
+            (NetworkManager _, ulong ownerId) = Connect();
+            (NetworkManager other, ulong otherId) = Connect();
+            GeneratedRpcBehaviour onServer = SpawnOwnedBy(prefab, ownerId);
+
+            LogAssert.Expect(LogType.Warning, new Regex($"dropped server RPC 0x2000003C to object {onServer.NetworkObject.ObjectId} from peer {otherId}, which does not own"));
+            Remote(other, onServer).RequestMove(3, 4);
+            Remote(other, onServer).RequestAim(40);
+            RunFrames(3);
+
+            Assert.AreEqual(new[] { $"Aim {otherId} 40" }, onServer.Calls);
+        }
+
+        [Test]
         public void SubclassRegistersItsOwnAndItsBaseClassRpcs()
         {
             (NetworkManager owner, ulong ownerId) = Connect();
@@ -148,6 +185,9 @@ namespace Fomoxa.Unity.Tests
                 GeneratedValueNetAdapter.Id,
                 GeneratedValueWideAdapter.Id,
                 GeneratedNoticeNetAdapter.Id,
+                GeneratedRpcBehaviourAimNetAdapter.Id,
+                GeneratedRpcBehaviourMoveNetAdapter.Id,
+                GeneratedRpcBehaviourScoreNetAdapter.Id,
                 GeneratedRpcBehaviour.JumpId,
                 GeneratedRpcBehaviour.WaveId,
                 GeneratedRpcBehaviour.PingId,

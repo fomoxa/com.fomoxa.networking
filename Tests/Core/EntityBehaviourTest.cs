@@ -123,6 +123,73 @@ namespace Fomoxa.Networking.Tests
             Assert.AreEqual((0x0A0B0C0Du, (byte)1, 0UL), link.Sent[0]);
         }
 
+        [Test]
+        public void ValuesGoThroughTheirPackerWithTheIdOfItsCodec()
+        {
+            var behaviour = new RecordingBehaviour { Packs = true };
+            Register(behaviour);
+            var link = new FakeLink { Client = true, Server = true };
+            behaviour.Attach(link, 2);
+
+            Assert.AreEqual(SendResult.Queued, behaviour.ServerRpcFrom("Aim", 7u));
+            Assert.AreEqual(1, behaviour.ObserversRpcFrom("Sum", (3u, 4u)));
+            Assert.AreEqual(SendResult.Queued, behaviour.TargetRpcFrom(5, "Aim", 9u));
+
+            uint id = U32ValueNetAdapter.Instance.MessageId;
+            CollectionAssert.AreEqual(new[] { (id, (byte)2, 0UL), (id, (byte)2, 0UL), (id, (byte)2, 5UL) }, link.Sent);
+            CollectionAssert.AreEqual(new byte[] { 7, 0, 0, 0 }, link.Bodies[0]);
+            CollectionAssert.AreEqual(new byte[] { 7, 0, 0, 0 }, link.Bodies[1]);
+            CollectionAssert.AreEqual(new byte[] { 9, 0, 0, 0 }, link.Bodies[2]);
+        }
+
+        [Test]
+        public void ValuesOfAnotherTypeThrowAtTheCall()
+        {
+            var behaviour = new RecordingBehaviour { Packs = true };
+            Register(behaviour);
+            var link = new FakeLink { Client = true };
+            behaviour.Attach(link, 0);
+
+            var error = Assert.Throws<ArgumentException>(() => behaviour.ServerRpcFrom("Aim", 7));
+
+            Assert.AreEqual("values", error.ParamName);
+            StringAssert.Contains(typeof(RecordingBehaviour).FullName + ".Aim takes System.UInt32, not System.Int32", error.Message);
+            Assert.IsEmpty(link.Sent);
+        }
+
+        [Test]
+        public void AnRpcWithoutAPackerThrowsNotGenerated()
+        {
+            var behaviour = new RecordingBehaviour();
+            Register(behaviour);
+            behaviour.Attach(new FakeLink { Client = true }, 0);
+
+            var error = Assert.Throws<InvalidOperationException>(() => behaviour.ServerRpcFrom("Aim", 7u));
+
+            Assert.AreEqual(typeof(RecordingBehaviour).FullName + ".Aim has no generated RPC model for its parameters; run Tools > Fomoxa > Generate", error.Message);
+        }
+
+        [Test]
+        public void SendingValuesBeforeAttachThrowsNotSpawned()
+        {
+            var behaviour = new RecordingBehaviour { Packs = true };
+            Register(behaviour);
+
+            var error = Assert.Throws<InvalidOperationException>(() => behaviour.ServerRpcFrom("Aim", 7u));
+
+            Assert.AreEqual("RecordingBehaviour is not spawned on the client", error.Message);
+        }
+
+        [Test]
+        public void TheSamePackerTwiceThrowsWithTheDeclaringType()
+        {
+            var behaviour = new RecordingBehaviour { Packs = true, PackTwice = true };
+
+            var error = Assert.Throws<HandlerRegistrationException>(() => Register(behaviour));
+
+            StringAssert.Contains(typeof(RecordingBehaviour).FullName + " registers the parameters of RPC Aim twice", error.Message);
+        }
+
         private static void Register(EntityBehaviour behaviour) =>
             behaviour.Register(new RpcMessageIds(), TestObjects.Channels(), TestObjects.StateProtocol(TestObjects.Channels()), new InputRules { Allowed = true });
 
@@ -133,6 +200,10 @@ namespace Fomoxa.Networking.Tests
             public bool ServerRpc { get; set; }
 
             public bool ServerRpcTwice { get; set; }
+
+            public bool Packs { get; set; }
+
+            public bool PackTwice { get; set; }
 
             public object StateCodec { get; set; }
 
@@ -156,6 +227,17 @@ namespace Fomoxa.Networking.Tests
                 {
                     rpc.OnServer(TickPingNetAdapter.Instance, (peerId, ping) => { });
                 }
+
+                if (Packs)
+                {
+                    rpc.Pack<uint, U32Value>("Aim", U32ValueNetAdapter.Instance, (values, model) => model.Value = values);
+                    rpc.Pack<(uint, uint), U32Value>("Sum", U32ValueNetAdapter.Instance, (values, model) => model.Value = values.Item1 + values.Item2);
+                }
+
+                if (PackTwice)
+                {
+                    rpc.Pack<uint, U32Value>("Aim", U32ValueNetAdapter.Instance, (values, model) => model.Value = values);
+                }
             }
 
             protected override void OnRegisterState(NetworkState state)
@@ -178,6 +260,8 @@ namespace Fomoxa.Networking.Tests
         {
             public readonly List<(uint MessageId, byte BehaviourIndex, ulong PeerId)> Sent = new List<(uint, byte, ulong)>();
 
+            public readonly List<byte[]> Bodies = new List<byte[]>();
+
             public readonly RpcMessageIds Ids = new RpcMessageIds();
 
             public bool Server { get; set; }
@@ -195,18 +279,21 @@ namespace Fomoxa.Networking.Tests
             public SendResult SendToServer(uint messageId, byte behaviourIndex, ReadOnlySpan<byte> body)
             {
                 Sent.Add((messageId, behaviourIndex, 0));
+                Bodies.Add(body.ToArray());
                 return SendResult.Queued;
             }
 
             public int SendToObservers(uint messageId, byte behaviourIndex, ReadOnlySpan<byte> body)
             {
                 Sent.Add((messageId, behaviourIndex, 0));
+                Bodies.Add(body.ToArray());
                 return 1;
             }
 
             public SendResult SendToObserver(ulong peerId, uint messageId, byte behaviourIndex, ReadOnlySpan<byte> body)
             {
                 Sent.Add((messageId, behaviourIndex, peerId));
+                Bodies.Add(body.ToArray());
                 return SendResult.Queued;
             }
         }

@@ -100,6 +100,12 @@ namespace Fomoxa.Unity
 
         protected SendResult SendTargetRpc(ulong peerId, string rpc) => Core.TargetRpcFrom(peerId, rpc);
 
+        protected SendResult SendServerRpc<TValues>(string rpc, TValues values) => Core.ServerRpcFrom(rpc, values);
+
+        protected int SendObserversRpc<TValues>(string rpc, TValues values) => Core.ObserversRpcFrom(rpc, values);
+
+        protected SendResult SendTargetRpc<TValues>(ulong peerId, string rpc, TValues values) => Core.TargetRpcFrom(peerId, rpc, values);
+
         internal void HostVisibility(bool visible) => OnHostVisibility(visible);
 
         internal void Attach(NetworkObject networkObject, byte behaviourIndex)

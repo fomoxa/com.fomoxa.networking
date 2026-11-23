@@ -27,6 +27,16 @@ namespace Fomoxa.Unity.Tests.Support
 
         public int ShoutObservers() => SendObserversRpc(nameof(Shout));
 
+        public SendResult RequestAim(uint yaw) => SendAimServerRpc(yaw);
+
+        public SendResult RequestMove(uint x, uint y) => SendMoveServerRpc(x, y);
+
+        public SendResult RequestJumpByItsSendMethod() => SendJumpServerRpc();
+
+        public int ScoreObservers(uint points) => SendScoreObserversRpc(points);
+
+        public SendResult ScoreTo(ulong peerId, uint points) => SendScoreTargetRpc(peerId, points);
+
         public static void Declare(RpcMessageIds rpcIds)
         {
             rpcIds.Set(typeof(GeneratedRpcBehaviour).FullName, nameof(Jump), JumpId);
@@ -74,6 +84,24 @@ namespace Fomoxa.Unity.Tests.Support
         private void Ping()
         {
             Calls.Add("Ping");
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void Aim(ulong peerId, uint yaw)
+        {
+            Calls.Add($"Aim {peerId} {yaw}");
+        }
+
+        [ServerRpc]
+        private void Move(uint x, uint y)
+        {
+            Calls.Add($"Move {x} {y}");
+        }
+
+        [ClientRpc]
+        private void Score(uint points)
+        {
+            Calls.Add($"Score {points}");
         }
 
         [NetworkRpc]
