@@ -44,7 +44,7 @@ namespace Fomoxa.Unity.Editor
             FomoxaSettings settings = FomoxaSettings.Find(out string settingsError);
             if (settings == null)
             {
-                return new[] { settingsError ?? "the project declares [NetworkState] fields but has no FomoxaSettings asset; create one with Assets > Create > Fomoxa > Settings" };
+                return new[] { settingsError ?? "the project declares [NetworkState], [NetworkInput] or [NetworkReconcile] fields but has no FomoxaSettings asset; create one with Assets > Create > Fomoxa > Settings" };
             }
 
             IReadOnlyList<string> errors = FomoxaGenerator.CheckStates(Directory.GetParent(Application.dataPath).FullName, settings.GeneratedFolder, states);

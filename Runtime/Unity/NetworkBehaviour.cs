@@ -79,7 +79,28 @@ namespace Fomoxa.Unity
         {
         }
 
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        protected virtual void OnRegisterGeneratedInput(NetworkInput input)
+        {
+        }
+
         protected virtual void OnRegisterInput(NetworkInput input)
+        {
+        }
+
+        protected virtual void OnGatherInput()
+        {
+        }
+
+        protected virtual void OnApplyInput(InputContext context)
+        {
+        }
+
+        protected virtual void OnCaptureState()
+        {
+        }
+
+        protected virtual void OnRestoreState()
         {
         }
 
@@ -170,7 +191,11 @@ namespace Fomoxa.Unity
                 owner.OnRegisterState(state);
             }
 
-            protected override void OnRegisterInput(NetworkInput input) => owner.OnRegisterInput(input);
+            protected override void OnRegisterInput(NetworkInput input)
+            {
+                owner.OnRegisterGeneratedInput(input);
+                owner.OnRegisterInput(input);
+            }
 
             protected override void OnReconciled(uint tick) => owner.OnReconciled(tick);
         }

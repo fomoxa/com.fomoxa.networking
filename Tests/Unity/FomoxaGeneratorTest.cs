@@ -505,6 +505,31 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void InputAndReconcileModelsHaveNoChannel()
+        {
+            var input = new StateDeclaration("Game.Mover", "MoverInput", StateKind.Input, false, new[] { new RpcField("Step", "u32", "uint", null) });
+            var reconcile = new StateDeclaration("Game.Mover", "MoverReconcile", StateKind.Reconcile, false, new[] { new RpcField("Position", "i32", "int", null) });
+
+            FomoxaGenerateResult result = GenerateStates(PlayerState, input, reconcile);
+
+            Assert.IsTrue(result.Succeeded, result.Error);
+            string inputModel = Read("Generated", FomoxaGenerator.StateModelsFolder, "MoverInput.cs");
+            StringAssert.StartsWith(FomoxaGenerator.InputModelMarker + "Game.Mover. Edit the fields, not this file.\n", inputModel);
+            StringAssert.DoesNotContain("NetworkChannel", inputModel);
+            StringAssert.StartsWith(FomoxaGenerator.ReconcileModelMarker + "Game.Mover.", Read("Generated", FomoxaGenerator.StateModelsFolder, "MoverReconcile.cs"));
+            string registration = Read("Generated", FomoxaGenerator.AdaptersFileName);
+            StringAssert.Contains("registry.Channels.Set(PlayerStateNetCodec.MessageId", registration);
+            StringAssert.DoesNotContain("registry.Channels.Set(MoverInputNetCodec.MessageId", registration);
+            StringAssert.DoesNotContain("registry.Channels.Set(MoverReconcileNetCodec.MessageId", registration);
+            CollectionAssert.IsEmpty(FomoxaGenerator.CheckStates(projectRoot, "Generated", new[] { PlayerState, input, reconcile }));
+
+            FomoxaGenerateResult second = GenerateStates(PlayerState);
+
+            Assert.IsTrue(second.Succeeded, second.Error);
+            Assert.IsFalse(File.Exists(Path.Combine(projectRoot, "Generated", FomoxaGenerator.StateModelsFolder, "MoverInput.cs")));
+        }
+
+        [Test]
         public void SecondRunWithStatesChangesNothingAndFomoxacCheckAgreesOutsideUnity()
         {
             GenerateStates(PlayerState);

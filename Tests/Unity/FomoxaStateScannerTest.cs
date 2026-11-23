@@ -118,6 +118,41 @@ namespace Fomoxa.Unity.Tests
             public readonly NetworkDictionary<string, GeneratedNotice> Badges = new NetworkDictionary<string, GeneratedNotice>();
         }
 
+        [NetworkInputModel("Steer")]
+        private sealed partial class Pilot : NetworkBehaviour
+        {
+            [NetworkInput]
+            public float Wheel;
+
+            [NetworkReconcile("f16")]
+            public float Heading;
+
+            [NetworkState]
+            public int Score;
+
+            protected override void OnGatherInput()
+            {
+            }
+
+            protected override void OnApplyInput(InputContext context)
+            {
+            }
+        }
+
+        private sealed partial class ListInput : NetworkBehaviour
+        {
+            [NetworkInput]
+            public NetworkList<int> Keys = new NetworkList<int>();
+
+            protected override void OnGatherInput()
+            {
+            }
+
+            protected override void OnApplyInput(InputContext context)
+            {
+            }
+        }
+
         private sealed partial class Stateless : NetworkBehaviour
         {
             public int Points;
@@ -170,6 +205,35 @@ namespace Fomoxa.Unity.Tests
             Assert.AreEqual(1, states.Count);
             Assert.AreEqual("SatchelState", states[0].Model);
             Assert.AreEqual(new[] { "Gold" }, states[0].Fields.Select(field => field.Name));
+        }
+
+        [Test]
+        public void InputAndReconcileFieldsBecomeTheirOwnModels()
+        {
+            IReadOnlyList<StateDeclaration> states = FomoxaStateScanner.Scan(new[] { typeof(Pilot) }, out string error);
+
+            Assert.IsNull(error);
+            Assert.AreEqual(new[] { StateKind.State, StateKind.Input, StateKind.Reconcile }, states.Select(state => state.Kind));
+            Assert.AreEqual(new[] { "PilotState", "Steer", "PilotReconcile" }, states.Select(state => state.Model));
+            Assert.AreEqual(new[] { "Score", "Wheel", "Heading" }, states.Select(state => state.Fields.Single().Name));
+            Assert.AreEqual("f16", states[2].Fields[0].WireType);
+        }
+
+        [Test]
+        public void CollectionInputFieldIsAnError()
+        {
+            Assert.IsNull(FomoxaStateScanner.Scan(new[] { typeof(ListInput) }, out string error));
+            StringAssert.Contains("[NetworkInput] " + typeof(ListInput).FullName + ".Keys has the type", error);
+        }
+
+        [Test]
+        public void InputFieldsTheGeneratorHasNotRegisteredAreReported()
+        {
+            IReadOnlyList<string> errors = FomoxaStateScanner.CheckRegistered(new[] { typeof(Pilot), typeof(FieldMoverBehaviour) });
+
+            Assert.AreEqual(2, errors.Count);
+            StringAssert.Contains($"[NetworkState] fields of {typeof(Pilot).FullName}", errors[0]);
+            StringAssert.Contains($"[NetworkInput] fields of {typeof(Pilot).FullName}: the source generator of com.fomoxa.networking has not registered them", errors[1]);
         }
 
         [Test]
