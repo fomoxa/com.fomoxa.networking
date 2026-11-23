@@ -94,6 +94,13 @@ namespace Fomoxa.Unity.Editor
                 return;
             }
 
+            IReadOnlyList<StateDeclaration> states = FomoxaStateScanner.Scan(FomoxaStateScanner.TypesForThisEditor(), out string stateError);
+            if (states == null)
+            {
+                Debug.LogError("[Fomoxa] " + stateError);
+                return;
+            }
+
             string projectRoot = Directory.GetParent(Application.dataPath).FullName;
             FomoxaSourceResult sources = FomoxaSourceSteps.Prepare(
                 new FomoxaCompilation(projectRoot, settings.GeneratedFolder, compilationFailed, compilerErrors.ToArray()));
@@ -116,6 +123,7 @@ namespace Fomoxa.Unity.Editor
                 FomoxaSystemModels.SourcePathForThisEditor(),
                 channels,
                 rpcs,
+                states,
                 sources.SourceFolders);
 
             if (!result.Succeeded)

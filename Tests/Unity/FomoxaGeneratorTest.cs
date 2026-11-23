@@ -77,6 +77,25 @@ namespace Fomoxa.Unity.Tests
                 new ChannelDeclaration[0],
                 rpcs);
 
+        private static readonly StateDeclaration PlayerState = new StateDeclaration("Game.Player", "PlayerState", false, new[]
+        {
+            new RpcField("Health", "i32", "int", null),
+            new RpcField("Title", "string", "string", "string.Empty"),
+            new RpcField("Greeting", "Greeting", "global::Sample.Models.Greeting", "new global::Sample.Models.Greeting()"),
+        });
+
+        private FomoxaGenerateResult GenerateStates(params StateDeclaration[] states) =>
+            FomoxaGenerator.Run(
+                projectRoot,
+                "Models",
+                "Generated",
+                FomoxacBinary.PathForThisEditor(),
+                FomoxaSystemModels.SourcePathForThisEditor(),
+                new ChannelDeclaration[0],
+                new RpcDeclaration[0],
+                states,
+                new string[0]);
+
         private string Read(params string[] parts) => File.ReadAllText(Path.Combine(projectRoot, Path.Combine(parts)));
 
         [SetUp]
@@ -122,7 +141,7 @@ namespace Fomoxa.Unity.Tests
                 new[] { "Extra" });
 
             Assert.IsTrue(result.Succeeded, result.Error);
-            StringAssert.Contains("src = [\"Models\", \"FomoxaSystemModels\", \"Generated/RpcModels\", \"Extra\"]", Read("fomoxa.toml"));
+            StringAssert.Contains("src = [\"Models\", \"FomoxaSystemModels\", \"Generated/RpcModels\", \"Generated/StateModels\", \"Extra\"]", Read("fomoxa.toml"));
             StringAssert.Contains("public const uint MessageId", Read("Generated", "PositionWideCodec.cs"));
             StringAssert.Contains("public const uint MessageId", Read("Generated", "GreetingNetCodec.cs"));
         }
@@ -136,7 +155,7 @@ namespace Fomoxa.Unity.Tests
             Assert.IsTrue(result.Changed);
             StringAssert.StartsWith(FomoxaGenerator.TomlMarker, Read("fomoxa.toml"));
             StringAssert.Contains("net_schema = true", Read("fomoxa.toml"));
-            StringAssert.Contains("src = [\"Models\", \"FomoxaSystemModels\", \"Generated/RpcModels\"]", Read("fomoxa.toml"));
+            StringAssert.Contains("src = [\"Models\", \"FomoxaSystemModels\", \"Generated/RpcModels\", \"Generated/StateModels\"]", Read("fomoxa.toml"));
             Assert.AreEqual("", Read("Generated", FomoxaGenerator.RpcModelsFolder, FomoxaGenerator.KeepFileName));
             Assert.IsEmpty(Directory.GetFiles(Path.Combine(projectRoot, "Generated", FomoxaGenerator.RpcModelsFolder), "*.cs"));
             StringAssert.DoesNotContain("registry.Rpcs.Set", Read("Generated", FomoxaGenerator.AdaptersFileName));
@@ -448,6 +467,111 @@ namespace Fomoxa.Unity.Tests
             StringAssert.Contains("is missing or out of date", channelChanged[0]);
             StringAssert.Contains("does not register it", unregistered[0]);
             StringAssert.Contains("Tools > Fomoxa > Generate", unregistered[1]);
+        }
+
+        [Test]
+        public void StateModelIsWrittenOnTheReliableOrderedChannelWithACodecFromFomoxac()
+        {
+            FomoxaGenerateResult result = GenerateStates(PlayerState);
+
+            Assert.IsTrue(result.Succeeded, result.Error);
+            string model = Read("Generated", FomoxaGenerator.StateModelsFolder, "PlayerState.cs");
+            Assert.AreEqual(FomoxaGenerator.StateModel(PlayerState), model);
+            StringAssert.StartsWith(FomoxaGenerator.StateModelMarker + "Game.Player. Edit the fields, not this file.\n", model);
+            StringAssert.Contains("namespace FomoxaStateModels", model);
+            StringAssert.Contains(
+                "    [Network]\n"
+                + "    [Codec(\"net\")]\n"
+                + "    [NetworkChannel(\"net\", Channel.ReliableOrdered)]\n"
+                + "    public sealed class PlayerState\n"
+                + "    {\n"
+                + "        [Network(\"i32\")]\n"
+                + "        [Codec(\"net\")]\n"
+                + "        public int Health { get; set; }\n"
+                + "\n"
+                + "        [Network(\"string\")]\n"
+                + "        [Codec(\"net\")]\n"
+                + "        public string Title { get; set; } = string.Empty;\n"
+                + "\n"
+                + "        [Network(\"Greeting\")]\n"
+                + "        [Codec(\"net\")]\n"
+                + "        public global::Sample.Models.Greeting Greeting { get; set; } = new global::Sample.Models.Greeting();\n"
+                + "    }\n",
+                model);
+            StringAssert.Contains("IMessageCodec<global::FomoxaStateModels.PlayerState>", Read("Generated", "PlayerStateNetAdapter.cs"));
+            StringAssert.Contains("registry.Channels.Set(PlayerStateNetCodec.MessageId, global::Fomoxa.Networking.Channel.ReliableOrdered);", Read("Generated", FomoxaGenerator.AdaptersFileName));
+            StringAssert.Contains("\"Generated/StateModels\"", Read("fomoxa.toml"));
+            CollectionAssert.IsEmpty(FomoxaGenerator.CheckStates(projectRoot, "Generated", new[] { PlayerState }));
+        }
+
+        [Test]
+        public void SecondRunWithStatesChangesNothingAndFomoxacCheckAgreesOutsideUnity()
+        {
+            GenerateStates(PlayerState);
+
+            FomoxaGenerateResult second = GenerateStates(PlayerState);
+
+            Assert.IsTrue(second.Succeeded, second.Error);
+            Assert.IsFalse(second.Changed);
+            var check = new ProcessStartInfo(FomoxacBinary.PathForThisEditor(), "generate --check")
+            {
+                WorkingDirectory = projectRoot,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            using (Process process = Process.Start(check))
+            {
+                process.WaitForExit();
+                Assert.AreEqual(0, process.ExitCode);
+            }
+        }
+
+        [Test]
+        public void ModelOfARemovedStateIsRemovedAndHandWrittenFilesStay()
+        {
+            GenerateStates(PlayerState);
+            string handWritten = Path.Combine(projectRoot, "Generated", FomoxaGenerator.StateModelsFolder, "Notes.cs");
+            File.WriteAllText(handWritten, "// mine\n");
+
+            FomoxaGenerateResult result = GenerateStates();
+
+            Assert.IsTrue(result.Succeeded, result.Error);
+            Assert.IsTrue(result.Changed);
+            Assert.IsFalse(File.Exists(Path.Combine(projectRoot, "Generated", FomoxaGenerator.StateModelsFolder, "PlayerState.cs")));
+            Assert.IsFalse(File.Exists(Path.Combine(projectRoot, "Generated", "PlayerStateNetAdapter.cs")));
+            StringAssert.DoesNotContain("PlayerState", Read("Generated", FomoxaGenerator.AdaptersFileName));
+            Assert.IsTrue(File.Exists(handWritten));
+        }
+
+        [Test]
+        public void HandWrittenFileWithTheStateModelNameIsNotOverwritten()
+        {
+            Directory.CreateDirectory(Path.Combine(projectRoot, "Generated", FomoxaGenerator.StateModelsFolder));
+            File.WriteAllText(Path.Combine(projectRoot, "Generated", FomoxaGenerator.StateModelsFolder, "PlayerState.cs"), "// mine\n");
+
+            FomoxaGenerateResult result = GenerateStates(PlayerState);
+
+            Assert.IsFalse(result.Succeeded);
+            StringAssert.Contains("was not written by com.fomoxa.networking", result.Error);
+            StringAssert.Contains("[NetworkStateModel(\"...\")]", result.Error);
+            Assert.AreEqual("// mine\n", Read("Generated", FomoxaGenerator.StateModelsFolder, "PlayerState.cs"));
+        }
+
+        [Test]
+        public void CheckReportsMissingStaleAndOffChannelStates()
+        {
+            IReadOnlyList<string> beforeGeneration = FomoxaGenerator.CheckStates(projectRoot, "Generated", new[] { PlayerState });
+            GenerateStates(PlayerState);
+            var fewer = new StateDeclaration("Game.Player", "PlayerState", false, new[] { new RpcField("Health", "i32", "int", null) });
+            IReadOnlyList<string> fieldsChanged = FomoxaGenerator.CheckStates(projectRoot, "Generated", new[] { fewer });
+            string adaptersPath = Path.Combine(projectRoot, "Generated", FomoxaGenerator.AdaptersFileName);
+            File.WriteAllText(adaptersPath, File.ReadAllText(adaptersPath).Replace("registry.Channels.Set(PlayerState", "// registry.Channels.Set(PlayerState"));
+            IReadOnlyList<string> offChannel = FomoxaGenerator.CheckStates(projectRoot, "Generated", new[] { PlayerState });
+
+            StringAssert.Contains("[NetworkState] fields of Game.Player: their model PlayerState", beforeGeneration[0]);
+            StringAssert.Contains("is missing or out of date", fieldsChanged[0]);
+            StringAssert.Contains("does not put PlayerState on the reliable-ordered channel", offChannel[0]);
+            StringAssert.Contains("Tools > Fomoxa > Generate", offChannel[1]);
         }
 
         [Test]

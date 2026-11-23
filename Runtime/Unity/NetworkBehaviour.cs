@@ -70,6 +70,11 @@ namespace Fomoxa.Unity
         {
         }
 
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        protected virtual void OnRegisterGeneratedState(NetworkState state)
+        {
+        }
+
         protected virtual void OnRegisterState(NetworkState state)
         {
         }
@@ -159,7 +164,11 @@ namespace Fomoxa.Unity
 
             protected override void OnRegisterRpcs(NetworkRpcs rpc) => owner.OnRegisterRpcs(rpc);
 
-            protected override void OnRegisterState(NetworkState state) => owner.OnRegisterState(state);
+            protected override void OnRegisterState(NetworkState state)
+            {
+                owner.OnRegisterGeneratedState(state);
+                owner.OnRegisterState(state);
+            }
 
             protected override void OnRegisterInput(NetworkInput input) => owner.OnRegisterInput(input);
 
