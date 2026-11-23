@@ -481,6 +481,65 @@ namespace Fomoxa.Networking.Tests
         }
 
         [Test]
+        public void AKeptPeerGetsEveryReliableMessageAfterTheOneThatThrew()
+        {
+            var host = new Host(authenticates: false);
+            host.OnGreeting = (peerId, payload) =>
+            {
+                if (payload[0] == 2)
+                {
+                    throw new InvalidOperationException("handler failed");
+                }
+            };
+            host.Server.OnHandlerException += args => args.Disconnect = false;
+            host.Connect();
+            host.Step(20);
+
+            foreach (byte value in new byte[] { 1, 2, 3 })
+            {
+                Assert.AreEqual(SendResult.Queued, host.Client.Send(GreetingId, new[] { value }));
+            }
+
+            host.Step(10);
+            Assert.AreEqual(SendResult.Queued, host.Client.Send(GreetingId, new byte[] { 4 }));
+            host.Step(10);
+
+            CollectionAssert.AreEqual(new byte[] { 1, 2, 3, 4 }, host.ServerGreetings.Select(payload => payload[0]));
+            Assert.AreEqual(GreetingId, host.ServerExceptions.Single().MessageId);
+            Assert.AreEqual(ConnectionState.Started, host.PeerState);
+            Assert.AreEqual(ConnectionState.Started, host.Client.State);
+        }
+
+        [Test]
+        public void AnAuthenticationHandlerThatThrowsEndsThePeerEvenWhenTheSubscriberKeepsIt()
+        {
+            var host = new Host(channels: UnreliableChannels());
+            host.Server.OnHandlerException += args => args.Disconnect = false;
+            host.OnCredential = (context, payload) => throw new InvalidOperationException("authenticator failed");
+            host.ConnectRaw();
+            host.Step(20);
+
+            host.SendRaw((CredentialId, new byte[] { 1 }));
+            host.Step(5);
+
+            Assert.AreEqual(CredentialId, host.ServerExceptions.Single().MessageId);
+            Assert.AreEqual(StopReason.HandlerException, host.PeerStop.Reason);
+        }
+
+        [Test]
+        public void AnAuthenticatorThatThrowsWhenThePeerArrivesEndsThePeerEvenWhenTheSubscriberKeepsIt()
+        {
+            var host = new Host();
+            host.Server.OnHandlerException += args => args.Disconnect = false;
+            host.OnAuthenticating = context => throw new InvalidOperationException("authenticator failed");
+            host.Connect();
+            host.Step(20);
+
+            Assert.AreEqual(0u, host.ServerExceptions.Single().MessageId);
+            Assert.AreEqual(StopReason.HandlerException, host.PeerStop.Reason);
+        }
+
+        [Test]
         public void KickInsideAHandlerSkipsTheRestOfTheBundle()
         {
             var host = new Host(authenticates: false, channels: UnreliableChannels());

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using BundleFixture;
 using Fomoxa.Net;
 using Fomoxa.Networking.Messaging;
@@ -96,6 +97,94 @@ namespace Fomoxa.Networking.Tests
         }
 
         [Test]
+        public void ServerKeepsThePeerAndDeliversTheRestOfTheBundleWhenTheSubscriberClearsDisconnect()
+        {
+            var listener = new LoopbackListener(64);
+            var received = new List<(ulong PeerId, byte Value)>();
+            var server = new ServerSession(TestSchema(), new SessionConfig(), new SessionLimits(), FailingDispatcher(received), TestBundles.Protocol()).SendingLocalPeer();
+            var exceptions = new List<HandlerExceptionArgs>();
+            var stopped = new List<ConnectionStateArgs>();
+            server.OnHandlerException += args =>
+            {
+                exceptions.Add(args);
+                args.Disconnect = false;
+            };
+            server.OnRemoteConnectionState += args =>
+            {
+                if (args.State == ConnectionState.Stopped)
+                {
+                    stopped.Add(args);
+                }
+            };
+            server.Start(listener);
+            TimeSpan now = TimeSpan.Zero;
+            FomoxaConnection client = FomoxaConnection.Connect(listener.Connect(), TestSchema(), new SessionConfig(), now);
+            for (int step = 0; step < 20; step++)
+            {
+                now += TimeSpan.FromMilliseconds(16);
+                server.Tick(now);
+                client.Tick(now);
+            }
+
+            SendBundle(client, 1, Failing, 2);
+            now += TimeSpan.FromMilliseconds(16);
+            server.Tick(now);
+            SendBundle(client, 3);
+            now += TimeSpan.FromMilliseconds(16);
+            server.Tick(now);
+            server.Flush();
+
+            Assert.AreEqual(1, exceptions.Count);
+            Assert.AreEqual(GreetingId, exceptions[0].MessageId);
+            CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, received.Select(entry => entry.Value));
+            Assert.AreEqual(0, stopped.Count);
+            Assert.AreEqual(1, server.PeerCount);
+            Assert.AreEqual(ConnectionState.Started, server.PeerState(exceptions[0].PeerId));
+            client.Dispose();
+            server.Stop();
+        }
+
+        [Test]
+        public void ServerReportsAHandlerExceptionOnceWhenTheSubscriberLeavesDisconnectSet()
+        {
+            var listener = new LoopbackListener(64);
+            var received = new List<(ulong PeerId, byte Value)>();
+            var server = new ServerSession(TestSchema(), new SessionConfig(), new SessionLimits(), FailingDispatcher(received), TestBundles.Protocol()).SendingLocalPeer();
+            var exceptions = new List<HandlerExceptionArgs>();
+            var stopped = new List<ConnectionStateArgs>();
+            server.OnHandlerException += exceptions.Add;
+            server.OnRemoteConnectionState += args =>
+            {
+                if (args.State == ConnectionState.Stopped)
+                {
+                    stopped.Add(args);
+                }
+            };
+            server.Start(listener);
+            TimeSpan now = TimeSpan.Zero;
+            FomoxaConnection client = FomoxaConnection.Connect(listener.Connect(), TestSchema(), new SessionConfig(), now);
+            for (int step = 0; step < 20; step++)
+            {
+                now += TimeSpan.FromMilliseconds(16);
+                server.Tick(now);
+                client.Tick(now);
+            }
+
+            SendBundle(client, 1, Failing, 2);
+            now += TimeSpan.FromMilliseconds(16);
+            server.Tick(now);
+            server.Flush();
+
+            Assert.AreEqual(1, exceptions.Count);
+            Assert.IsTrue(exceptions[0].Disconnect);
+            CollectionAssert.AreEqual(new byte[] { 1 }, received.Select(entry => entry.Value));
+            Assert.AreEqual(1, stopped.Count);
+            Assert.AreEqual(StopReason.HandlerException, stopped[0].Reason);
+            client.Dispose();
+            server.Stop();
+        }
+
+        [Test]
         public void ClientStopsWithHandlerExceptionAndSkipsTheRestOfTheBundle()
         {
             var listener = new LoopbackListener(64);
@@ -136,6 +225,44 @@ namespace Fomoxa.Networking.Tests
             Assert.AreEqual(ConnectionState.Stopped, client.State);
             Assert.AreEqual(StopReason.HandlerException, states[states.Count - 1].Reason);
             Assert.AreEqual(0, server.PeerCount);
+            server.Stop();
+        }
+
+        [Test]
+        public void ClientStopsEvenWhenTheSubscriberClearsDisconnect()
+        {
+            var listener = new LoopbackListener(64);
+            var server = new ServerSession(TestSchema(), new SessionConfig(), new SessionLimits(), new MessageDispatcher(TestSchema()), TestBundles.Protocol()).SendingLocalPeer();
+            ulong peerId = 0;
+            server.OnRemoteConnectionState += args => peerId = args.PeerId;
+            server.Start(listener);
+            var received = new List<(ulong PeerId, byte Value)>();
+            var client = new ClientSession(TestSchema(), new SessionConfig(), new SessionLimits(), FailingDispatcher(received), TestBundles.Protocol()).AcceptingLocalPeer();
+            var exceptions = new List<HandlerExceptionArgs>();
+            client.OnHandlerException += args =>
+            {
+                exceptions.Add(args);
+                args.Disconnect = false;
+            };
+            TimeSpan now = TimeSpan.Zero;
+            client.Start(listener.Connect(), now);
+            for (int step = 0; step < 20 && client.State != ConnectionState.Started; step++)
+            {
+                now += TimeSpan.FromMilliseconds(16);
+                server.Tick(now);
+                client.Tick(now);
+                server.Flush();
+            }
+
+            server.Send(peerId, GreetingId, new[] { Failing });
+            server.Send(peerId, GreetingId, new byte[] { 1 });
+            server.Flush();
+            now += TimeSpan.FromMilliseconds(16);
+            client.Tick(now);
+
+            Assert.AreEqual(1, exceptions.Count);
+            Assert.AreEqual(0, received.Count);
+            Assert.AreEqual(ConnectionState.Stopped, client.State);
             server.Stop();
         }
 
