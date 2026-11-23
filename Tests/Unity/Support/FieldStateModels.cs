@@ -27,6 +27,13 @@ namespace FomoxaStateModels
 
     [Fomoxa.Network]
     [Fomoxa.Codec("net")]
+    public sealed class FieldInventoryBehaviourState
+    {
+        public uint Gold { get; set; }
+    }
+
+    [Fomoxa.Network]
+    [Fomoxa.Codec("net")]
     public sealed class FieldKnightBehaviourState
     {
         public uint Health { get; set; }
@@ -78,6 +85,19 @@ namespace Fomoxa.Unity.Tests.Support
 
         private FieldHeroNetAdapter()
             : base(Id, hero => hero.Level, (hero, read) => hero.Level = read)
+        {
+        }
+    }
+
+    [MessageAdapter("net")]
+    public sealed class FieldInventoryBehaviourStateNetAdapter : GeneratedAdapter<FomoxaStateModels.FieldInventoryBehaviourState>
+    {
+        public const uint Id = 0x2000_0054;
+
+        public static readonly FieldInventoryBehaviourStateNetAdapter Instance = new FieldInventoryBehaviourStateNetAdapter();
+
+        private FieldInventoryBehaviourStateNetAdapter()
+            : base(Id, state => state.Gold, (state, read) => state.Gold = read)
         {
         }
     }

@@ -17,5 +17,7 @@ namespace Fomoxa.Networking
         public string WireType { get; }
 
         public string OnChanged { get; set; }
+
+        public byte Index { get; set; }
     }
 }

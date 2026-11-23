@@ -52,7 +52,8 @@ namespace Fomoxa.Unity.Editor
                     return null;
                 }
 
-                if (type.IsAbstract || type.ContainsGenericParameters)
+                List<FieldInfo> values = fields.Where(field => !IsCollection(field.FieldType)).ToList();
+                if (type.IsAbstract || type.ContainsGenericParameters || values.Count == 0)
                 {
                     continue;
                 }
@@ -71,7 +72,7 @@ namespace Fomoxa.Unity.Editor
                     return null;
                 }
 
-                if (!TryReadFields(model, fields, out List<RpcField> stateFields, out error))
+                if (!TryReadFields(model, values, out List<RpcField> stateFields, out error))
                 {
                     return null;
                 }
@@ -101,6 +102,17 @@ namespace Fomoxa.Unity.Editor
             }
 
             return errors;
+        }
+
+        private static bool IsCollection(Type type)
+        {
+            if (!type.IsGenericType)
+            {
+                return false;
+            }
+
+            Type definition = type.GetGenericTypeDefinition();
+            return definition == typeof(NetworkList<>) || definition == typeof(NetworkDictionary<,>) || definition == typeof(NetworkSet<>);
         }
 
         private static List<FieldInfo> StateFields(Type type)

@@ -103,6 +103,21 @@ namespace Fomoxa.Unity.Tests
             public int Points;
         }
 
+        private sealed partial class Bag : NetworkBehaviour
+        {
+            [NetworkState(Index = 0)]
+            public readonly NetworkList<int> Items = new NetworkList<int>();
+        }
+
+        private sealed partial class Satchel : NetworkBehaviour
+        {
+            [NetworkState]
+            public int Gold;
+
+            [NetworkState(Index = 0)]
+            public readonly NetworkDictionary<string, GeneratedNotice> Badges = new NetworkDictionary<string, GeneratedNotice>();
+        }
+
         private sealed partial class Stateless : NetworkBehaviour
         {
             public int Points;
@@ -144,6 +159,17 @@ namespace Fomoxa.Unity.Tests
             Assert.AreEqual(1, states.Count);
             Assert.AreEqual("KnightState", states[0].Model);
             Assert.AreEqual(new[] { "Health", "Armor" }, states[0].Fields.Select(field => field.Name));
+        }
+
+        [Test]
+        public void CollectionFieldsAreNotPartOfTheStateModel()
+        {
+            IReadOnlyList<StateDeclaration> states = FomoxaStateScanner.Scan(new[] { typeof(Bag), typeof(Satchel) }, out string error);
+
+            Assert.IsNull(error);
+            Assert.AreEqual(1, states.Count);
+            Assert.AreEqual("SatchelState", states[0].Model);
+            Assert.AreEqual(new[] { "Gold" }, states[0].Fields.Select(field => field.Name));
         }
 
         [Test]
@@ -198,7 +224,7 @@ namespace Fomoxa.Unity.Tests
         [Test]
         public void TypeWhoseFieldsTheGeneratorHasNotRegisteredIsReported()
         {
-            IReadOnlyList<string> errors = FomoxaStateScanner.CheckRegistered(new[] { typeof(Player), typeof(Unit), typeof(Stateless), typeof(FieldStateBehaviour), typeof(FieldKnightBehaviour) });
+            IReadOnlyList<string> errors = FomoxaStateScanner.CheckRegistered(new[] { typeof(Player), typeof(Unit), typeof(Stateless), typeof(Bag), typeof(FieldStateBehaviour), typeof(FieldKnightBehaviour), typeof(FieldInventoryBehaviour), typeof(FieldBagBehaviour) });
 
             Assert.AreEqual(1, errors.Count);
             StringAssert.Contains($"[NetworkState] fields of {typeof(Player).FullName}: the source generator of com.fomoxa.networking has not registered them", errors[0]);

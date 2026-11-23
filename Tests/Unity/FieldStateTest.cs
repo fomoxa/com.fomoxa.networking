@@ -16,6 +16,8 @@ namespace Fomoxa.Unity.Tests
         private const uint FieldPrefabId = 0xD1;
         private const uint MarkedPrefabId = 0xD2;
         private const uint KnightPrefabId = 0xD3;
+        private const uint InventoryPrefabId = 0xD4;
+        private const uint BagPrefabId = 0xD5;
         private const double FrameSeconds = 1.0 / 30;
 
         private readonly List<GameObject> created = new List<GameObject>();
@@ -25,6 +27,8 @@ namespace Fomoxa.Unity.Tests
         private NetworkObject fieldPrefab;
         private NetworkObject markedPrefab;
         private NetworkObject knightPrefab;
+        private NetworkObject inventoryPrefab;
+        private NetworkObject bagPrefab;
         private TimeSpan now;
 
         [SetUp]
@@ -40,6 +44,10 @@ namespace Fomoxa.Unity.Tests
             markedPrefab.gameObject.AddComponent<MarkedFieldStateBehaviour>();
             knightPrefab = TestPrefabs.Create("Knight", KnightPrefabId);
             knightPrefab.gameObject.AddComponent<FieldKnightBehaviour>();
+            inventoryPrefab = TestPrefabs.Create("Inventory", InventoryPrefabId);
+            inventoryPrefab.gameObject.AddComponent<FieldInventoryBehaviour>();
+            bagPrefab = TestPrefabs.Create("Bag", BagPrefabId);
+            bagPrefab.gameObject.AddComponent<FieldBagBehaviour>();
             server = CreateManager(network);
             server.ServerManager.StartConnection(1);
         }
@@ -194,6 +202,66 @@ namespace Fomoxa.Unity.Tests
             Assert.AreEqual(new[] { "health 3->5" }, onClient.Changes);
         }
 
+        [Test]
+        public void CollectionFieldsInTheSpawnAreInPlaceBeforeOnStartClientAndAreNotReportedAsChanges()
+        {
+            NetworkManager client = Connect();
+
+            FieldInventoryBehaviour onServer = SpawnInventory();
+            FieldInventoryBehaviour onClient = Remote<FieldInventoryBehaviour>(client, onServer);
+
+            Assert.AreEqual("gold 3 items [1,2] badges [a=7]", onClient.StartedWith);
+            Assert.IsEmpty(onClient.Changes);
+        }
+
+        [Test]
+        public void CollectionOperationsArriveAfterTheStateOfTheSameTickInIndexOrder()
+        {
+            NetworkManager client = Connect();
+            FieldInventoryBehaviour onServer = SpawnInventory();
+            FieldInventoryBehaviour onClient = Remote<FieldInventoryBehaviour>(client, onServer);
+
+            onServer.Gold = 4;
+            onServer.Items.Add(5);
+            onServer.Badges["b"] = new GeneratedNotice { Value = 8 };
+            RunFrames(5);
+
+            Assert.AreEqual("gold 4 items [1,2,5] badges [a=7,b=8]", onClient.Describe());
+            Assert.AreEqual(new[] { "gold 3->4", "badges Add b  8", "items Add 2 0 5 gold 4" }, onClient.Changes);
+            Assert.IsEmpty(onServer.Changes);
+        }
+
+        [Test]
+        public void BehaviourWithOnlyCollectionFieldsNeedsNoStateModel()
+        {
+            NetworkManager client = Connect();
+            NetworkObject instance = UnityEngine.Object.Instantiate(bagPrefab);
+            FieldBagBehaviour onServer = instance.GetComponent<FieldBagBehaviour>();
+            onServer.Tags.Add(1);
+            server.ServerManager.Spawn(instance);
+            RunFrames(3);
+            FieldBagBehaviour onClient = Remote<FieldBagBehaviour>(client, onServer);
+
+            onServer.Tags.Add(4);
+            RunFrames(5);
+
+            CollectionAssert.AreEquivalent(new[] { 1, 4 }, onClient.Tags);
+            Assert.AreEqual(new[] { "tags Add 0 4" }, onClient.Changes);
+        }
+
+        private FieldInventoryBehaviour SpawnInventory()
+        {
+            NetworkObject instance = UnityEngine.Object.Instantiate(inventoryPrefab);
+            FieldInventoryBehaviour onServer = instance.GetComponent<FieldInventoryBehaviour>();
+            onServer.Gold = 3;
+            onServer.Items.Add(1);
+            onServer.Items.Add(2);
+            onServer.Badges["a"] = new GeneratedNotice { Value = 7 };
+            server.ServerManager.Spawn(instance);
+            RunFrames(3);
+            return onServer;
+        }
+
         private NetworkManager Connect()
         {
             NetworkManager client = CreateManager(network);
@@ -228,10 +296,12 @@ namespace Fomoxa.Unity.Tests
             FomoxaRegistry registry = TestObjects.Registry(
                 new MessageSchema(FieldStateBehaviourStateNetAdapter.Id, 0xF051, new ulong[] { 0xF051 }),
                 new MessageSchema(FieldHeroNetAdapter.Id, 0xF052, new ulong[] { 0xF052 }),
-                new MessageSchema(FieldKnightBehaviourStateNetAdapter.Id, 0xF053, new ulong[] { 0xF053 }));
+                new MessageSchema(FieldKnightBehaviourStateNetAdapter.Id, 0xF053, new ulong[] { 0xF053 }),
+                new MessageSchema(FieldInventoryBehaviourStateNetAdapter.Id, 0xF054, new ulong[] { 0xF054 }));
             registry.Channels.Set(FieldStateBehaviourStateNetAdapter.Id, Channel.ReliableOrdered);
             registry.Channels.Set(FieldHeroNetAdapter.Id, Channel.ReliableOrdered);
             registry.Channels.Set(FieldKnightBehaviourStateNetAdapter.Id, Channel.ReliableOrdered);
+            registry.Channels.Set(FieldInventoryBehaviourStateNetAdapter.Id, Channel.ReliableOrdered);
             manager.Registry = registry;
             manager.Initialize();
             manager.FindServerSceneObjects = () => new List<NetworkObject>();
@@ -239,6 +309,8 @@ namespace Fomoxa.Unity.Tests
             manager.Prefabs.Register(fieldPrefab);
             manager.Prefabs.Register(markedPrefab);
             manager.Prefabs.Register(knightPrefab);
+            manager.Prefabs.Register(inventoryPrefab);
+            manager.Prefabs.Register(bagPrefab);
             created.Add(manager.gameObject);
             managers.Add(manager);
             return manager;
