@@ -16,7 +16,7 @@ namespace Fomoxa.Unity.Tests.Support
             ValueAtStartClient = State.Value;
         }
 
-        protected override void OnRegisterState(NetworkState state)
+        internal override void OnRegisterState(NetworkState state)
         {
             state.Use(StateCodecs.Counter, State, previous => Changes.Add($"{previous.Value}->{State.Value}"));
         }

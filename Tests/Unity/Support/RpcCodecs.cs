@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using Fomoxa.Networking;
 using Fomoxa.Networking.Messaging;
 
 namespace Fomoxa.Unity.Tests.Support
@@ -51,5 +52,119 @@ namespace Fomoxa.Unity.Tests.Support
         public static readonly RpcValueCodec Announce = new RpcValueCodec(AnnounceId);
         public static readonly RpcValueCodec Whisper = new RpcValueCodec(WhisperId);
         public static readonly RpcValueCodec Undeclared = new RpcValueCodec(UndeclaredId);
+    }
+}
+
+namespace FomoxaRpcModels
+{
+    [Fomoxa.Network]
+    [Fomoxa.Codec("net")]
+    public sealed class RpcBehaviourReceiveFire
+    {
+        public uint Value { get; set; }
+    }
+
+    [Fomoxa.Network]
+    [Fomoxa.Codec("net")]
+    public sealed class RpcBehaviourReceiveOpen
+    {
+        public uint Value { get; set; }
+    }
+
+    [Fomoxa.Network]
+    [Fomoxa.Codec("net")]
+    public sealed class RpcBehaviourReceiveAnnounce
+    {
+        public uint Value { get; set; }
+    }
+
+    [Fomoxa.Network]
+    [Fomoxa.Codec("net")]
+    public sealed class RpcBehaviourReceiveWhisper
+    {
+        public uint Value { get; set; }
+    }
+
+    [Fomoxa.Network]
+    [Fomoxa.Codec("net")]
+    public sealed class ConflictingRpcBehaviourReceiveFire
+    {
+        public uint Value { get; set; }
+    }
+
+    [Fomoxa.Network]
+    [Fomoxa.Codec("net")]
+    public sealed class UndeclaredRpcBehaviourReceive
+    {
+        public uint Value { get; set; }
+    }
+}
+
+namespace Fomoxa.Unity.Tests.Support
+{
+    [MessageAdapter("net")]
+    public sealed class RpcBehaviourReceiveFireNetAdapter : GeneratedAdapter<FomoxaRpcModels.RpcBehaviourReceiveFire>
+    {
+        public static readonly RpcBehaviourReceiveFireNetAdapter Instance = new RpcBehaviourReceiveFireNetAdapter();
+
+        private RpcBehaviourReceiveFireNetAdapter()
+            : base(RpcCodecs.FireId, model => model.Value, (model, read) => model.Value = read)
+        {
+        }
+    }
+
+    [MessageAdapter("net")]
+    public sealed class RpcBehaviourReceiveOpenNetAdapter : GeneratedAdapter<FomoxaRpcModels.RpcBehaviourReceiveOpen>
+    {
+        public static readonly RpcBehaviourReceiveOpenNetAdapter Instance = new RpcBehaviourReceiveOpenNetAdapter();
+
+        private RpcBehaviourReceiveOpenNetAdapter()
+            : base(RpcCodecs.OpenId, model => model.Value, (model, read) => model.Value = read)
+        {
+        }
+    }
+
+    [MessageAdapter("net")]
+    public sealed class RpcBehaviourReceiveAnnounceNetAdapter : GeneratedAdapter<FomoxaRpcModels.RpcBehaviourReceiveAnnounce>
+    {
+        public static readonly RpcBehaviourReceiveAnnounceNetAdapter Instance = new RpcBehaviourReceiveAnnounceNetAdapter();
+
+        private RpcBehaviourReceiveAnnounceNetAdapter()
+            : base(RpcCodecs.AnnounceId, model => model.Value, (model, read) => model.Value = read)
+        {
+        }
+    }
+
+    [MessageAdapter("net")]
+    public sealed class RpcBehaviourReceiveWhisperNetAdapter : GeneratedAdapter<FomoxaRpcModels.RpcBehaviourReceiveWhisper>
+    {
+        public static readonly RpcBehaviourReceiveWhisperNetAdapter Instance = new RpcBehaviourReceiveWhisperNetAdapter();
+
+        private RpcBehaviourReceiveWhisperNetAdapter()
+            : base(RpcCodecs.WhisperId, model => model.Value, (model, read) => model.Value = read)
+        {
+        }
+    }
+
+    [MessageAdapter("net")]
+    public sealed class ConflictingRpcBehaviourReceiveFireNetAdapter : GeneratedAdapter<FomoxaRpcModels.ConflictingRpcBehaviourReceiveFire>
+    {
+        public static readonly ConflictingRpcBehaviourReceiveFireNetAdapter Instance = new ConflictingRpcBehaviourReceiveFireNetAdapter();
+
+        private ConflictingRpcBehaviourReceiveFireNetAdapter()
+            : base(RpcCodecs.FireId, model => model.Value, (model, read) => model.Value = read)
+        {
+        }
+    }
+
+    [MessageAdapter("net")]
+    public sealed class UndeclaredRpcBehaviourReceiveNetAdapter : GeneratedAdapter<FomoxaRpcModels.UndeclaredRpcBehaviourReceive>
+    {
+        public static readonly UndeclaredRpcBehaviourReceiveNetAdapter Instance = new UndeclaredRpcBehaviourReceiveNetAdapter();
+
+        private UndeclaredRpcBehaviourReceiveNetAdapter()
+            : base(RpcCodecs.UndeclaredId, model => model.Value, (model, read) => model.Value = read)
+        {
+        }
     }
 }

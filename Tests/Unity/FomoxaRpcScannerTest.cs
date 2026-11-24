@@ -12,14 +12,14 @@ namespace Fomoxa.Unity.Tests
 {
     public sealed partial class FomoxaRpcScannerTest
     {
-        private sealed class Player : NetworkBehaviour
+        private sealed partial class Player : NetworkBehaviour
         {
-            [NetworkRpc]
+            [ServerRpc]
             private void Jump()
             {
             }
 
-            [NetworkRpc("PlayerWave", Channel = Channel.Unreliable)]
+            [ClientRpc("PlayerWave", Channel = Channel.Unreliable)]
             private void Greet()
             {
             }
@@ -29,49 +29,33 @@ namespace Fomoxa.Unity.Tests
             }
         }
 
-        private sealed class Vehicle : NetworkBehaviour
+        private sealed partial class Vehicle : NetworkBehaviour
         {
-            [NetworkRpc]
+            [ServerRpc]
             private void Jump()
             {
             }
         }
 
-        private sealed class Clash : NetworkBehaviour
+        private sealed partial class Clash : NetworkBehaviour
         {
-            [NetworkRpc("PlayerJump")]
+            [ServerRpc("PlayerJump")]
             private void Leap()
             {
             }
         }
 
-        private sealed class NotABehaviour
+        private sealed partial class BadName : NetworkBehaviour
         {
-            [NetworkRpc]
+            [ServerRpc("Not-A-Name")]
             private void Jump()
             {
             }
         }
 
-        private sealed class WithParameter : NetworkBehaviour
+        private sealed partial class Generic<T> : NetworkBehaviour
         {
-            [NetworkRpc]
-            private void Jump(int height)
-            {
-            }
-        }
-
-        private sealed class BadName : NetworkBehaviour
-        {
-            [NetworkRpc("Not-A-Name")]
-            private void Jump()
-            {
-            }
-        }
-
-        private sealed class Generic<T> : NetworkBehaviour
-        {
-            [NetworkRpc]
+            [ServerRpc]
             private void Jump()
             {
             }
@@ -94,7 +78,7 @@ namespace Fomoxa.Unity.Tests
             {
             }
 
-            [ServerRpc(Codec = "net")]
+            [ServerRpc]
             private void Fire(ulong peerId, GeneratedValue value)
             {
             }
@@ -207,14 +191,14 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
-        public void ServerRpcAndClientRpcWithoutAModelAreParameterlessRpcsAndRpcsWithAModelAreSkipped()
+        public void EveryServerRpcAndClientRpcGetsAModelIncludingOnesWithAModelParameter()
         {
             IReadOnlyList<RpcDeclaration> rpcs = FomoxaRpcScanner.Scan(Methods(typeof(Attributed)), out string error);
 
             Assert.IsNull(error);
-            Assert.AreEqual(new[] { "Hop", "Jump", "Ping" }, rpcs.Select(rpc => rpc.Method));
-            Assert.AreEqual(new[] { "AttributedLeap", "AttributedJump", "AttributedPing" }, rpcs.Select(rpc => rpc.Model));
-            Assert.AreEqual(new[] { Channel.Unreliable, Channel.ReliableOrdered, Channel.ReliableOrdered }, rpcs.Select(rpc => rpc.Channel));
+            Assert.AreEqual(new[] { "Announce", "Fire", "Hop", "Jump", "Ping" }, rpcs.Select(rpc => rpc.Method));
+            Assert.AreEqual(new[] { "AttributedAnnounce", "AttributedFire", "AttributedLeap", "AttributedJump", "AttributedPing" }, rpcs.Select(rpc => rpc.Model));
+            Assert.AreEqual(new[] { Channel.ReliableOrdered, Channel.ReliableOrdered, Channel.Unreliable, Channel.ReliableOrdered, Channel.ReliableOrdered }, rpcs.Select(rpc => rpc.Channel));
         }
 
         [Test]
@@ -258,18 +242,19 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
-        public void ASingleModelParameterIsStillAnRpcWithAModelParameter()
+        public void ASingleModelParameterIsAValueOfTheGeneratedModel()
         {
-            IReadOnlyList<RpcDeclaration> rpcs = FomoxaRpcScanner.Scan(Methods(typeof(Gun)), out string error);
+            RpcDeclaration reload = Single(typeof(Gun), "Reload");
 
-            Assert.IsNull(error);
-            CollectionAssert.DoesNotContain(rpcs.Select(rpc => rpc.Method), "Reload");
+            Assert.AreEqual("GunReload", reload.Model);
+            Assert.AreEqual(new[] { "Notice" }, reload.Fields.Select(field => field.Name));
+            Assert.AreEqual(new[] { "GeneratedNotice" }, reload.Fields.Select(field => field.WireType));
         }
 
         [Test]
         public void ParameterlessRpcsHaveNoFields()
         {
-            IReadOnlyList<RpcDeclaration> rpcs = FomoxaRpcScanner.Scan(Methods(typeof(Player), typeof(Attributed)), out string error);
+            IReadOnlyList<RpcDeclaration> rpcs = FomoxaRpcScanner.Scan(Methods(typeof(Player), typeof(Vehicle)), out string error);
 
             Assert.IsNull(error);
             Assert.IsTrue(rpcs.All(rpc => rpc.Fields.Count == 0));
@@ -311,7 +296,7 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
-        public void ClientRpcClashingWithANetworkRpcModelIsAnErrorNamingItsAttribute()
+        public void ClientRpcClashingWithAServerRpcModelIsAnErrorNamingItsAttribute()
         {
             Assert.IsNull(FomoxaRpcScanner.Scan(Methods(typeof(Player), typeof(ShadowPlayer)), out string error));
             StringAssert.Contains("both name their model \"PlayerJump\"; give one of them another name with [ClientRpc(\"...\")]", error);
@@ -323,20 +308,6 @@ namespace Fomoxa.Unity.Tests
             Assert.IsNull(FomoxaRpcScanner.Scan(Methods(typeof(Player), typeof(Clash)), out string error));
             StringAssert.Contains("both name their model \"PlayerJump\"", error);
             StringAssert.Contains(typeof(Clash).FullName + ".Leap", error);
-        }
-
-        [Test]
-        public void MethodOutsideANetworkBehaviourIsAnError()
-        {
-            Assert.IsNull(FomoxaRpcScanner.Scan(Methods(typeof(NotABehaviour)), out string error));
-            StringAssert.Contains("is not a method of a NetworkBehaviour", error);
-        }
-
-        [Test]
-        public void MethodWithAParameterIsAnError()
-        {
-            Assert.IsNull(FomoxaRpcScanner.Scan(Methods(typeof(WithParameter)), out string error));
-            StringAssert.Contains("has parameters", error);
         }
 
         [Test]

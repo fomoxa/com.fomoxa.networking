@@ -2,14 +2,9 @@ using Fomoxa.Networking;
 
 namespace Fomoxa.Unity.Tests.Support
 {
-    public sealed class UnregisteredRpcBehaviour : NetworkBehaviour
+    public sealed partial class UnregisteredRpcBehaviour : NetworkBehaviour
     {
-        protected override void OnRegisterRpcs(NetworkRpcs rpc)
-        {
-            rpc.OnServer(nameof(Hop), peerId => { });
-        }
-
-        [NetworkRpc]
+        [ServerRpc]
         private void Hop()
         {
         }

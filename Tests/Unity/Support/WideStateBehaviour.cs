@@ -18,7 +18,7 @@ namespace Fomoxa.Unity.Tests.Support
             ValuesAtStartClient = Describe(State);
         }
 
-        protected override void OnRegisterState(NetworkState state)
+        internal override void OnRegisterState(NetworkState state)
         {
             state.Use(WideStateCodec.Instance, State, previous => Changes.Add($"{Describe(previous)} -> {Describe(State)}"));
         }

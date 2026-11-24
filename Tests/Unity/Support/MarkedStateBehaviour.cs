@@ -8,7 +8,7 @@ namespace Fomoxa.Unity.Tests.Support
 
         public void MarkChanged() => SetStateDirty();
 
-        protected override void OnRegisterState(NetworkState state)
+        internal override void OnRegisterState(NetworkState state)
         {
             state.Use(StateCodecs.Counter, State, onlyWhenDirty: true);
         }

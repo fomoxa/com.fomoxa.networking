@@ -4,7 +4,7 @@ using Fomoxa.Networking;
 
 namespace Fomoxa.Unity.Tests.Support
 {
-    public class EmptyRpcBehaviour : NetworkBehaviour
+    public partial class EmptyRpcBehaviour : NetworkBehaviour
     {
         public const uint JumpId = 0x2000_0021;
         public const uint WaveId = 0x2000_0022;
@@ -33,24 +33,19 @@ namespace Fomoxa.Unity.Tests.Support
             rpcIds.Set(typeof(EmptyRpcBehaviour).FullName, nameof(Ping), PingId);
         }
 
-        protected override void OnRegisterRpcs(NetworkRpcs rpc)
+        [ServerRpc]
+        private void Jump(ulong peerId)
         {
-            rpc.OnServer(nameof(Jump), peerId => Calls.Add($"Jump {peerId}"));
-            rpc.OnServer(nameof(Wave), peerId => Calls.Add($"Wave {peerId}"), requireOwnership: false);
-            rpc.OnClient(nameof(Ping), Ping);
+            Calls.Add($"Jump {peerId}");
         }
 
-        [NetworkRpc]
-        private void Jump()
+        [ServerRpc(Channel = Channel.Unreliable, RequireOwnership = false)]
+        private void Wave(ulong peerId)
         {
+            Calls.Add($"Wave {peerId}");
         }
 
-        [NetworkRpc(Channel = Channel.Unreliable)]
-        private void Wave()
-        {
-        }
-
-        [NetworkRpc]
+        [ClientRpc]
         private void Ping()
         {
             Calls.Add("Ping");

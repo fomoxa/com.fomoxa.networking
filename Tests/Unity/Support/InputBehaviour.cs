@@ -67,7 +67,7 @@ namespace Fomoxa.Unity.Tests.Support
 
         public int Gathered { get; private set; }
 
-        protected override void OnRegisterInput(NetworkInput input)
+        internal override void OnRegisterInput(NetworkInput input)
         {
             input.Use(MoveInputCodec.Instance, Gather, Apply);
         }
@@ -92,7 +92,7 @@ namespace Fomoxa.Unity.Tests.Support
 
     public sealed class TwoInputBehaviour : NetworkBehaviour
     {
-        protected override void OnRegisterInput(NetworkInput input)
+        internal override void OnRegisterInput(NetworkInput input)
         {
             input.Use(MoveInputCodec.Instance, value => { }, (value, context) => { });
             input.Use(MoveInputCodec.Instance, value => { }, (value, context) => { });

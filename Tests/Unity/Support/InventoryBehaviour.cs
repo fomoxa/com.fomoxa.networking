@@ -24,7 +24,7 @@ namespace Fomoxa.Unity.Tests.Support
             StartedWith = Describe();
         }
 
-        protected override void OnRegisterState(NetworkState state)
+        internal override void OnRegisterState(NetworkState state)
         {
             state.Use(2, Tags, (operation, oldItem, newItem) => Changes.Add($"tags {operation} {oldItem} {newItem}"));
             state.Use(1, Items, StateCodecs.Counter, (operation, index, oldItem, newItem) => Changes.Add($"items {operation} {index} {oldItem?.Value} {newItem?.Value}"));

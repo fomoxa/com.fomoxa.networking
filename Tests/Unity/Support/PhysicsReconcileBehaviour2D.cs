@@ -23,7 +23,7 @@ namespace Fomoxa.Unity.Tests.Support
 
         public int ReplayFlagMismatches { get; private set; }
 
-        protected override void OnRegisterInput(NetworkInput input)
+        internal override void OnRegisterInput(NetworkInput input)
         {
             input.Use(MoveInputCodec.Instance, Gather, Apply);
             input.Reconcile(BodyMotionCodec.Instance, Capture, Restore, CloseEnough);

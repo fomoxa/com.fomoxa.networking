@@ -2,11 +2,11 @@ using Fomoxa.Networking;
 
 namespace Fomoxa.Unity.Tests.Support
 {
-    public sealed class ConflictingRpcBehaviour : NetworkBehaviour
+    public sealed partial class ConflictingRpcBehaviour : NetworkBehaviour
     {
-        protected override void OnRegisterRpcs(NetworkRpcs rpc)
+        [ServerRpc]
+        private void ReceiveFire(uint value)
         {
-            rpc.OnServer<RpcValue>(RpcCodecs.Fire, (peerId, value) => { });
         }
     }
 }

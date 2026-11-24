@@ -12,7 +12,6 @@ namespace Fomoxa.Unity.Editor
     public static class FomoxaRpcScanner
     {
         private static readonly string[] PackageAssemblyPrefixes = { "Fomoxa.Unity", "Fomoxa.Networking" };
-        private const string NetworkRpcName = "NetworkRpc";
         private static readonly Regex Identifier = new Regex(@"^[A-Za-z_][A-Za-z0-9_]*$");
 
         public static IReadOnlyList<MethodInfo> MethodsForThisEditor()
@@ -21,8 +20,7 @@ namespace Fomoxa.Unity.Editor
                 CompilationPipeline.GetAssemblies(AssembliesType.PlayerWithoutTestAssemblies)
                     .Select(assembly => assembly.name)
                     .Where(name => !PackageAssemblyPrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal))));
-            return TypeCache.GetMethodsWithAttribute<NetworkRpcAttribute>()
-                .Concat(TypeCache.GetMethodsWithAttribute<ServerRpcAttribute>())
+            return TypeCache.GetMethodsWithAttribute<ServerRpcAttribute>()
                 .Concat(TypeCache.GetMethodsWithAttribute<ClientRpcAttribute>())
                 .Distinct()
                 .Where(method => assemblies.Contains(method.DeclaringType.Assembly.GetName().Name))
@@ -57,12 +55,6 @@ namespace Fomoxa.Unity.Editor
                     return null;
                 }
 
-                if (attributeName == NetworkRpcName && method.GetParameters().Length != 0)
-                {
-                    error = $"[{attributeName}] {where} has parameters; an RPC with a parameter takes a [Network] model and is registered with its adapter";
-                    return null;
-                }
-
                 string model = declaredModel ?? type.Name + method.Name;
                 if (!Identifier.IsMatch(model))
                 {
@@ -91,16 +83,6 @@ namespace Fomoxa.Unity.Editor
 
         private static bool TryReadAttribute(MethodInfo method, out string attributeName, out string model, out Channel channel, out ParameterInfo[] values)
         {
-            NetworkRpcAttribute networkRpc = method.GetCustomAttribute<NetworkRpcAttribute>(false);
-            if (networkRpc != null)
-            {
-                attributeName = NetworkRpcName;
-                model = networkRpc.Model;
-                channel = networkRpc.Channel;
-                values = Array.Empty<ParameterInfo>();
-                return true;
-            }
-
             ParameterInfo[] parameters = method.GetParameters();
             ServerRpcAttribute serverRpc = method.GetCustomAttribute<ServerRpcAttribute>(false);
             if (serverRpc != null)
@@ -109,7 +91,7 @@ namespace Fomoxa.Unity.Editor
                 attributeName = "ServerRpc";
                 model = serverRpc.Model;
                 channel = serverRpc.Channel;
-                return !IsModelRpc(values);
+                return true;
             }
 
             ClientRpcAttribute clientRpc = method.GetCustomAttribute<ClientRpcAttribute>(false);
@@ -119,7 +101,7 @@ namespace Fomoxa.Unity.Editor
                 attributeName = "ClientRpc";
                 model = clientRpc.Model;
                 channel = clientRpc.Channel;
-                return !IsModelRpc(values);
+                return true;
             }
 
             attributeName = null;
@@ -128,8 +110,6 @@ namespace Fomoxa.Unity.Editor
             values = null;
             return false;
         }
-
-        private static bool IsModelRpc(ParameterInfo[] values) => values.Length == 1 && FomoxaWireTypes.IsModel(values[0].ParameterType);
 
         private static bool TryReadFields(string attributeName, string where, string model, ParameterInfo[] values, out List<RpcField> fields, out string error)
         {

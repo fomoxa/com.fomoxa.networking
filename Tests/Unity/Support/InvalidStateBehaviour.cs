@@ -16,15 +16,7 @@ namespace Fomoxa.Unity.Tests.Support
 
         private readonly CounterState state = new CounterState();
 
-        protected override void OnRegisterRpcs(NetworkRpcs rpc)
-        {
-            if (Mode == InvalidStateUse.AlsoAnRpc)
-            {
-                rpc.OnServer<CounterState>(StateCodecs.Counter, (peerId, value) => { });
-            }
-        }
-
-        protected override void OnRegisterState(NetworkState registration)
+        internal override void OnRegisterState(NetworkState registration)
         {
             switch (Mode)
             {

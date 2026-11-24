@@ -53,7 +53,7 @@ namespace Fomoxa.Unity.Tests.Support
 
         protected virtual bool UsesMatches => false;
 
-        protected override void OnRegisterInput(NetworkInput input)
+        internal override void OnRegisterInput(NetworkInput input)
         {
             input.Use(MoveInputCodec.Instance, Gather, Apply);
             input.Reconcile(MoveStateCodec.Instance, Capture, Restore, UsesMatches ? (Func<MoveState, MoveState, bool>)CloseEnough : null);
@@ -111,7 +111,7 @@ namespace Fomoxa.Unity.Tests.Support
 
     public sealed class EarlyReconcileBehaviour : NetworkBehaviour
     {
-        protected override void OnRegisterInput(NetworkInput input)
+        internal override void OnRegisterInput(NetworkInput input)
         {
             input.Reconcile(MoveStateCodec.Instance, state => { }, state => { });
         }
@@ -119,7 +119,7 @@ namespace Fomoxa.Unity.Tests.Support
 
     public sealed class TwoReconcileBehaviour : NetworkBehaviour
     {
-        protected override void OnRegisterInput(NetworkInput input)
+        internal override void OnRegisterInput(NetworkInput input)
         {
             input.Use(MoveInputCodec.Instance, value => { }, (value, context) => { });
             input.Reconcile(MoveStateCodec.Instance, state => { }, state => { });

@@ -66,16 +66,12 @@ namespace Fomoxa.Unity
         {
         }
 
-        protected virtual void OnRegisterRpcs(NetworkRpcs rpc)
-        {
-        }
-
         [EditorBrowsable(EditorBrowsableState.Never)]
         protected virtual void OnRegisterGeneratedState(NetworkState state)
         {
         }
 
-        protected virtual void OnRegisterState(NetworkState state)
+        internal virtual void OnRegisterState(NetworkState state)
         {
         }
 
@@ -84,7 +80,7 @@ namespace Fomoxa.Unity
         {
         }
 
-        protected virtual void OnRegisterInput(NetworkInput input)
+        internal virtual void OnRegisterInput(NetworkInput input)
         {
         }
 
@@ -113,12 +109,6 @@ namespace Fomoxa.Unity
         }
 
         protected void SetStateDirty() => Core.MarkStateDirty();
-
-        protected SendResult SendServerRpc<T>(IMessageCodec<T> codec, T value) => Core.ServerRpcFrom(codec, value);
-
-        protected int SendObserversRpc<T>(IMessageCodec<T> codec, T value) => Core.ObserversRpcFrom(codec, value);
-
-        protected SendResult SendTargetRpc<T>(ulong peerId, IMessageCodec<T> codec, T value) => Core.TargetRpcFrom(peerId, codec, value);
 
         protected SendResult SendServerRpc(string rpc) => Core.ServerRpcFrom(rpc);
 
@@ -182,8 +172,6 @@ namespace Fomoxa.Unity
             internal override void PrepareState() => owner.PrepareState();
 
             protected override void OnRegisterGeneratedRpcs(NetworkRpcs rpc) => owner.OnRegisterGeneratedRpcs(rpc);
-
-            protected override void OnRegisterRpcs(NetworkRpcs rpc) => owner.OnRegisterRpcs(rpc);
 
             protected override void OnRegisterState(NetworkState state)
             {

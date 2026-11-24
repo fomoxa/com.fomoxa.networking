@@ -13,19 +13,19 @@ namespace Fomoxa.Unity.Tests.Support
 
         public readonly List<string> Calls = new List<string>();
 
-        public SendResult RequestFire(uint value) => SendServerRpc(GeneratedValueNetAdapter.Instance, new GeneratedValue { Value = value });
+        public SendResult RequestFire(uint value) => SendFireServerRpc(new GeneratedValue { Value = value });
 
-        public SendResult RequestOpen(uint value) => SendServerRpc(GeneratedValueWideAdapter.Instance, new GeneratedValue { Value = value });
+        public SendResult RequestOpen(uint value) => SendOpenServerRpc(new GeneratedValue { Value = value });
 
         public SendResult RequestJump() => SendServerRpc(nameof(Jump));
 
         public SendResult RequestWave() => SendServerRpc(nameof(Wave));
 
-        public SendResult AnnounceTo(ulong peerId, uint value) => SendTargetRpc(peerId, GeneratedNoticeNetAdapter.Instance, new GeneratedNotice { Value = value });
+        public SendResult AnnounceTo(ulong peerId, uint value) => SendAnnounceTargetRpc(peerId, new GeneratedNotice { Value = value });
 
         public int PingObservers() => SendObserversRpc(nameof(Ping));
 
-        public int ShoutObservers() => SendObserversRpc(nameof(Shout));
+        public int ShoutObservers() => SendShoutObserversRpc();
 
         public SendResult RequestAim(uint yaw) => SendAimServerRpc(yaw);
 
@@ -45,18 +45,13 @@ namespace Fomoxa.Unity.Tests.Support
             rpcIds.Set(typeof(GeneratedRpcBehaviour).FullName, nameof(Shout), ShoutId);
         }
 
-        protected override void OnRegisterRpcs(NetworkRpcs rpc)
-        {
-            rpc.OnClient(nameof(Shout), Shout);
-        }
-
-        [ServerRpc(Codec = "net")]
+        [ServerRpc]
         private void Fire(ulong peerId, GeneratedValue value)
         {
             Calls.Add($"Fire {peerId} {value.Value}");
         }
 
-        [ServerRpc(Codec = "wide", RequireOwnership = false)]
+        [ServerRpc(RequireOwnership = false)]
         private void Open(GeneratedValue value)
         {
             Calls.Add($"Open {value.Value}");
@@ -104,7 +99,7 @@ namespace Fomoxa.Unity.Tests.Support
             Calls.Add($"Score {points}");
         }
 
-        [NetworkRpc]
+        [ClientRpc]
         private void Shout()
         {
             Calls.Add("Shout");

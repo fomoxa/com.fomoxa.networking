@@ -81,7 +81,7 @@ namespace Fomoxa.Unity
             }
         }
 
-        protected override void OnRegisterState(NetworkState state)
+        internal override void OnRegisterState(NetworkState state)
         {
             EnsureLayout();
             state.Use(state.Protocol.AnimatorCodec, State, OnStateReceived);

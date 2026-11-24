@@ -386,7 +386,7 @@ namespace Fomoxa.Unity.Tests
 
             IReadOnlyList<string> errors = FomoxaGenerator.CheckRpcs(projectRoot, "Generated", new[] { fewer });
 
-            StringAssert.Contains("[NetworkRpc] Game.Gun.Fire: its model GunFire", errors[0]);
+            StringAssert.Contains("RPC Game.Gun.Fire: its model GunFire", errors[0]);
         }
 
         [Test]
@@ -463,7 +463,7 @@ namespace Fomoxa.Unity.Tests
             File.WriteAllText(adaptersPath, File.ReadAllText(adaptersPath).Replace("registry.Rpcs.Set", "// registry.Rpcs.Set"));
             IReadOnlyList<string> unregistered = FomoxaGenerator.CheckRpcs(projectRoot, "Generated", new[] { Jump });
 
-            StringAssert.Contains("[NetworkRpc] Game.Player.Jump: its model PlayerJump", beforeGeneration[0]);
+            StringAssert.Contains("RPC Game.Player.Jump: its model PlayerJump", beforeGeneration[0]);
             StringAssert.Contains("is missing or out of date", channelChanged[0]);
             StringAssert.Contains("does not register it", unregistered[0]);
             StringAssert.Contains("Tools > Fomoxa > Generate", unregistered[1]);

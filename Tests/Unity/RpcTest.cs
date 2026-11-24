@@ -127,9 +127,9 @@ namespace Fomoxa.Unity.Tests
             RpcBehaviour onServer = SpawnOwnedBy(ownerId);
             RpcBehaviour onOwner = Remote(owner, onServer);
 
-            Assert.Throws<ArgumentNullException>(() => onOwner.Fire(null));
-            Assert.Throws<ArgumentNullException>(() => onServer.Announce(null));
-            Assert.Throws<ArgumentNullException>(() => onServer.Whisper(ownerId, null));
+            Assert.Throws<ArgumentNullException>(() => onOwner.Core.ServerRpcFrom<RpcValue>(RpcCodecs.Fire, null));
+            Assert.Throws<ArgumentNullException>(() => onServer.Core.ObserversRpcFrom<RpcValue>(RpcCodecs.Announce, null));
+            Assert.Throws<ArgumentNullException>(() => onServer.Core.TargetRpcFrom<RpcValue>(ownerId, RpcCodecs.Whisper, null));
             RunFrames(3);
 
             Assert.IsEmpty(onServer.Calls);

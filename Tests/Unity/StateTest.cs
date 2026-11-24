@@ -248,7 +248,14 @@ namespace Fomoxa.Unity.Tests
         public void InvalidStateDeclarationThrowsAndTheObjectIsNotSpawned(InvalidStateUse mode, string message)
         {
             NetworkObject invalid = TestPrefabs.Create("Invalid", InvalidPrefabId);
-            invalid.gameObject.AddComponent<InvalidStateBehaviour>().Mode = mode;
+            if (mode == InvalidStateUse.AlsoAnRpc)
+            {
+                invalid.gameObject.AddComponent<StateAlsoRpcBehaviour>();
+            }
+            else
+            {
+                invalid.gameObject.AddComponent<InvalidStateBehaviour>().Mode = mode;
+            }
             server.Prefabs.Register(invalid);
             NetworkObject instance = UnityEngine.Object.Instantiate(invalid);
 

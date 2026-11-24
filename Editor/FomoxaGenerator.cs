@@ -260,7 +260,7 @@ namespace Fomoxa.Unity.Editor
             var errors = new List<string>();
             foreach (RpcDeclaration rpc in rpcs)
             {
-                string where = $"[NetworkRpc] {rpc.Type}.{rpc.Method}";
+                string where = $"RPC {rpc.Type}.{rpc.Method}";
                 string modelPath = Path.Combine(outputFolder, RpcModelsFolder, rpc.Model + ".cs");
                 if (!File.Exists(modelPath) || File.ReadAllText(modelPath).Replace("\r\n", "\n") != RpcModel(rpc))
                 {
@@ -510,7 +510,7 @@ namespace Fomoxa.Unity.Editor
                 expected.Add(file);
                 if (File.Exists(path) && !File.ReadAllText(path).StartsWith(RpcModelMarker))
                 {
-                    error = $"{path} was not written by com.fomoxa.networking; remove it or give [NetworkRpc] {rpc.Type}.{rpc.Method} another model name";
+                    error = $"{path} was not written by com.fomoxa.networking; remove it or give the RPC {rpc.Type}.{rpc.Method} another model name with Model = \"...\"";
                     return false;
                 }
 

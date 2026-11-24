@@ -36,7 +36,7 @@ namespace Fomoxa.Unity.Editor
             FomoxaSettings settings = FomoxaSettings.Find(out string settingsError);
             if (settings == null)
             {
-                return new[] { settingsError ?? "the project declares [NetworkRpc] methods but has no FomoxaSettings asset; create one with Assets > Create > Fomoxa > Settings" };
+                return new[] { settingsError ?? "the project declares [ServerRpc] or [ClientRpc] methods but has no FomoxaSettings asset; create one with Assets > Create > Fomoxa > Settings" };
             }
 
             return FomoxaGenerator.CheckRpcs(Directory.GetParent(Application.dataPath).FullName, settings.GeneratedFolder, rpcs);

@@ -103,7 +103,7 @@ namespace Fomoxa.Networking
             $"{type.FullName}.{rpc} has no generated RPC model for its parameters; run Tools > Fomoxa > Generate";
 
         internal static string NotGenerated(Type type, string rpc) =>
-            $"{type.FullName}.{rpc} has no generated parameterless RPC model; mark the method with [NetworkRpc] and run Tools > Fomoxa > Generate";
+            $"{type.FullName}.{rpc} has no generated parameterless RPC model; mark the method with [ServerRpc] or [ClientRpc] and run Tools > Fomoxa > Generate";
 
         private uint MessageIdOf(string rpc)
         {

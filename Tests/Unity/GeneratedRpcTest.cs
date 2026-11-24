@@ -61,13 +61,13 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
-        public void ServerRpcsFromAttributesReceivePeerIdAndModelAndFollowRequireOwnership()
+        public void ServerRpcsFromAttributesReceivePeerIdAndAModelValueAndFollowRequireOwnership()
         {
             (NetworkManager owner, ulong ownerId) = Connect();
             (NetworkManager other, ulong otherId) = Connect();
             GeneratedRpcBehaviour onServer = SpawnOwnedBy(prefab, ownerId);
 
-            LogAssert.Expect(LogType.Warning, new Regex($"dropped server RPC 0x20000031 to object {onServer.NetworkObject.ObjectId} from peer {otherId}, which does not own"));
+            LogAssert.Expect(LogType.Warning, new Regex($"dropped server RPC 0x20000057 to object {onServer.NetworkObject.ObjectId} from peer {otherId}, which does not own"));
             LogAssert.Expect(LogType.Warning, new Regex($"dropped server RPC 0x20000034 to object {onServer.NetworkObject.ObjectId} from peer {otherId}, which does not own"));
             Assert.AreEqual(SendResult.Queued, Remote(owner, onServer).RequestFire(3));
             Remote(owner, onServer).RequestJump();
@@ -81,7 +81,7 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
-        public void ClientRpcsFromAttributesAndAHandWrittenRegistrationReachTheClients()
+        public void ClientRpcsFromAttributesReachTheClients()
         {
             (NetworkManager first, ulong firstId) = Connect();
             (NetworkManager second, ulong _) = Connect();
@@ -182,9 +182,9 @@ namespace Fomoxa.Unity.Tests
             serialized.ApplyModifiedPropertiesWithoutUndo();
             var ids = new[]
             {
-                GeneratedValueNetAdapter.Id,
-                GeneratedValueWideAdapter.Id,
-                GeneratedNoticeNetAdapter.Id,
+                GeneratedRpcBehaviourFireNetAdapter.Id,
+                GeneratedRpcBehaviourOpenNetAdapter.Id,
+                GeneratedRpcBehaviourAnnounceNetAdapter.Id,
                 GeneratedRpcBehaviourAimNetAdapter.Id,
                 GeneratedRpcBehaviourMoveNetAdapter.Id,
                 GeneratedRpcBehaviourScoreNetAdapter.Id,

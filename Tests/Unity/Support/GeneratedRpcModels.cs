@@ -97,6 +97,27 @@ namespace FomoxaRpcModels
 {
     [Fomoxa.Network]
     [Fomoxa.Codec("net")]
+    public sealed class GeneratedRpcBehaviourFire
+    {
+        public global::Fomoxa.Unity.Tests.Support.GeneratedValue Value { get; set; } = new global::Fomoxa.Unity.Tests.Support.GeneratedValue();
+    }
+
+    [Fomoxa.Network]
+    [Fomoxa.Codec("net")]
+    public sealed class GeneratedRpcBehaviourOpen
+    {
+        public global::Fomoxa.Unity.Tests.Support.GeneratedValue Value { get; set; } = new global::Fomoxa.Unity.Tests.Support.GeneratedValue();
+    }
+
+    [Fomoxa.Network]
+    [Fomoxa.Codec("net")]
+    public sealed class GeneratedRpcBehaviourAnnounce
+    {
+        public global::Fomoxa.Unity.Tests.Support.GeneratedNotice Notice { get; set; } = new global::Fomoxa.Unity.Tests.Support.GeneratedNotice();
+    }
+
+    [Fomoxa.Network]
+    [Fomoxa.Codec("net")]
     public sealed class GeneratedRpcBehaviourAim
     {
         public uint Yaw { get; set; }
@@ -121,6 +142,45 @@ namespace FomoxaRpcModels
 
 namespace Fomoxa.Unity.Tests.Support
 {
+    [MessageAdapter("net")]
+    public sealed class GeneratedRpcBehaviourFireNetAdapter : GeneratedAdapter<FomoxaRpcModels.GeneratedRpcBehaviourFire>
+    {
+        public const uint Id = 0x2000_0057;
+
+        public static readonly GeneratedRpcBehaviourFireNetAdapter Instance = new GeneratedRpcBehaviourFireNetAdapter();
+
+        private GeneratedRpcBehaviourFireNetAdapter()
+            : base(Id, fire => fire.Value.Value, (fire, read) => fire.Value.Value = read)
+        {
+        }
+    }
+
+    [MessageAdapter("net")]
+    public sealed class GeneratedRpcBehaviourOpenNetAdapter : GeneratedAdapter<FomoxaRpcModels.GeneratedRpcBehaviourOpen>
+    {
+        public const uint Id = 0x2000_0058;
+
+        public static readonly GeneratedRpcBehaviourOpenNetAdapter Instance = new GeneratedRpcBehaviourOpenNetAdapter();
+
+        private GeneratedRpcBehaviourOpenNetAdapter()
+            : base(Id, open => open.Value.Value, (open, read) => open.Value.Value = read)
+        {
+        }
+    }
+
+    [MessageAdapter("net")]
+    public sealed class GeneratedRpcBehaviourAnnounceNetAdapter : GeneratedAdapter<FomoxaRpcModels.GeneratedRpcBehaviourAnnounce>
+    {
+        public const uint Id = 0x2000_0059;
+
+        public static readonly GeneratedRpcBehaviourAnnounceNetAdapter Instance = new GeneratedRpcBehaviourAnnounceNetAdapter();
+
+        private GeneratedRpcBehaviourAnnounceNetAdapter()
+            : base(Id, announce => announce.Notice.Value, (announce, read) => announce.Notice.Value = read)
+        {
+        }
+    }
+
     [MessageAdapter("net")]
     public sealed class GeneratedRpcBehaviourAimNetAdapter : GeneratedAdapter<FomoxaRpcModels.GeneratedRpcBehaviourAim>
     {
