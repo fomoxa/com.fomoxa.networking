@@ -110,6 +110,109 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void SetFactoryOnARegisteredPrefabKeepsItsEntryAndAddsTheFactory()
+        {
+            NetworkObject prefab = TestPrefabs.Create("Bullet", 0xA1);
+            var registry = new PrefabRegistry();
+            Func<Vector3, Quaternion, NetworkObject> create = (position, rotation) => null;
+            Action<NetworkObject> release = instance => { };
+            registry.Register(prefab);
+            uint fingerprint = registry.FingerprintOf(0xA1);
+
+            registry.SetFactory(prefab, create, release);
+
+            Assert.AreEqual(1, registry.Count);
+            Assert.AreEqual(fingerprint, registry.FingerprintOf(0xA1));
+            Assert.IsTrue(registry.TryGet(0xA1, out PrefabEntry entry));
+            Assert.AreSame(prefab, entry.Prefab);
+            Assert.AreSame(create, entry.Create);
+            Assert.AreSame(release, entry.Release);
+        }
+
+        [Test]
+        public void SetFactoryBeforeTheListRegistersThePrefabAndTheListKeepsTheFactory()
+        {
+            NetworkObject prefab = TestPrefabs.Create("Bullet", 0xA1);
+            var registry = new PrefabRegistry();
+            Func<Vector3, Quaternion, NetworkObject> create = (position, rotation) => null;
+
+            registry.SetFactory(prefab, create);
+            registry.Register(prefab);
+
+            Assert.AreEqual(1, registry.Count);
+            var reference = new PrefabRegistry();
+            reference.Register(prefab);
+            Assert.AreEqual(reference.FingerprintOf(0xA1), registry.FingerprintOf(0xA1));
+            Assert.IsTrue(registry.TryGet(0xA1, out PrefabEntry entry));
+            Assert.AreSame(create, entry.Create);
+            Assert.IsNull(entry.Release);
+        }
+
+        [Test]
+        public void ASecondFactoryForThePrefabThrowsAndTheSameFactoryAgainIsIgnored()
+        {
+            NetworkObject prefab = TestPrefabs.Create("Bullet", 0xA1);
+            var registry = new PrefabRegistry();
+            Func<Vector3, Quaternion, NetworkObject> create = (position, rotation) => null;
+            Action<NetworkObject> release = instance => { };
+            registry.SetFactory(prefab, create, release);
+
+            registry.SetFactory(prefab, create, release);
+            ArgumentException error = Assert.Throws<ArgumentException>(() => registry.SetFactory(prefab, (position, rotation) => null, release));
+
+            StringAssert.Contains("Bullet already has a factory", error.Message);
+            Assert.Throws<ArgumentException>(() => registry.SetFactory(prefab, create));
+            Assert.IsTrue(registry.TryGet(0xA1, out PrefabEntry entry));
+            Assert.AreSame(create, entry.Create);
+            Assert.AreSame(release, entry.Release);
+        }
+
+        [Test]
+        public void SetFactoryThrowsLikeRegisterAndForAMissingFactory()
+        {
+            var registry = new PrefabRegistry();
+            Func<Vector3, Quaternion, NetworkObject> create = (position, rotation) => null;
+            registry.Register(0xB1, 0xF1, create);
+            registry.Register(TestPrefabs.Create("First", 0xA1));
+
+            Assert.Throws<ArgumentNullException>(() => registry.SetFactory(null, create));
+            Assert.Throws<ArgumentNullException>(() => registry.SetFactory(TestPrefabs.Create("Unregistered", 0xA2), null));
+            Assert.Throws<ArgumentException>(() => registry.SetFactory(TestPrefabs.Create("NoId", 0), create));
+            StringAssert.Contains("First", Assert.Throws<ArgumentException>(() => registry.SetFactory(TestPrefabs.Create("Second", 0xA1), create)).Message);
+            StringAssert.Contains("a factory", Assert.Throws<ArgumentException>(() => registry.SetFactory(TestPrefabs.Create("ById", 0xB1), create)).Message);
+            Assert.AreEqual(2, registry.Count);
+            Assert.IsFalse(registry.Contains(0xA2));
+        }
+
+        [Test]
+        public void AFactorySetBeforeInitializeKeepsTheCollectedPrefabAndItsFactory()
+        {
+            NetworkObject bullet = TestPrefabs.Create("Bullet", 0xA1);
+            NetworkObject other = TestPrefabs.Create("Other", 0xA2);
+            Func<Vector3, Quaternion, NetworkObject> create = (position, rotation) => null;
+
+            NetworkManager manager = CreateManager(true, new[] { bullet, other }, new[] { bullet }, prefabs => prefabs.SetFactory(bullet, create));
+
+            Assert.AreEqual(2, manager.Prefabs.Count);
+            Assert.IsTrue(manager.Prefabs.TryGet(0xA1, out PrefabEntry entry));
+            Assert.AreSame(create, entry.Create);
+        }
+
+        [Test]
+        public void AFactorySetAfterInitializeAttachesToTheCollectedPrefab()
+        {
+            NetworkObject bullet = TestPrefabs.Create("Bullet", 0xA1);
+            Func<Vector3, Quaternion, NetworkObject> create = (position, rotation) => null;
+            NetworkManager manager = CreateManager(true, new[] { bullet }, new NetworkObject[0]);
+
+            manager.Prefabs.SetFactory(bullet, create);
+
+            Assert.AreEqual(1, manager.Prefabs.Count);
+            Assert.IsTrue(manager.Prefabs.TryGet(0xA1, out PrefabEntry entry));
+            Assert.AreSame(create, entry.Create);
+        }
+
+        [Test]
         public void NetworkManagerRegistersTheCollectedAndTheManualPrefabs()
         {
             NetworkObject first = TestPrefabs.Create("First", 0xA1);
@@ -144,7 +247,7 @@ namespace Fomoxa.Unity.Tests
             Assert.Throws<ArgumentException>(() => CreateManager(true, new[] { first }, new[] { clash }));
         }
 
-        private NetworkManager CreateManager(bool collectPrefabs, NetworkObject[] collected, NetworkObject[] manual)
+        private NetworkManager CreateManager(bool collectPrefabs, NetworkObject[] collected, NetworkObject[] manual, Action<PrefabRegistry> beforeInitialize = null)
         {
             var list = ScriptableObject.CreateInstance<NetworkPrefabList>();
             list.Set(collected);
@@ -163,6 +266,7 @@ namespace Fomoxa.Unity.Tests
 
             serialized.ApplyModifiedPropertiesWithoutUndo();
             manager.Registry = TestObjects.Registry();
+            beforeInitialize?.Invoke(manager.Prefabs);
             manager.Initialize();
             return manager;
         }

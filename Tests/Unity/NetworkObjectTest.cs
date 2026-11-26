@@ -442,6 +442,43 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void AFactorySetOnARegisteredPrefabCreatesAndReleasesTheClientInstance()
+        {
+            NetworkObject other = TestPrefabs.Create("Other", OtherPrefabId);
+            server.Prefabs.Register(other);
+            client.Prefabs.Register(other);
+            NetworkObject pooled = UnityEngine.Object.Instantiate(other);
+            pooled.gameObject.SetActive(false);
+            NetworkObject released = null;
+            client.Prefabs.SetFactory(
+                other,
+                (position, rotation) =>
+                {
+                    pooled.transform.SetPositionAndRotation(position, rotation);
+                    pooled.gameObject.SetActive(true);
+                    return pooled;
+                },
+                instance =>
+                {
+                    released = instance;
+                    instance.gameObject.SetActive(false);
+                });
+            Connect();
+            NetworkObject spawned = UnityEngine.Object.Instantiate(other, new Vector3(1, 2, 3), Quaternion.identity);
+
+            server.ServerManager.Spawn(spawned);
+            RunFrames(3);
+
+            Assert.AreSame(pooled, client.ClientManager.Spawned[spawned.ObjectId]);
+            Assert.AreEqual(new Vector3(1, 2, 3), pooled.transform.position);
+            server.ServerManager.Despawn(spawned);
+            RunFrames(3);
+            Assert.AreSame(pooled, released);
+            Assert.IsFalse(pooled == null);
+            Assert.IsFalse(pooled.IsSpawned);
+        }
+
+        [Test]
         public void FactoryReturningNoInstanceIsAHandlerException()
         {
             NetworkObject other = TestPrefabs.Create("Other", OtherPrefabId);

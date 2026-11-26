@@ -68,6 +68,28 @@ namespace Fomoxa.Unity
             entries.Add(prefabId, new PrefabEntry(prefabId, fingerprint, null, create, release));
         }
 
+        public void SetFactory(NetworkObject prefab, Func<Vector3, Quaternion, NetworkObject> create, Action<NetworkObject> release = null)
+        {
+            if (create == null)
+            {
+                throw new ArgumentNullException(nameof(create));
+            }
+
+            Register(prefab);
+            PrefabEntry existing = entries[prefab.PrefabId];
+            if (existing.Create != null)
+            {
+                if (existing.Create == create && existing.Release == release)
+                {
+                    return;
+                }
+
+                throw new ArgumentException($"{prefab.name} already has a factory", nameof(prefab));
+            }
+
+            entries[prefab.PrefabId] = new PrefabEntry(existing.PrefabId, existing.Fingerprint, prefab, create, release);
+        }
+
         internal bool TryGet(uint prefabId, out PrefabEntry entry) => entries.TryGetValue(prefabId, out entry);
 
         internal uint FingerprintOf(uint prefabId) =>
@@ -97,6 +119,6 @@ namespace Fomoxa.Unity
 
         public Action<NetworkObject> Release { get; }
 
-        public string Name => Create == null ? Prefab.name : "a factory";
+        public string Name => Prefab != null ? Prefab.name : "a factory";
     }
 }
