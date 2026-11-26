@@ -207,6 +207,66 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void ANetworkBody2DReadsAndWritesTheBodyInUnityTypes()
+        {
+            Rigidbody2D rigidbody = Rigid(new Vector2(1f, 0f), 2f);
+            BodyHandle handle = world.Register(rigidbody);
+            var body = new NetworkBody2D(new PhysicsBody2D(world, handle));
+
+            body.Position = new Vector2(3f, 4f);
+            body.Rotation = 0.5f;
+            body.Velocity = new Vector2(-1f, 0f);
+            body.AngularVelocity = 2f;
+
+            Assert.IsTrue(body.IsValid);
+            Assert.AreEqual(handle, body.Core.Handle);
+            Assert.AreEqual(2f, body.Mass);
+            Assert.Less(Vector2.Distance(new Vector2(3f, 4f), rigidbody.position), 1e-4f);
+            Assert.AreEqual(0.5f, body.Rotation, 1e-4f);
+            Assert.AreEqual(new System.Numerics.Vector2(-1f, 0f), body.Core.Velocity);
+            Assert.AreEqual(2f, body.AngularVelocity, 1e-4f);
+            NetworkBodyState2D state = body.State;
+            Assert.AreEqual(body.Position, state.Position);
+            Assert.AreEqual(body.Rotation, state.Rotation, 1e-6f);
+            state.Position = new Vector2(6f, 0f);
+            body.State = state;
+            Assert.AreEqual(6f, body.Core.Position.X, 1e-5f);
+            body.AddImpulse(new Vector2(2f, 0f));
+            Assert.AreEqual(0f, body.Velocity.x, 1e-4f);
+            var points = new List<NetworkContactPoint2D> { default };
+            Assert.AreEqual(0, body.GetContactPoints(default, points));
+            Assert.Throws<ArgumentNullException>(() => body.GetContactPoints(default, null));
+            Assert.IsFalse(default(NetworkBody2D).IsValid);
+        }
+
+        [Test]
+        public void UnityTypedQueriesThroughThe2DInterfaceMatchTheCoreQueries()
+        {
+            BodyHandle handle = world.Register(Rigid(new Vector2(5f, 0f), 1f));
+            world.Step(0f);
+            IPhysicsWorld2D queried = world;
+            var results = new BodyHandle[4];
+            BodyShape2D box = NetworkShapes.Box2D(new Vector2(0.25f, 0.25f));
+
+            Assert.AreEqual(new System.Numerics.Vector2(0.25f, 0.25f), box.HalfExtents);
+            Assert.IsTrue(queried.Raycast(Vector2.zero, Vector2.right, 100f, out NetworkRayHit2D hit));
+            Assert.AreEqual(handle, hit.Body);
+            Assert.AreEqual(4.5f, hit.Distance, 1e-3f);
+            Assert.AreEqual(4.5f, hit.Point.x, 1e-3f);
+            Assert.AreEqual(-1f, hit.Normal.x, 1e-3f);
+            Assert.IsTrue(queried.Raycast(Vector2.zero, Vector2.right, 100f, new QueryFilter(-1, default, false), out NetworkRayHit2D filtered));
+            Assert.AreEqual(handle, filtered.Body);
+            Assert.IsTrue(queried.ShapeCast(box, Vector2.zero, 0f, Vector2.right, 100f, QueryFilter.All, out NetworkRayHit2D cast));
+            Assert.AreEqual(handle, cast.Body);
+            Assert.AreEqual(4.25f, cast.Distance, 2e-2f);
+            Assert.AreEqual(1, queried.Overlap(new Vector2(5f, 0f), 1f, results));
+            Assert.AreEqual(handle, results[0]);
+            Assert.AreEqual(1, queried.Overlap(box, new Vector2(5f, 0f), 0f, QueryFilter.All, results));
+            Assert.IsFalse(queried.Raycast(Vector2.zero, Vector2.left, 100f, out NetworkRayHit2D missed));
+            Assert.IsFalse(missed.Body.IsValid);
+        }
+
+        [Test]
         public void FiltersChooseLayersAndTriggersAndSkipABody()
         {
             BodyHandle trigger = Square(new Vector2(2f, 0f), 0, true);
@@ -462,14 +522,17 @@ namespace Fomoxa.Unity.Tests
             server.ServerManager.StartConnection(1);
             NetworkObject instance = UnityEngine.Object.Instantiate(prefab);
             server.ServerManager.Spawn(instance);
-            PhysicsBody2D body = instance.Body2D;
+            NetworkBody2D body = instance.Body2D;
 
             Assert.IsTrue(body.IsValid);
             Assert.IsFalse(instance.Body.IsValid);
-            body.Velocity = new System.Numerics.Vector2(3f, 0f);
+            Assert.AreEqual(1, instance.Bodies2D.Count);
+            Assert.AreEqual(body.Handle, instance.Bodies2D[0].Handle);
+            body.Velocity = new Vector2(3f, 0f);
             RunFrames(30);
 
-            Assert.AreEqual(3f, body.Position.X, 0.2f);
+            Assert.AreEqual(3f, body.Position.x, 0.2f);
+            Assert.AreEqual(3f, body.Core.Position.X, 0.2f);
             Assert.AreEqual(2, PhysicsSimulationOwner.Owners);
         }
 

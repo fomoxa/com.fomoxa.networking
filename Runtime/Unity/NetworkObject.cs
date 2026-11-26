@@ -19,6 +19,8 @@ namespace Fomoxa.Unity
 
         private readonly List<Renderer> hiddenRenderers = new List<Renderer>();
         private NetworkBehaviour[] behaviours = Array.Empty<NetworkBehaviour>();
+        private readonly NetworkBodyList bodies = new NetworkBodyList();
+        private readonly NetworkBody2DList bodies2D = new NetworkBody2DList();
         private EntityBehaviour[] entityBehaviours = Array.Empty<EntityBehaviour>();
         private EntityRecord record;
 
@@ -71,13 +73,13 @@ namespace Fomoxa.Unity
 
         internal ServerManager Server => record?.Server?.Owner as ServerManager;
 
-        public Fomoxa.Networking.Simulation.PhysicsBody Body => PhysicsWorlds?.BodyOf(this) ?? default;
+        public NetworkBody Body => new NetworkBody(PhysicsWorlds?.BodyOf(this) ?? default);
 
-        public Fomoxa.Networking.Simulation.PhysicsBody2D Body2D => PhysicsWorlds?.Body2DOf(this) ?? default;
+        public NetworkBody2D Body2D => new NetworkBody2D(PhysicsWorlds?.Body2DOf(this) ?? default);
 
-        public IReadOnlyList<Fomoxa.Networking.Simulation.PhysicsBody> Bodies => PhysicsWorlds?.BodiesOf(this) ?? Array.Empty<Fomoxa.Networking.Simulation.PhysicsBody>();
+        public IReadOnlyList<NetworkBody> Bodies => bodies.Over(PhysicsWorlds?.BodiesOf(this));
 
-        public IReadOnlyList<Fomoxa.Networking.Simulation.PhysicsBody2D> Bodies2D => PhysicsWorlds?.Bodies2DOf(this) ?? Array.Empty<Fomoxa.Networking.Simulation.PhysicsBody2D>();
+        public IReadOnlyList<NetworkBody2D> Bodies2D => bodies2D.Over(PhysicsWorlds?.Bodies2DOf(this));
 
         internal ClientManager Client => record?.Client?.Owner as ClientManager;
 

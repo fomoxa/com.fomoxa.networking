@@ -92,7 +92,7 @@ namespace Fomoxa.Unity.Tests
             Assert.AreEqual(0, onServer.ReplayedApplies);
             Assert.AreEqual(RigidbodyType2D.Dynamic, onClient.GetComponent<Rigidbody2D>().bodyType);
             AssertAgrees(onServer, onClient, onClient.ReconciledTicks[0]);
-            Assert.Greater(onClient.NetworkObject.Body2D.Position.X, 1f);
+            Assert.Greater(onClient.NetworkObject.Body2D.Position.x, 1f);
         }
 
         [Test]
@@ -235,7 +235,7 @@ namespace Fomoxa.Unity.Tests
             PhysicsReconcileBehaviour2D onServer = Spawn<PhysicsReconcileBehaviour2D>(server, client, ballPrefab, clientId);
             PhysicsReconcileBehaviour2D onClient = Remote<PhysicsReconcileBehaviour2D>(client, onServer);
             RunFrames(60);
-            float edge = onClient.NetworkObject.Body2D.Position.X - 0.6f;
+            float edge = onClient.NetworkObject.Body2D.Position.x - 0.6f;
             NetworkTrigger2D zone = Zone2D(clientScene, new Vector2(edge - 2.2f, 0f), new Vector2(4.4f, 4f));
             var events = new List<string>();
             zone.OnEnter += other => events.Add(client.ClientManager.IsReplaying ? "enter while replaying" : "enter");
@@ -248,7 +248,7 @@ namespace Fomoxa.Unity.Tests
                 Assert.AreEqual(2, onClient.ReconcileCount);
                 CollectionAssert.AreEqual(new[] { "enter", "exit" }, events);
                 Assert.AreEqual(0, zone.Touching.Count);
-                Assert.Greater(onClient.NetworkObject.Body2D.Position.X, edge + 0.5f);
+                Assert.Greater(onClient.NetworkObject.Body2D.Position.x, edge + 0.5f);
             }
             finally
             {
@@ -264,7 +264,7 @@ namespace Fomoxa.Unity.Tests
             PhysicsReconcileBehaviour2D onServer = Spawn<PhysicsReconcileBehaviour2D>(server, client, ballPrefab, clientId);
             PhysicsReconcileBehaviour2D onClient = Remote<PhysicsReconcileBehaviour2D>(client, onServer);
             RunFrames(60);
-            float edge = onClient.NetworkObject.Body2D.Position.X - 0.6f;
+            float edge = onClient.NetworkObject.Body2D.Position.x - 0.6f;
             NetworkTrigger2D zone = Zone2D(clientScene, new Vector2(edge - 2.2f, 0f), new Vector2(4.4f, 4f));
             var events = new List<string>();
             zone.OnEnter += other => events.Add("enter");
@@ -299,8 +299,8 @@ namespace Fomoxa.Unity.Tests
             NetworkManager server = StartServer();
             (NetworkManager client, ulong _) = Connect(server);
             NetworkTransform onServer = Spawn<NetworkTransform>(server, client, cratePrefab, 0);
-            PhysicsBody2D crate = onServer.NetworkObject.Body2D;
-            crate.Velocity = new System.Numerics.Vector2(2f, 0f);
+            NetworkBody2D crate = onServer.NetworkObject.Body2D;
+            crate.Velocity = new Vector2(2f, 0f);
             NetworkTransform onClient = Remote<NetworkTransform>(client, onServer);
             Rigidbody2D proxy = onClient.GetComponent<Rigidbody2D>();
             RunFrames(30);

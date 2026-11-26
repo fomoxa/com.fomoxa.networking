@@ -306,6 +306,77 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void ANetworkBodyReadsAndWritesTheBodyInUnityTypes()
+        {
+            Rigidbody rigidbody = Rigid(new Vector3(1f, 0f, 0f), 2f);
+            BodyHandle handle = world.Register(rigidbody);
+            var body = new NetworkBody(new PhysicsBody(world, handle));
+
+            body.Position = new Vector3(3f, 4f, 5f);
+            body.Rotation = Quaternion.Euler(0f, 90f, 0f);
+            body.Velocity = new Vector3(-1f, 0f, 0f);
+            body.AngularVelocity = new Vector3(0f, 1f, 0f);
+
+            Assert.IsTrue(body.IsValid);
+            Assert.AreEqual(handle, body.Handle);
+            Assert.AreEqual(handle, body.Core.Handle);
+            Assert.AreEqual(2f, body.Mass);
+            Assert.IsFalse(body.IsKinematic);
+            Assert.Less(Vector3.Distance(new Vector3(3f, 4f, 5f), rigidbody.transform.position), 1e-4f);
+            Assert.Less(Quaternion.Angle(Quaternion.Euler(0f, 90f, 0f), body.Rotation), 0.01f);
+            Assert.AreEqual(new System.Numerics.Vector3(-1f, 0f, 0f), body.Core.Velocity);
+            Assert.AreEqual(1f, body.AngularVelocity.y, 1e-5f);
+            NetworkBodyState state = body.State;
+            Assert.AreEqual(body.Position, state.Position);
+            Assert.AreEqual(body.Velocity, state.Velocity);
+            state.Position = new Vector3(6f, 0f, 0f);
+            body.State = state;
+            Assert.AreEqual(6f, body.Core.Position.X, 1e-5f);
+            body.AddImpulse(new Vector3(2f, 0f, 0f));
+            Assert.AreEqual(0f, body.Velocity.x, 1e-4f);
+            Assert.IsFalse(default(NetworkBody).IsValid);
+        }
+
+        [Test]
+        public void UnityTypedQueriesThroughTheInterfaceMatchTheCoreQueries()
+        {
+            BodyHandle handle = world.Register(Rigid(new Vector3(0f, 0f, 5f), 1f));
+            world.Step(0f);
+            IPhysicsWorld queried = world;
+            var results = new BodyHandle[4];
+            BodyShape box = NetworkShapes.Box(new Vector3(0.25f, 0.25f, 0.25f));
+
+            Assert.AreEqual(new System.Numerics.Vector3(0.25f, 0.25f, 0.25f), box.HalfExtents);
+            Assert.IsTrue(queried.Raycast(Vector3.zero, Vector3.forward, 100f, out NetworkRayHit hit));
+            Assert.AreEqual(handle, hit.Body);
+            Assert.AreEqual(4.5f, hit.Distance, 1e-3f);
+            Assert.AreEqual(4.5f, hit.Point.z, 1e-3f);
+            Assert.AreEqual(-1f, hit.Normal.z, 1e-3f);
+            Assert.IsTrue(queried.Raycast(Vector3.zero, Vector3.forward, 100f, new QueryFilter(-1, default, false), out NetworkRayHit filtered));
+            Assert.AreEqual(handle, filtered.Body);
+            Assert.IsTrue(queried.ShapeCast(box, Vector3.zero, Quaternion.identity, Vector3.forward, 100f, QueryFilter.All, out NetworkRayHit cast));
+            Assert.AreEqual(handle, cast.Body);
+            Assert.AreEqual(4.25f, cast.Distance, 1e-2f);
+            Assert.AreEqual(1, queried.Overlap(new Vector3(0f, 0f, 5f), 1f, results));
+            Assert.AreEqual(handle, results[0]);
+            Assert.AreEqual(1, queried.Overlap(box, new Vector3(0f, 0f, 5f), Quaternion.identity, QueryFilter.All, results));
+            Assert.IsFalse(queried.Raycast(Vector3.zero, Vector3.up, 100f, out NetworkRayHit missed));
+            Assert.IsFalse(missed.Body.IsValid);
+        }
+
+        [Test]
+        public void NetworkBodyContactPointsClearTheListAndRejectNull()
+        {
+            var body = new NetworkBody(new PhysicsBody(world, world.Register(Rigid(Vector3.zero, 1f))));
+            var points = new List<NetworkContactPoint> { default };
+
+            Assert.AreEqual(0, body.GetContactPoints(default, points));
+            Assert.AreEqual(0, points.Count);
+            Assert.AreEqual(0, body.GetContactPoints(default, QueryFilter.All, points));
+            Assert.Throws<ArgumentNullException>(() => body.GetContactPoints(default, null));
+        }
+
+        [Test]
         public void ContactPointsAreNotGivenByThisBackendAndTheListIsCleared()
         {
             BodyHandle body = Ball(BodyKind.Dynamic, false, 0f);
@@ -359,13 +430,18 @@ namespace Fomoxa.Unity.Tests
             server.ServerManager.StartConnection(1);
             NetworkObject instance = UnityEngine.Object.Instantiate(prefab);
             server.ServerManager.Spawn(instance);
-            PhysicsBody body = instance.Body;
+            NetworkBody body = instance.Body;
 
             Assert.IsTrue(body.IsValid);
-            body.Velocity = new System.Numerics.Vector3(3f, 0f, 0f);
+            Assert.AreEqual(1, instance.Bodies.Count);
+            Assert.AreEqual(body.Handle, instance.Bodies[0].Handle);
+            Assert.AreSame(instance.Bodies, instance.Bodies);
+            Assert.AreEqual(0, instance.Bodies2D.Count);
+            body.Velocity = new Vector3(3f, 0f, 0f);
             RunFrames(30);
 
-            Assert.AreEqual(3f, body.Position.X, 0.2f);
+            Assert.AreEqual(3f, body.Position.x, 0.2f);
+            Assert.AreEqual(3f, body.Core.Position.X, 0.2f);
             Assert.AreEqual(2, PhysicsSimulationOwner.Owners);
         }
 

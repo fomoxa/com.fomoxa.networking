@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Numerics;
 using Fomoxa.Networking;
 using Fomoxa.Networking.Simulation;
+using UnityEngine;
 
 namespace Fomoxa.Unity.Tests.Support
 {
@@ -60,17 +60,17 @@ namespace Fomoxa.Unity.Tests.Support
 
         private void Capture(BodyMotion state)
         {
-            PhysicsBody2D body = NetworkObject.Body2D;
-            state.X = body.Position.X;
-            state.VelocityX = body.Velocity.X;
+            NetworkBody2D body = NetworkObject.Body2D;
+            state.X = body.Position.x;
+            state.VelocityX = body.Velocity.x;
             PositionAt[appliedTick] = state.X;
         }
 
         private void Restore(BodyMotion state)
         {
-            PhysicsBody2D body = NetworkObject.Body2D;
-            BodyState2D current = body.State;
-            current.Position = new Vector2(state.X, current.Position.Y);
+            NetworkBody2D body = NetworkObject.Body2D;
+            NetworkBodyState2D current = body.State;
+            current.Position = new Vector2(state.X, current.Position.y);
             current.Velocity = new Vector2(state.VelocityX, 0f);
             body.State = current;
         }

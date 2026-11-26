@@ -84,7 +84,7 @@ namespace Fomoxa.Unity.Tests
             Assert.AreEqual(0, onServer.ReplayedApplies);
             Assert.IsFalse(onClient.GetComponent<Rigidbody>().isKinematic);
             AssertAgrees(onServer, onClient, onClient.ReconciledTicks[0]);
-            Assert.Greater(onClient.NetworkObject.Body.Position.X, 1f);
+            Assert.Greater(onClient.NetworkObject.Body.Position.x, 1f);
         }
 
         [Test]
@@ -122,8 +122,8 @@ namespace Fomoxa.Unity.Tests
             NetworkManager server = StartServer();
             (NetworkManager client, ulong _) = Connect(server);
             NetworkTransform onServer = Spawn<NetworkTransform>(server, client, cratePrefab, 0);
-            PhysicsBody crate = onServer.NetworkObject.Body;
-            crate.Velocity = new System.Numerics.Vector3(2f, 0f, 0f);
+            NetworkBody crate = onServer.NetworkObject.Body;
+            crate.Velocity = new Vector3(2f, 0f, 0f);
             NetworkTransform onClient = Remote<NetworkTransform>(client, onServer);
             Rigidbody proxy = onClient.GetComponent<Rigidbody>();
             float start = onClient.transform.position.x;
