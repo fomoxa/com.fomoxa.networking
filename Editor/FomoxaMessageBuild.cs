@@ -51,7 +51,7 @@ namespace Fomoxa.Unity.Editor
             FomoxaSettings settings = FomoxaSettings.Find(out string settingsError);
             if (settings == null)
             {
-                return new[] { settingsError ?? "the project declares [ServerMessage] or [ClientMessage] methods but has no FomoxaSettings asset; create one with Assets > Create > Fomoxa > Settings" };
+                return new[] { settingsError ?? "the project declares [ServerMessage], [ClientMessage], [ServerAuthenticationMessage] or [ClientAuthenticationMessage] methods but has no FomoxaSettings asset; create one with Assets > Create > Fomoxa > Settings" };
             }
 
             return FomoxaGenerator.CheckMessages(Directory.GetParent(Application.dataPath).FullName, settings.GeneratedFolder, messages);

@@ -8,14 +8,13 @@ namespace Fomoxa.Unity
 {
     public sealed class NetworkMessages
     {
-        private readonly Type declaringType;
         private readonly List<Registration> server = new List<Registration>();
         private readonly List<Registration> client = new List<Registration>();
-        private readonly Dictionary<string, RpcPacker> packers = new Dictionary<string, RpcPacker>(StringComparer.Ordinal);
+        private readonly MessagePackers packers;
 
         internal NetworkMessages(Type declaringType)
         {
-            this.declaringType = declaringType;
+            packers = new MessagePackers(declaringType);
         }
 
         internal IReadOnlyList<Registration> Server => server;
@@ -58,39 +57,10 @@ namespace Fomoxa.Unity
 
         [EditorBrowsable(EditorBrowsableState.Never)]
         public void Pack<TValues, TModel>(string message, IMessageCodec<TModel> codec, Action<TValues, TModel> pack)
-            where TModel : class, new()
-        {
-            if (message == null)
-            {
-                throw new ArgumentNullException(nameof(message));
-            }
+            where TModel : class, new() =>
+            packers.Add(message, codec, pack);
 
-            if (codec == null)
-            {
-                throw new ArgumentNullException(nameof(codec));
-            }
-
-            if (pack == null)
-            {
-                throw new ArgumentNullException(nameof(pack));
-            }
-
-            if (!packers.TryAdd(message, new RpcPacker<TValues, TModel>(codec, pack)))
-            {
-                throw new HandlerRegistrationException($"{declaringType.FullName}.{message} already has a generated message model");
-            }
-        }
-
-        internal RpcPacker<TValues> PackerOf<TValues>(string message)
-        {
-            if (!packers.TryGetValue(message, out RpcPacker packer))
-            {
-                throw new InvalidOperationException($"{declaringType.FullName}.{message} has no generated message model for its parameters; run Tools > Fomoxa > Generate");
-            }
-
-            return packer as RpcPacker<TValues>
-                ?? throw new ArgumentException($"{declaringType.FullName}.{message} takes {packer.ValuesType}, not {typeof(TValues)}", "values");
-        }
+        internal RpcPacker<TValues> PackerOf<TValues>(string message) => packers.Of<TValues>(message);
 
         internal readonly struct Registration
         {

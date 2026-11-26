@@ -58,6 +58,27 @@ namespace Fomoxa.Unity.Tests
             }
         }
 
+        private sealed partial class Gate : NetworkAuthenticator
+        {
+            [ServerAuthenticationMessage]
+            private void Enter(ServerAuthenticationContext context, string name, int team)
+            {
+            }
+
+            [ClientAuthenticationMessage("GateWelcome", Channel = Channel.Unreliable)]
+            private void Greet(ClientAuthenticationContext context, ulong host)
+            {
+            }
+        }
+
+        private sealed partial class GateClash : NetworkAuthenticator
+        {
+            [ClientAuthenticationMessage("LobbyJoin")]
+            private void Enter(ClientAuthenticationContext context)
+            {
+            }
+        }
+
         [Test]
         public void DefaultModelIsTypeAndMethodNameAndValuesBecomeFields()
         {
@@ -109,6 +130,27 @@ namespace Fomoxa.Unity.Tests
             Assert.AreEqual(
                 $"[ServerMessage] {typeof(Room).FullName}.Join names its model \"RoomJoin\", which an RPC or a state already uses; give the message another name with [ServerMessage(\"...\")]",
                 Error(Methods(typeof(Room)), new[] { "RoomJoin" }));
+        }
+
+        [Test]
+        public void AnAuthenticationMessageLeavesItsContextOutOfTheModel()
+        {
+            IReadOnlyList<MessageDeclaration> messages = Scan(typeof(Gate));
+
+            Assert.AreEqual(new[] { "Enter", "Greet" }, messages.Select(message => message.Method));
+            Assert.AreEqual(new[] { "GateEnter", "GateWelcome" }, messages.Select(message => message.Model));
+            Assert.AreEqual(new[] { Channel.ReliableOrdered, Channel.Unreliable }, messages.Select(message => message.Channel));
+            Assert.AreEqual(new[] { "Name", "Team" }, messages[0].Fields.Select(field => field.Name));
+            Assert.AreEqual(new[] { "Host" }, messages[1].Fields.Select(field => field.Name));
+            Assert.AreEqual(new[] { "u64" }, messages[1].Fields.Select(field => field.WireType));
+        }
+
+        [Test]
+        public void AnAuthenticationMessageAndAMessageWithOneModelNameAreAnError()
+        {
+            Assert.AreEqual(
+                $"[ServerMessage] {typeof(GateClash).FullName}.Enter and {typeof(Lobby).FullName}.Join both name their model \"LobbyJoin\"; give one of them another name with [ServerMessage(\"...\")]",
+                Error(Methods(typeof(GateClash), typeof(Lobby)), Array.Empty<string>()));
         }
 
         [Test]
