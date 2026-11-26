@@ -179,6 +179,7 @@ namespace Fomoxa.Unity.Tests
             Assert.AreEqual(new Vector3(2, 0, 0), onServer.transform.localPosition);
             Assert.AreEqual(new Vector3(2, 0, 0), onOwner.transform.localPosition);
             Assert.Throws<InvalidOperationException>(() => onOwner.OwnerAuthority = false);
+            Assert.Throws<InvalidOperationException>(() => onOwner.OwnerAuthority = true);
         }
 
         [Test]

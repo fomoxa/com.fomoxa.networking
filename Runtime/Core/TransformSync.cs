@@ -45,21 +45,21 @@ namespace Fomoxa.Networking
             get => ownerAuthority;
             set
             {
+                EntityRecord record = behaviour?.TransformSlot?.Record;
+                if (record?.Server == null && behaviour != null && behaviour.SpawnedOnClient)
+                {
+                    throw new InvalidOperationException("OwnerAuthority is set on the server");
+                }
+
                 if (value == ownerAuthority)
                 {
                     return;
                 }
 
-                EntityRecord record = behaviour?.TransformSlot?.Record;
                 if (record?.Server != null)
                 {
                     record.Server.SetOwnerAuthority(record, behaviour.TransformSlot, value);
                     return;
-                }
-
-                if (behaviour != null && behaviour.SpawnedOnClient)
-                {
-                    throw new InvalidOperationException("OwnerAuthority is set on the server");
                 }
 
                 ownerAuthority = value;

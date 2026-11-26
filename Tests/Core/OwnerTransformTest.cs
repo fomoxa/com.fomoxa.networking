@@ -295,6 +295,8 @@ namespace Fomoxa.Networking.Tests
             game.SpawnOwned();
 
             Assert.Throws<InvalidOperationException>(() => game.OtherGlider.Sync.OwnerAuthority = true);
+            Assert.Throws<InvalidOperationException>(() => game.OtherGlider.Sync.OwnerAuthority = false);
+            Assert.Throws<InvalidOperationException>(() => game.OwnerGlider.Sync.OwnerAuthority = false);
             Assert.IsFalse(game.OtherGlider.Sync.OwnerAuthority);
         }
 
