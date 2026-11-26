@@ -2,11 +2,12 @@ using System;
 using System.Collections.Generic;
 using Fomoxa.Networking;
 using Fomoxa.Networking.Objects;
+using Fomoxa.Networking.Simulation;
 using UnityEngine;
 
 namespace Fomoxa.Unity
 {
-    public sealed class NetworkTransform : NetworkBehaviour, ITransformSource, ITransformReceiver
+    public sealed class NetworkTransform : NetworkBehaviour, ITransformSource, ITransformReceiver, ITransformWriter, IOwnerBodies
     {
         [SerializeField] private bool syncPosition = true;
         [SerializeField] private bool syncRotation = true;
@@ -19,6 +20,8 @@ namespace Fomoxa.Unity
         [SerializeField] private float smoothingTime = 0.1f;
         [SerializeField] private bool drawCorrections;
         [SerializeField, Min(MinimumCorrectionSeconds)] private float correctionSeconds = 2f;
+        [SerializeField] private bool ownerAuthority;
+        [SerializeField, Min(0)] private int ownerInterpolationTicks = 1;
 
         internal const int MaxDrawnCorrections = 64;
         private const float MinimumCorrectionSeconds = 0.1f;
@@ -41,6 +44,8 @@ namespace Fomoxa.Unity
         private float smoothingLeft;
         private Vector3 positionBeforeCorrection;
         private Quaternion rotationBeforeCorrection;
+        private NetworkOwnerSampleFilter ownerSampleFilter;
+        private OwnerSampleFilter coreSampleFilter;
 
         public event Action<TransformCorrection> OnCorrected;
 
@@ -63,6 +68,38 @@ namespace Fomoxa.Unity
             get => smoothingTime;
             set => smoothingTime = Mathf.Max(0f, value);
         }
+
+        public bool OwnerAuthority
+        {
+            get => sync != null ? sync.OwnerAuthority : ownerAuthority;
+            set
+            {
+                if (sync == null)
+                {
+                    ownerAuthority = value;
+                    return;
+                }
+
+                sync.OwnerAuthority = value;
+            }
+        }
+
+        public int OwnerInterpolationTicks => Mathf.Max(0, ownerInterpolationTicks);
+
+        public NetworkOwnerSampleFilter OwnerSampleFilter
+        {
+            get => ownerSampleFilter;
+            set
+            {
+                ownerSampleFilter = value;
+                if (sync != null)
+                {
+                    sync.OwnerSampleFilter = value != null ? CoreSampleFilter : null;
+                }
+            }
+        }
+
+        public bool IsOwnerSending => sync != null && sync.IsOwnerSending;
 
         public TransformCorrection? LastCorrection { get; private set; }
 
@@ -97,7 +134,12 @@ namespace Fomoxa.Unity
                 return;
             }
 
-            sync = new TransformSync(CurrentSettings());
+            sync = new TransformSync(CurrentSettings())
+            {
+                OwnerInterpolationTicks = OwnerInterpolationTicks,
+                OwnerAuthority = ownerAuthority,
+                OwnerSampleFilter = ownerSampleFilter != null ? CoreSampleFilter : null,
+            };
             TransformTarget target = NetworkObject != null && (NetworkObject.gameObject == gameObject || TryGetComponent(out Rigidbody _) || (TryGetComponent(out Rigidbody2D body2D) && body2D.simulated)) ? TransformTarget.BodyRoot : TransformTarget.Source;
             Core.SetTransform(sync, this, this, target);
         }
@@ -108,6 +150,55 @@ namespace Fomoxa.Unity
             localPosition = target.localPosition.ToNumerics();
             localRotation = target.localRotation.ToNumerics();
             localScale = target.localScale.ToNumerics();
+        }
+
+        void ITransformWriter.WriteLocal(in System.Numerics.Vector3 localPosition, in System.Numerics.Quaternion localRotation, in System.Numerics.Vector3 localScale)
+        {
+            Transform target = transform;
+            target.SetLocalPositionAndRotation(localPosition.ToUnity(), localRotation.ToUnity());
+            target.localScale = localScale.ToUnity();
+            NetworkPhysics physics = NetworkObject != null ? NetworkObject.PhysicsWorlds : null;
+            if (physics == null)
+            {
+                return;
+            }
+
+            PhysicsBody body = physics.BodyOf(target);
+            if (body.IsValid)
+            {
+                body.Position = target.position.ToNumerics();
+                body.Rotation = target.rotation.ToNumerics();
+                return;
+            }
+
+            PhysicsBody2D body2D = physics.Body2DOf(target);
+            if (body2D.IsValid)
+            {
+                Vector3 position = target.position;
+                body2D.Position = new System.Numerics.Vector2(position.x, position.y);
+                body2D.Rotation = target.eulerAngles.z * Mathf.Deg2Rad;
+            }
+        }
+
+        void IOwnerBodies.CollectBodies(List<PhysicsBody> bodies, List<PhysicsBody2D> bodies2D)
+        {
+            NetworkPhysics physics = NetworkObject != null ? NetworkObject.PhysicsWorlds : null;
+            if (physics == null)
+            {
+                return;
+            }
+
+            PhysicsBody body = physics.BodyOf(transform);
+            if (body.IsValid)
+            {
+                bodies.Add(body);
+            }
+
+            PhysicsBody2D body2D = physics.Body2DOf(transform);
+            if (body2D.IsValid)
+            {
+                bodies2D.Add(body2D);
+            }
         }
 
         void ITransformReceiver.ResetReceive() => ResetReceive();
@@ -303,7 +394,7 @@ namespace Fomoxa.Unity
 
         internal void Advance(double seconds)
         {
-            if (snapshots.Count == 0)
+            if (snapshots.Count == 0 || IsOwnerSending)
             {
                 return;
             }
@@ -336,8 +427,14 @@ namespace Fomoxa.Unity
             if (sync != null)
             {
                 sync.Settings = CurrentSettings();
+                sync.OwnerInterpolationTicks = OwnerInterpolationTicks;
             }
         }
+
+        private OwnerSampleFilter CoreSampleFilter => coreSampleFilter ??= FilterOwnerSample;
+
+        private bool FilterOwnerSample(in TransformSample accepted, in TransformSample incoming, uint ticks) =>
+            ownerSampleFilter == null || ownerSampleFilter(new NetworkTransformSample(accepted), new NetworkTransformSample(incoming), ticks);
 
         private TransformSyncSettings CurrentSettings() =>
             new TransformSyncSettings(syncPosition, syncRotation, syncScale, positionThreshold, rotationThreshold, scaleThreshold);

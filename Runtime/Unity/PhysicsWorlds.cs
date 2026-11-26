@@ -274,6 +274,28 @@ namespace Fomoxa.Unity
             return new PhysicsBody2D(world, world.Register(rigidbody));
         }
 
+        public PhysicsBody BodyOf(Transform part)
+        {
+            if (part == null || !part.TryGetComponent(out Rigidbody rigidbody))
+            {
+                return default;
+            }
+
+            UnityPhysicsWorld world = Of(part.gameObject.scene);
+            return new PhysicsBody(world, world.Register(rigidbody));
+        }
+
+        public PhysicsBody2D Body2DOf(Transform part)
+        {
+            if (part == null || !part.TryGetComponent(out Rigidbody2D rigidbody) || !rigidbody.simulated)
+            {
+                return default;
+            }
+
+            UnityPhysicsWorld2D world = Of2D(part.gameObject.scene);
+            return new PhysicsBody2D(world, world.Register(rigidbody));
+        }
+
         public IReadOnlyList<PhysicsBody> BodiesOf(NetworkObject networkObject) => SetOf(networkObject)?.Bodies ?? (IReadOnlyList<PhysicsBody>)Array.Empty<PhysicsBody>();
 
         public IReadOnlyList<PhysicsBody2D> Bodies2DOf(NetworkObject networkObject) => SetOf(networkObject)?.Bodies2D ?? (IReadOnlyList<PhysicsBody2D>)Array.Empty<PhysicsBody2D>();

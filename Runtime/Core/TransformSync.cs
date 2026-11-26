@@ -82,6 +82,8 @@ namespace Fomoxa.Networking
 
         public OwnerSampleFilter OwnerSampleFilter { get; set; }
 
+        public bool IsOwnerSending => OwnerSending;
+
         internal bool SettlePending { get; set; }
 
         internal bool SettleToOwner { get; set; }

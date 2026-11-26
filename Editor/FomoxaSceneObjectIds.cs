@@ -55,6 +55,12 @@ namespace Fomoxa.Unity.Editor
                     continue;
                 }
 
+                string ownerError = FomoxaOwnerAuthorityCheck.Check(networkObject);
+                if (ownerError != null)
+                {
+                    errors.Add($"{scene.path}: {name}: {ownerError}");
+                }
+
                 uint localId = (uint)networkObject.SceneObjectId;
                 if (localId == 0)
                 {

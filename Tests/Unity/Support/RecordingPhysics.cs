@@ -30,6 +30,10 @@ namespace Fomoxa.Unity.Tests.Support
 
         public override IReadOnlyList<PhysicsBody2D> Bodies2DOf(NetworkObject networkObject) => System.Array.Empty<PhysicsBody2D>();
 
+        public override PhysicsBody BodyOf(Transform part) => default;
+
+        public override PhysicsBody2D Body2DOf(Transform part) => default;
+
         public override PhysicsHistory HistoryOf(IPhysicsSimulation world, int capacity) => new PhysicsHistory(world, capacity);
 
         public override void PlaceProxy(NetworkObject networkObject)

@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using Fomoxa.Unity.Editor;
+using Fomoxa.Unity.Tests.Support;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEditor.Build;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -52,6 +54,21 @@ namespace Fomoxa.Unity.Tests
 
             Assert.AreEqual(0x22222222_00000007UL, door.SceneObjectId);
             Assert.AreEqual(0UL, unassigned.SceneObjectId);
+        }
+
+        [Test]
+        public void ValidateReportsAnOwnerDecidedTransformOnAPredictingSceneObject()
+        {
+            NetworkObject boat = TestPrefabs.CreateSceneObject("Boat", 7);
+            boat.gameObject.AddComponent<FieldMoverBehaviour>();
+            var serialized = new SerializedObject(boat.gameObject.AddComponent<NetworkTransform>());
+            serialized.FindProperty("ownerAuthority").boolValue = true;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            List<string> errors = FomoxaSceneObjectIds.Validate(SceneManager.GetActiveScene());
+
+            Assert.AreEqual(1, errors.Count);
+            StringAssert.Contains("Boat: the NetworkTransform on Boat lets the owner decide its transform", errors[0]);
         }
 
         [Test]

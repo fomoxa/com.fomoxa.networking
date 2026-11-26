@@ -83,7 +83,7 @@ namespace Fomoxa.Unity
 
         internal ClientManager Client => record?.Client?.Owner as ClientManager;
 
-        private NetworkPhysics PhysicsWorlds => (Server?.EntityBackend as UnityServerEntityBackend)?.Physics ?? (Client?.PredictionBackend as UnityPredictionBackend)?.Physics;
+        internal NetworkPhysics PhysicsWorlds => (Server?.EntityBackend as UnityServerEntityBackend)?.Physics ?? (Client?.PredictionBackend as UnityPredictionBackend)?.Physics;
 
         internal uint Fingerprint { get; set; }
 

@@ -115,6 +115,30 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void AssignAndValidateReportsAnOwnerDecidedTransformOnAPredictingPrefab()
+        {
+            NetworkObject predicting = TestPrefabs.Create("Predicting", 0);
+            predicting.gameObject.AddComponent<FieldMoverBehaviour>();
+            var hand = new GameObject("Hand");
+            hand.transform.SetParent(predicting.transform, false);
+            LetTheOwnerDecide(hand.AddComponent<NetworkTransform>());
+            string predictingPath = Save(predicting, "Predicting");
+            NetworkObject serverDecided = TestPrefabs.Create("ServerDecided", 0);
+            serverDecided.gameObject.AddComponent<FieldMoverBehaviour>();
+            serverDecided.gameObject.AddComponent<NetworkTransform>();
+            Save(serverDecided, "ServerDecided");
+            NetworkObject ownerDecided = TestPrefabs.Create("OwnerDecided", 0);
+            LetTheOwnerDecide(ownerDecided.gameObject.AddComponent<NetworkTransform>());
+            Save(ownerDecided, "OwnerDecided");
+            var valid = new List<FomoxaPrefab>();
+
+            List<string> errors = FomoxaPrefabStep.AssignAndValidate(new[] { Folder }, valid);
+
+            Assert.AreEqual(1, errors.Count);
+            StringAssert.StartsWith(predictingPath + ": the NetworkTransform on Predicting/Hand lets the owner decide its transform, but " + typeof(FieldMoverBehaviour).FullName + " predicts with [NetworkInput] or [NetworkReconcile]", errors[0]);
+        }
+
+        [Test]
         public void PrefabAssetLosesItsSceneObjectId()
         {
             string path = Save(TestPrefabs.CreateSceneObject("FromScene", 0x12345678_00000001, 0x66), "FromScene");
@@ -155,6 +179,13 @@ namespace Fomoxa.Unity.Tests
             Assert.AreSame(list, collecting.CollectedPrefabs);
             Assert.IsNull(manual.CollectedPrefabs);
             Object.DestroyImmediate(list);
+        }
+
+        private static void LetTheOwnerDecide(NetworkTransform networkTransform)
+        {
+            var serialized = new SerializedObject(networkTransform);
+            serialized.FindProperty("ownerAuthority").boolValue = true;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static NetworkObject LoadNetworkObject(string path) =>

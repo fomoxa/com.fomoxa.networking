@@ -25,6 +25,10 @@ namespace Fomoxa.Unity
 
         public abstract IReadOnlyList<PhysicsBody2D> Bodies2DOf(NetworkObject networkObject);
 
+        public abstract PhysicsBody BodyOf(Transform part);
+
+        public abstract PhysicsBody2D Body2DOf(Transform part);
+
         public abstract PhysicsHistory HistoryOf(IPhysicsSimulation world, int capacity);
 
         public abstract void PlaceProxy(NetworkObject networkObject);

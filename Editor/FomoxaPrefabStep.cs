@@ -93,6 +93,12 @@ namespace Fomoxa.Unity.Editor
                     continue;
                 }
 
+                string ownerError = FomoxaOwnerAuthorityCheck.Check(networkObject);
+                if (ownerError != null)
+                {
+                    errors.Add($"{path}: {ownerError}");
+                }
+
                 if (!networkObject.ExplicitPrefabId)
                 {
                     AssignId(networkObject, PrefabIdOf(AssetDatabase.AssetPathToGUID(path)));

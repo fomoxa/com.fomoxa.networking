@@ -56,6 +56,10 @@ namespace Fomoxa.Unity
 
         public override IReadOnlyList<PhysicsBody2D> Bodies2DOf(NetworkObject networkObject) => worlds.Bodies2DOf(networkObject);
 
+        public override PhysicsBody BodyOf(Transform part) => worlds.BodyOf(part);
+
+        public override PhysicsBody2D Body2DOf(Transform part) => worlds.Body2DOf(part);
+
         public override PhysicsHistory HistoryOf(IPhysicsSimulation world, int capacity) => worlds.HistoryOf(world, capacity);
 
         public override void PlaceProxy(NetworkObject networkObject) => worlds.PlaceProxy(networkObject);
