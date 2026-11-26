@@ -145,6 +145,23 @@ namespace Fomoxa.Unity
             }
         }
 
+        public void SetKind(BodyHandle body, BodyKind kind)
+        {
+            Rigidbody2D rigidbody = Require(body);
+            switch (kind)
+            {
+                case BodyKind.Dynamic:
+                    rigidbody.bodyType = RigidbodyType2D.Dynamic;
+                    break;
+                case BodyKind.Kinematic:
+                    rigidbody.bodyType = RigidbodyType2D.Kinematic;
+                    break;
+                default:
+                    rigidbody.bodyType = RigidbodyType2D.Static;
+                    break;
+            }
+        }
+
         public float GetMass(BodyHandle body) => Require(body).mass;
 
         public void SetBody(BodyHandle body, in BodyState2D state)

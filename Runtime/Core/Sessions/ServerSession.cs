@@ -134,12 +134,16 @@ namespace Fomoxa.Networking.Sessions
             return queued;
         }
 
-        public int BroadcastToObject(IReadOnlyList<ulong> peerIds, uint messageId, uint objectId, byte behaviourIndex, ReadOnlySpan<byte> body)
+        public int BroadcastToObject(IReadOnlyList<ulong> peerIds, uint messageId, uint objectId, byte behaviourIndex, ReadOnlySpan<byte> body) =>
+            BroadcastToObject(peerIds, 0, messageId, objectId, behaviourIndex, body);
+
+        internal int BroadcastToObject(IReadOnlyList<ulong> peerIds, ulong exceptPeerId, uint messageId, uint objectId, byte behaviourIndex, ReadOnlySpan<byte> body)
         {
             int queued = 0;
             for (int index = 0; index < peerIds.Count; index++)
             {
-                if (peers.TryGetValue(peerIds[index], out Peer peer)
+                if (peerIds[index] != exceptPeerId
+                    && peers.TryGetValue(peerIds[index], out Peer peer)
                     && peer.Accepts
                     && peer.Outbox.EnqueueToObject(messageId, objectId, behaviourIndex, body) == EnqueueResult.Queued)
                 {

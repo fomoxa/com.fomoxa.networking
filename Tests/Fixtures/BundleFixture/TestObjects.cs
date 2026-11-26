@@ -30,6 +30,8 @@ namespace BundleFixture
 
         public static uint TransformSettleId => TransformSettleNetAdapter.Instance.MessageId;
 
+        public static uint TransformAuthorityId => TransformAuthorityNetAdapter.Instance.MessageId;
+
         public static uint AnimatorStateId => AnimatorStateNetAdapter.Instance.MessageId;
 
         public static uint SceneLoadId => SceneLoadNetAdapter.Instance.MessageId;
@@ -67,6 +69,7 @@ namespace BundleFixture
                 new MessageSchema(Handshake.StateResyncNetMessageId, Handshake.StateResyncNetFingerprint, Handshake.StateResyncNetPrefixes),
                 new MessageSchema(Handshake.TransformUpdateNetMessageId, Handshake.TransformUpdateNetFingerprint, Handshake.TransformUpdateNetPrefixes),
                 new MessageSchema(Handshake.TransformSettleNetMessageId, Handshake.TransformSettleNetFingerprint, Handshake.TransformSettleNetPrefixes),
+                new MessageSchema(Handshake.TransformAuthorityNetMessageId, Handshake.TransformAuthorityNetFingerprint, Handshake.TransformAuthorityNetPrefixes),
                 new MessageSchema(Handshake.AnimatorStateNetMessageId, Handshake.AnimatorStateNetFingerprint, Handshake.AnimatorStateNetPrefixes),
                 new MessageSchema(Handshake.SceneLoadNetMessageId, Handshake.SceneLoadNetFingerprint, Handshake.SceneLoadNetPrefixes),
                 new MessageSchema(Handshake.SceneUnloadNetMessageId, Handshake.SceneUnloadNetFingerprint, Handshake.SceneUnloadNetPrefixes),
@@ -117,6 +120,7 @@ namespace BundleFixture
             registry.SetCodec(StateResyncNetAdapter.Instance);
             registry.SetCodec(TransformUpdateNetAdapter.Instance);
             registry.SetCodec(TransformSettleNetAdapter.Instance);
+            registry.SetCodec(TransformAuthorityNetAdapter.Instance);
             registry.SetCodec(AnimatorStateNetAdapter.Instance);
             registry.SetCodec(SceneLoadNetAdapter.Instance);
             registry.SetCodec(SceneUnloadNetAdapter.Instance);
@@ -163,6 +167,7 @@ namespace BundleFixture
             registry.Channels.Set(StateDeltaId, Channel.ReliableOrdered);
             registry.Channels.Set(StateResyncId, Channel.ReliableOrdered);
             registry.Channels.Set(TransformSettleId, Channel.ReliableOrdered);
+            registry.Channels.Set(TransformAuthorityId, Channel.ReliableOrdered);
             registry.Channels.Set(AnimatorStateId, Channel.ReliableOrdered);
             registry.Channels.Set(SceneLoadId, Channel.ReliableOrdered);
             registry.Channels.Set(SceneUnloadId, Channel.ReliableOrdered);
@@ -184,6 +189,7 @@ namespace BundleFixture
             channels.Set(StateDeltaId, Channel.ReliableOrdered);
             channels.Set(StateResyncId, Channel.ReliableOrdered);
             channels.Set(TransformSettleId, Channel.ReliableOrdered);
+            channels.Set(TransformAuthorityId, Channel.ReliableOrdered);
             channels.Set(AnimatorStateId, Channel.ReliableOrdered);
             channels.Set(SceneLoadId, Channel.ReliableOrdered);
             channels.Set(SceneUnloadId, Channel.ReliableOrdered);
@@ -210,7 +216,7 @@ namespace BundleFixture
             new SceneProtocol(SceneLoadNetAdapter.Instance, SceneUnloadNetAdapter.Instance, SceneLoadedNetAdapter.Instance, channels);
 
         public static TransformProtocol TransformProtocol(MessageChannels channels) =>
-            new TransformProtocol(TransformUpdateNetAdapter.Instance, TransformSettleNetAdapter.Instance, channels);
+            new TransformProtocol(TransformUpdateNetAdapter.Instance, TransformSettleNetAdapter.Instance, TransformAuthorityNetAdapter.Instance, channels);
 
         public static ClockProtocol ClockProtocol() =>
             new ClockProtocol(TickPingNetAdapter.Instance, TickPongNetAdapter.Instance);

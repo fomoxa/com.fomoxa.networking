@@ -356,6 +356,8 @@ namespace Fomoxa.Networking
 
         internal void SyncTransforms(uint tick) => Entities.SyncTransforms(tick);
 
+        internal void ApplyOwnerTransforms() => Entities.ApplyOwnerTransforms();
+
         private void RaiseHandlerException(HandlerExceptionArgs args)
         {
             Action<HandlerExceptionArgs> handlers = OnHandlerException;

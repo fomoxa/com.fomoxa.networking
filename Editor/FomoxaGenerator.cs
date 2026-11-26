@@ -73,6 +73,7 @@ namespace Fomoxa.Unity.Editor
             "StateResync",
             "TransformUpdate",
             "TransformSettle",
+            "TransformAuthority",
             "AnimatorState",
             "SceneLoad",
             "SceneUnload",

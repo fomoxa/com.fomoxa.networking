@@ -257,6 +257,8 @@ namespace Fomoxa.Networking
 
         internal void EndProxies() => Prediction.EndProxies();
 
+        internal void SyncOwnerTransforms() => Entities.SyncOwnerTransforms();
+
         internal void Predict(uint predictionTick) => Prediction.Predict(predictionTick, timeManager.ClockSynced, (float)timeManager.TickDelta);
 
         internal void CapturePredicted(uint predictionTick) => Prediction.CapturePredicted(predictionTick);

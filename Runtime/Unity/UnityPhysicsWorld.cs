@@ -158,6 +158,17 @@ namespace Fomoxa.Unity
 
         public BodyKind GetKind(BodyHandle body) => Require(body).isKinematic ? BodyKind.Kinematic : BodyKind.Dynamic;
 
+        public void SetKind(BodyHandle body, BodyKind kind)
+        {
+            Rigidbody rigidbody = Require(body);
+            if (kind == BodyKind.Static)
+            {
+                throw new ArgumentException("a Rigidbody cannot be static", nameof(kind));
+            }
+
+            rigidbody.isKinematic = kind == BodyKind.Kinematic;
+        }
+
         public float GetMass(BodyHandle body) => Require(body).mass;
 
         public void SetBody(BodyHandle body, in BodyState state)

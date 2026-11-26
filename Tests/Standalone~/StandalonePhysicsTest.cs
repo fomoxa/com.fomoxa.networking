@@ -408,6 +408,64 @@ namespace Fomoxa.Networking.Standalone.Tests
         }
 
         [Test]
+        public void AnOwnerMovesItsEntityAndTheServerHoldsTheBodyKinematicUntilItTakesTheTransformBack()
+        {
+            RegisterTrackedBalls(() => new OwnedPoseBall());
+            Connect();
+            var decider = new OwnedPoseBall();
+            decider.Sync.OwnerAuthority = true;
+            var ball = new TrackedBall(decider);
+            server.ServerManager.Spawn(ball, client.ClientManager.Objects.LocalPeerId);
+            Run(5);
+
+            var onClient = (StandaloneEntity)client.ClientManager.Spawned[ball.Record.ObjectId];
+            Assert.IsTrue(((OwnedPoseBall)onClient.EntityBehaviours[0]).Sync.OwnerSending);
+            Assert.AreEqual(BodyKind.Kinematic, serverPhysics.World.GetKind(ball.Body.Handle));
+            onClient.Position = new Vector3(3f, 1f, 0f);
+            Run(10);
+
+            Assert.AreEqual(new Vector3(3f, 1f, 0f), ball.Position);
+            Assert.AreEqual(new Vector3(3f, 1f, 0f), ball.Body.Position);
+
+            decider.Sync.OwnerAuthority = false;
+            Run(5);
+
+            Assert.AreEqual(BodyKind.Dynamic, serverPhysics.World.GetKind(ball.Body.Handle));
+            Assert.IsFalse(((OwnedPoseBall)onClient.EntityBehaviours[0]).Sync.OwnerSending);
+        }
+
+        [Test]
+        public void AChildPoseWrittenInTheSpaceOfTheEntityReadsBackAndNamesItsBody()
+        {
+            var physics = new FakePhysicsScenes();
+            var ragdoll = new Ragdoll();
+            ragdoll.Position = new Vector3(1f, 2f, 0f);
+            ragdoll.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f);
+            ragdoll.AttachBodies(physics);
+            var target = (IEntityPoseTarget)ragdoll;
+            var poses = (IChildBodyPoses)ragdoll;
+            Quaternion turn = Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.3f);
+
+            target.WriteChildPose(ChildBody.Of(0), new Vector3(0f, 3f, 0f), turn);
+            target.WriteChildPose(ChildBody.Of2D(0), new Vector3(0.5f, 1f, 0f), Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 0.4f));
+            poses.ReadChildPose(ChildBody.Of(0), out Vector3 limb, out Quaternion limbRotation);
+            poses.ReadChildPose(ChildBody.Of2D(0), out Vector3 limb2D, out Quaternion limbRotation2D);
+            var bodies = new List<PhysicsBody>();
+            var bodies2D = new List<PhysicsBody2D>();
+            target.CollectRootBodies(bodies, bodies2D);
+            target.CollectChildBody(ChildBody.Of(0), bodies, bodies2D);
+            target.CollectChildBody(ChildBody.Of2D(0), bodies, bodies2D);
+
+            AssertNear(new Vector3(-2f, 2f, 0f), ragdoll.Bodies[1].Position);
+            AssertNear(new Vector3(0f, 3f, 0f), limb);
+            Assert.AreEqual(1f, MathF.Abs(Quaternion.Dot(turn, limbRotation)), 1e-5f);
+            AssertNear(new Vector3(0.5f, 1f, 0f), limb2D);
+            Assert.AreEqual(0.4f, 2f * MathF.Atan2(limbRotation2D.Z, limbRotation2D.W), 1e-5f);
+            CollectionAssert.AreEqual(new[] { ragdoll.Body, ragdoll.Bodies[1] }, bodies);
+            CollectionAssert.AreEqual(new[] { ragdoll.Bodies2D[0] }, bodies2D);
+        }
+
+        [Test]
         public void AChildBodyIsNamedByAnIndexThatIsNotNegativeAndCannotSyncScale()
         {
             Assert.AreEqual(3, ChildBody.Of(3).Index);
@@ -622,6 +680,25 @@ namespace Fomoxa.Networking.Standalone.Tests
             public void Receive(in TransformSample sample) => Received.Add(sample);
         }
 
+        private sealed class OwnedPoseBall : EntityBehaviour, ITransformReceiver, IPoseReceiver
+        {
+            public OwnedPoseBall()
+            {
+                Sync = new TransformSync(new TransformSyncSettings(true, true, false, 0.01f, 0.1f, 0.01f));
+                SyncTransform(Sync, this);
+            }
+
+            public TransformSync Sync { get; }
+
+            public List<TransformSample> Received { get; } = new List<TransformSample>();
+
+            public void ResetReceive()
+            {
+            }
+
+            public void Receive(in TransformSample sample) => Received.Add(sample);
+        }
+
         private sealed class RootFollower : EntityBehaviour, ITransformSource, ITransformReceiver, IPoseReceiver
         {
             public RootFollower(bool syncScale)
@@ -791,6 +868,7 @@ namespace Fomoxa.Networking.Standalone.Tests
         {
             private readonly Dictionary<int, BodyState> states = new Dictionary<int, BodyState>();
             private readonly Dictionary<int, BodyDesc> descs = new Dictionary<int, BodyDesc>();
+            private readonly Dictionary<int, BodyKind> kinds = new Dictionary<int, BodyKind>();
             private int next = 1;
 
             public int Count => states.Count;
@@ -801,7 +879,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             {
                 foreach (int handle in new List<int>(states.Keys))
                 {
-                    if (descs[handle].Kind == BodyKind.Dynamic)
+                    if (GetKind(new BodyHandle(handle)) == BodyKind.Dynamic)
                     {
                         BodyState state = states[handle];
                         state.Position += state.Velocity * seconds;
@@ -842,7 +920,9 @@ namespace Fomoxa.Networking.Standalone.Tests
 
             public BodyState GetBody(BodyHandle body) => states[body.Value];
 
-            public BodyKind GetKind(BodyHandle body) => descs[body.Value].Kind;
+            public BodyKind GetKind(BodyHandle body) => kinds.TryGetValue(body.Value, out BodyKind kind) ? kind : descs[body.Value].Kind;
+
+            public void SetKind(BodyHandle body, BodyKind kind) => kinds[body.Value] = kind;
 
             public float GetMass(BodyHandle body) => descs[body.Value].Mass;
 
@@ -909,6 +989,7 @@ namespace Fomoxa.Networking.Standalone.Tests
         {
             private readonly Dictionary<int, BodyState2D> states = new Dictionary<int, BodyState2D>();
             private readonly Dictionary<int, BodyDesc2D> descs = new Dictionary<int, BodyDesc2D>();
+            private readonly Dictionary<int, BodyKind> kinds = new Dictionary<int, BodyKind>();
             private int next = 1;
 
             public int Count => states.Count;
@@ -919,7 +1000,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             {
                 foreach (int handle in new List<int>(states.Keys))
                 {
-                    if (descs[handle].Kind == BodyKind.Dynamic)
+                    if (GetKind(new BodyHandle(handle)) == BodyKind.Dynamic)
                     {
                         BodyState2D state = states[handle];
                         state.Position += state.Velocity * seconds;
@@ -960,7 +1041,9 @@ namespace Fomoxa.Networking.Standalone.Tests
 
             public BodyState2D GetBody(BodyHandle body) => states[body.Value];
 
-            public BodyKind GetKind(BodyHandle body) => descs[body.Value].Kind;
+            public BodyKind GetKind(BodyHandle body) => kinds.TryGetValue(body.Value, out BodyKind kind) ? kind : descs[body.Value].Kind;
+
+            public void SetKind(BodyHandle body, BodyKind kind) => kinds[body.Value] = kind;
 
             public float GetMass(BodyHandle body) => descs[body.Value].Mass;
 

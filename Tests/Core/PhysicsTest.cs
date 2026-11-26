@@ -398,6 +398,8 @@ namespace Fomoxa.Networking.Tests
 
             public BodyKind GetKind(BodyHandle body) => BodyKind.Dynamic;
 
+            public void SetKind(BodyHandle body, BodyKind kind) => throw new NotSupportedException();
+
             public float GetMass(BodyHandle body) => 1f;
 
             public void SetBody(BodyHandle body, in BodyState state) => bodies[body.Value] = state;
@@ -542,6 +544,8 @@ namespace Fomoxa.Networking.Tests
             public BodyState2D GetBody(BodyHandle body) => bodies[body.Value];
 
             public BodyKind GetKind(BodyHandle body) => traits[body.Value].Kind;
+
+            public void SetKind(BodyHandle body, BodyKind kind) => traits[body.Value] = (kind, traits[body.Value].Mass);
 
             public float GetMass(BodyHandle body) => traits[body.Value].Mass;
 
