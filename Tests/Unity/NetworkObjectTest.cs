@@ -77,6 +77,41 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void EachSideSeesTheManagerThatSpawnedTheObject()
+        {
+            Connect();
+            NetworkObject instance = UnityEngine.Object.Instantiate(prefab);
+            Assert.IsNull(instance.NetworkManager);
+
+            server.ServerManager.Spawn(instance);
+            RunFrames(3);
+
+            var remote = (NetworkObject)client.ClientManager.Spawned[instance.ObjectId];
+            Assert.AreSame(server, instance.NetworkManager);
+            Assert.AreSame(server, instance.Behaviours[0].NetworkManager);
+            Assert.AreSame(client, remote.NetworkManager);
+            Assert.AreSame(client, remote.Behaviours[0].NetworkManager);
+            Assert.AreEqual(new[] { "1 StartServer", "1 StartClient" }, RecordingBehaviour.Log);
+            Assert.AreEqual(new[] { server, client }, RecordingBehaviour.Managers);
+        }
+
+        [Test]
+        public void TheManagerIsStillThereInTheStopCallbacks()
+        {
+            Connect();
+            NetworkObject instance = UnityEngine.Object.Instantiate(prefab);
+            server.ServerManager.Spawn(instance);
+            RunFrames(3);
+            RecordingBehaviour.Clear();
+
+            server.ServerManager.Despawn(instance);
+            RunFrames(3);
+
+            Assert.AreEqual(new[] { "1 StopServer", "1 StopClient" }, RecordingBehaviour.Log);
+            Assert.AreEqual(new[] { server, client }, RecordingBehaviour.Managers);
+        }
+
+        [Test]
         public void RemoteClientInstantiatesTheSpawnAtItsTransform()
         {
             Connect();

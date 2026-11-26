@@ -65,6 +65,18 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void TheHostSeesOneManagerOnBothSides()
+        {
+            NetworkObject instance = UnityEngine.Object.Instantiate(prefab);
+
+            host.ServerManager.Spawn(instance);
+            RunFrames(3);
+
+            Assert.AreSame(host, instance.NetworkManager);
+            Assert.AreEqual(new[] { host, host }, RecordingBehaviour.Managers);
+        }
+
+        [Test]
         public void OwnerChangeCallsEachCallbackOnce()
         {
             NetworkObject instance = UnityEngine.Object.Instantiate(prefab);

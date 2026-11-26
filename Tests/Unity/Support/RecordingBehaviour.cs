@@ -7,11 +7,14 @@ namespace Fomoxa.Unity.Tests.Support
     {
         public static readonly List<string> Log = new List<string>();
 
+        public static readonly List<NetworkManager> Managers = new List<NetworkManager>();
+
         public static string ThrowOn { get; set; }
 
         public static void Clear()
         {
             Log.Clear();
+            Managers.Clear();
             ThrowOn = null;
         }
 
@@ -32,6 +35,7 @@ namespace Fomoxa.Unity.Tests.Support
         private void Record(string call, string detail = "")
         {
             Log.Add($"{NetworkObject.ObjectId} {call}{detail}");
+            Managers.Add(NetworkManager);
             if (call == ThrowOn)
             {
                 throw new InvalidOperationException($"{call} failed");

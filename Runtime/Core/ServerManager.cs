@@ -104,6 +104,8 @@ namespace Fomoxa.Networking
 
         public int PeerCount => session.PeerCount;
 
+        public PeerIds StartedPeers => session.StartedPeers;
+
         public ServerTrafficStatistics Statistics => session.Statistics;
 
         public int FrameBudgetOf(ulong peerId) => session.FrameBudgetOf(peerId);

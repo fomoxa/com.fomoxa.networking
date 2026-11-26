@@ -50,6 +50,9 @@ namespace Fomoxa.Unity
 
         public bool IsSpawned => Server != null || Client != null;
 
+        public NetworkManager NetworkManager =>
+            (Server?.EntityBackend as UnityServerEntityBackend)?.Manager ?? (Client?.EntityBackend as UnityClientEntityBackend)?.Manager;
+
         public bool DespawnWithOwner
         {
             get => despawnWithOwner;

@@ -15,6 +15,8 @@ namespace Fomoxa.Unity
 
         public NetworkObject NetworkObject { get; private set; }
 
+        public NetworkManager NetworkManager => NetworkObject != null ? NetworkObject.NetworkManager : null;
+
         public byte BehaviourIndex => Core.BehaviourIndex;
 
         public bool IsPredicting => Core.IsPredicting;

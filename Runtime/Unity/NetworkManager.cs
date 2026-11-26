@@ -166,8 +166,8 @@ namespace Fomoxa.Unity
 
             TransportManager = new TransportManager(transport);
             serverScenes = new UnityServerSceneHost(Scenes);
-            serverBackend = new UnityServerEntityBackend(Prefabs, serverScenes);
-            clientBackend = new UnityClientEntityBackend(Prefabs);
+            serverBackend = new UnityServerEntityBackend(this, Prefabs, serverScenes);
+            clientBackend = new UnityClientEntityBackend(this, Prefabs);
             predictionBackend = new UnityPredictionBackend();
             var backends = new NetworkBackends(serverBackend, serverScenes, clientBackend, new UnityClientSceneHost(Scenes, clientBackend), predictionBackend);
             runtime = new NetworkRuntime(Registry, settings, TransportManager.Factory, backends, () => MonotonicClock.Now, UnityNetworkLog.Instance);

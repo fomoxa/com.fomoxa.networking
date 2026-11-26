@@ -14,10 +14,13 @@ namespace Fomoxa.Unity
         private readonly PrefabRegistry prefabs;
         private readonly Dictionary<ulong, NetworkObject> sceneObjects = new Dictionary<ulong, NetworkObject>();
 
-        public UnityClientEntityBackend(PrefabRegistry prefabs)
+        public UnityClientEntityBackend(NetworkManager manager, PrefabRegistry prefabs)
         {
+            Manager = manager;
             this.prefabs = prefabs;
         }
+
+        public NetworkManager Manager { get; }
 
         public Func<IReadOnlyList<NetworkObject>> FindSceneObjects { get; set; } = SceneObjects.InLoadedScenes;
 

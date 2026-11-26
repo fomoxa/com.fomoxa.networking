@@ -11,11 +11,14 @@ namespace Fomoxa.Unity
         private readonly PrefabRegistry prefabs;
         private readonly UnityServerSceneHost scenes;
 
-        public UnityServerEntityBackend(PrefabRegistry prefabs, UnityServerSceneHost scenes)
+        public UnityServerEntityBackend(NetworkManager manager, PrefabRegistry prefabs, UnityServerSceneHost scenes)
         {
+            Manager = manager;
             this.prefabs = prefabs;
             this.scenes = scenes;
         }
+
+        public NetworkManager Manager { get; }
 
         public NetworkPhysics Physics { get; set; }
 
