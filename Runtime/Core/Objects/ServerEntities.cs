@@ -85,7 +85,6 @@ namespace Fomoxa.Networking.Objects
             Groups = new ObserverGroups(this);
             dispatcher.RegisterObject(stateProtocol.ResyncCodec.MessageId, Resync);
             dispatcher.RegisterObject(stateProtocol.Collections.ResyncCodec.MessageId, ResyncCollection);
-            inputs.OnInputRejected += LogRejectedInput;
             objects.Observes = DecideObserver;
             objects.CollectCandidates = CollectCandidates;
             objects.OnOwnerChanged += RaiseOwnerChanged;
@@ -99,6 +98,8 @@ namespace Fomoxa.Networking.Objects
         public event Action<EntityRecord> OnSpawned;
 
         public event Action<EntityRecord> OnUnspawning;
+
+        public event Action<ServerRpcRejectedArgs> OnServerRpcRejected;
 
         public object Owner { get; }
 
@@ -1038,7 +1039,7 @@ namespace Fomoxa.Networking.Objects
 
             if (rpc.RequireOwnership && record.OwnerId != peerId)
             {
-                log.Warning($"Fomoxa dropped server RPC 0x{messageId:X8} to object {objectId} from peer {peerId}, which does not own the object");
+                OnServerRpcRejected?.Invoke(new ServerRpcRejectedArgs(peerId, objectId, behaviourIndex, messageId));
                 return;
             }
 
@@ -1304,11 +1305,6 @@ namespace Fomoxa.Networking.Objects
             transformSettle.Generation = sync.Generation;
             SpawnTransform.PackSelected(mask, position, rotation, scale, transformSettle.Values);
             return transformProtocol.SettleCodec.Encode(transformSettle).Span;
-        }
-
-        private void LogRejectedInput(InputRejectedArgs args)
-        {
-            log.Warning($"Fomoxa dropped input to object {args.ObjectId} from peer {args.PeerId}, which does not own the object");
         }
 
         private readonly struct ReconcileSend

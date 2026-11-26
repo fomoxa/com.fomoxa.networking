@@ -56,6 +56,8 @@ namespace Fomoxa.Networking
             Clock = new ServerClock(session, clockProtocol);
             Inputs = new ServerInputs(session, Objects, inputProtocol, Clock);
             Entities = new ServerEntities(this, session, Objects, Inputs, Dispatcher, channels, stateProtocol, inputProtocol, transformProtocol, rpcIds, entityBackend, log);
+            Inputs.OnInputRejected += RaiseInputRejected;
+            Entities.OnServerRpcRejected += RaiseServerRpcRejected;
             Scenes = new NetworkScenes(this);
             SceneContent = new ServerSceneContent(session, Objects.Scenes, Entities, sceneHost, log);
             SceneContent.OnLoaded += sceneId => OnNetworkSceneReady?.Invoke(sceneId);
@@ -89,6 +91,10 @@ namespace Fomoxa.Networking
         }
 
         public event Action<HandlerExceptionArgs> OnHandlerException;
+
+        public event Action<InputRejectedArgs> OnInputRejected;
+
+        public event Action<ServerRpcRejectedArgs> OnServerRpcRejected;
 
         public MessageDispatcher Dispatcher { get; }
 
@@ -336,6 +342,30 @@ namespace Fomoxa.Networking
             if (handlers == null)
             {
                 log.Exception(args.Exception);
+                return;
+            }
+
+            handlers(args);
+        }
+
+        private void RaiseInputRejected(InputRejectedArgs args)
+        {
+            Action<InputRejectedArgs> handlers = OnInputRejected;
+            if (handlers == null)
+            {
+                log.Warning($"Fomoxa dropped input to object {args.ObjectId} from peer {args.PeerId}, which does not own the object");
+                return;
+            }
+
+            handlers(args);
+        }
+
+        private void RaiseServerRpcRejected(ServerRpcRejectedArgs args)
+        {
+            Action<ServerRpcRejectedArgs> handlers = OnServerRpcRejected;
+            if (handlers == null)
+            {
+                log.Warning($"Fomoxa dropped server RPC 0x{args.MessageId:X8} to object {args.ObjectId} from peer {args.PeerId}, which does not own the object");
                 return;
             }
 

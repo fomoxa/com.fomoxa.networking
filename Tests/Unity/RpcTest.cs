@@ -4,6 +4,7 @@ using System;
 using BundleFixture;
 using Fomoxa.Net;
 using Fomoxa.Networking.Messaging;
+using Fomoxa.Networking.Objects;
 using Fomoxa.Networking.Sessions;
 using Fomoxa.Networking;
 using Fomoxa.Unity.Tests.Support;
@@ -87,6 +88,28 @@ namespace Fomoxa.Unity.Tests
 
             Assert.AreEqual(new[] { $"Open {otherId} 9" }, onServer.Calls);
             Assert.AreEqual(ConnectionState.Started, other.ClientManager.State);
+        }
+
+        [Test]
+        public void AServerRpcFromAnotherPeerReachesTheRejectedEventInsteadOfTheLog()
+        {
+            (NetworkManager _, ulong ownerId) = Connect();
+            (NetworkManager other, ulong otherId) = Connect();
+            RpcBehaviour onServer = SpawnOwnedBy(ownerId);
+            var rejected = new List<ServerRpcRejectedArgs>();
+            server.ServerManager.OnServerRpcRejected += rejected.Add;
+
+            Remote(other, onServer).Fire(8);
+            RunFrames(3);
+
+            Assert.AreEqual(1, rejected.Count);
+            Assert.AreEqual(otherId, rejected[0].PeerId);
+            Assert.AreEqual(onServer.NetworkObject.ObjectId, rejected[0].ObjectId);
+            Assert.AreEqual(onServer.BehaviourIndex, rejected[0].BehaviourIndex);
+            Assert.AreEqual(RpcCodecs.FireId, rejected[0].MessageId);
+            Assert.IsEmpty(onServer.Calls);
+            Assert.AreEqual(ConnectionState.Started, other.ClientManager.State);
+            LogAssert.NoUnexpectedReceived();
         }
 
         [Test]

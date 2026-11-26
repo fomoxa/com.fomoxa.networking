@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using BundleFixture;
 using Fomoxa.Networking;
 using Fomoxa.Networking.Messaging;
+using Fomoxa.Networking.Prediction;
 using Fomoxa.Networking.Sessions;
 using Fomoxa.Unity.Tests.Support;
 using NUnit.Framework;
@@ -173,6 +174,30 @@ namespace Fomoxa.Unity.Tests
             RunFrames(5);
 
             Assert.IsFalse(onServer.Applied.Any(applied => applied.Step == 9));
+        }
+
+        [Test]
+        public void InputFromAPeerThatDoesNotOwnTheObjectReachesTheRejectedEventInsteadOfTheLog()
+        {
+            NetworkManager server = StartServer();
+            (NetworkManager owner, ulong ownerId) = Connect(server);
+            (NetworkManager other, ulong otherId) = Connect(server);
+            InputBehaviour onServer = SpawnOwnedBy(server, ownerId);
+            var rejected = new List<InputRejectedArgs>();
+            server.ServerManager.OnInputRejected += rejected.Add;
+            var frames = new InputFrames { Tick = server.TimeManager.Tick + 2 };
+            frames.Frames.Add(new byte[] { 9, 0, 0, 0 });
+
+            other.ClientManager.SendToObject(TestObjects.InputFramesId, onServer.NetworkObject.ObjectId, onServer.BehaviourIndex, InputFramesNetAdapter.Instance.Encode(frames).Span);
+            RunFrames(5);
+
+            Assert.AreEqual(1, rejected.Count);
+            Assert.AreEqual(otherId, rejected[0].PeerId);
+            Assert.AreEqual(onServer.NetworkObject.ObjectId, rejected[0].ObjectId);
+            Assert.AreEqual(onServer.BehaviourIndex, rejected[0].BehaviourIndex);
+            Assert.IsFalse(onServer.Applied.Any(applied => applied.Step == 9));
+            Assert.AreEqual(0, server.ServerManager.DroppedInputsOf(otherId));
+            LogAssert.NoUnexpectedReceived();
         }
 
         [Test]
