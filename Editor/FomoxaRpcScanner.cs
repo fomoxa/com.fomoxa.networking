@@ -11,8 +11,8 @@ namespace Fomoxa.Unity.Editor
 {
     public static class FomoxaRpcScanner
     {
-        private static readonly string[] PackageAssemblyPrefixes = { "Fomoxa.Unity", "Fomoxa.Networking" };
-        private static readonly Regex Identifier = new Regex(@"^[A-Za-z_][A-Za-z0-9_]*$");
+        internal static readonly string[] PackageAssemblyPrefixes = { "Fomoxa.Unity", "Fomoxa.Networking" };
+        internal static readonly Regex Identifier = new Regex(@"^[A-Za-z_][A-Za-z0-9_]*$");
 
         public static IReadOnlyList<MethodInfo> MethodsForThisEditor()
         {
@@ -68,7 +68,7 @@ namespace Fomoxa.Unity.Editor
                     return null;
                 }
 
-                if (!TryReadFields(attributeName, where, model, values, out List<RpcField> fields, out error))
+                if (!TryReadFields(attributeName, where, model, "an RPC", values, out List<RpcField> fields, out error))
                 {
                     return null;
                 }
@@ -111,7 +111,7 @@ namespace Fomoxa.Unity.Editor
             return false;
         }
 
-        private static bool TryReadFields(string attributeName, string where, string model, ParameterInfo[] values, out List<RpcField> fields, out string error)
+        internal static bool TryReadFields(string attributeName, string where, string model, string noun, ParameterInfo[] values, out List<RpcField> fields, out string error)
         {
             fields = new List<RpcField>(values.Length);
             var byName = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -120,7 +120,7 @@ namespace Fomoxa.Unity.Editor
                 Type type = value.ParameterType;
                 if (type.IsByRef)
                 {
-                    error = $"[{attributeName}] {where}: the parameter {value.Name} is passed by reference; an RPC parameter is a value";
+                    error = $"[{attributeName}] {where}: the parameter {value.Name} is passed by reference; {noun} parameter is a value";
                     return false;
                 }
 

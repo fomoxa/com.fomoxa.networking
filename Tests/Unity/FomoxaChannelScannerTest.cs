@@ -83,5 +83,15 @@ namespace Fomoxa.Unity.Tests
             CollectionAssert.DoesNotContain(types, typeof(ReliableOrder));
             CollectionAssert.DoesNotContain(types, typeof(NotAModel));
         }
+
+        [Test]
+        public void TheEditorSkipsGeneratedMessageModelsCompiledWithTheModels()
+        {
+            IReadOnlyList<Type> types = FomoxaChannelScanner.TypesForThisEditor("Packages/com.fomoxa.networking/Tests/Unity");
+
+            CollectionAssert.Contains(types, typeof(ReliableOrder));
+            CollectionAssert.DoesNotContain(types, typeof(FomoxaMessageModels.ChatMessageBehaviourPost));
+            CollectionAssert.DoesNotContain(types, typeof(FomoxaMessageModels.ChatMessageBehaviourShow));
+        }
     }
 }

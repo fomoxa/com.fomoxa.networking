@@ -96,6 +96,26 @@ namespace Fomoxa.Unity.Tests
                 states,
                 new string[0]);
 
+        private static readonly MessageDeclaration Post = new MessageDeclaration("Game.Chat", "Post", "ChatPost", Channel.ReliableOrdered, new[]
+        {
+            new RpcField("Text", "string", "string", "string.Empty"),
+        });
+
+        private static readonly MessageDeclaration Ping = new MessageDeclaration("Game.Chat", "Ping", "ChatPing", Channel.Unreliable, new RpcField[0]);
+
+        private FomoxaGenerateResult GenerateMessages(params MessageDeclaration[] messages) =>
+            FomoxaGenerator.Run(
+                projectRoot,
+                "Models",
+                "Generated",
+                FomoxacBinary.PathForThisEditor(),
+                FomoxaSystemModels.SourcePathForThisEditor(),
+                new ChannelDeclaration[0],
+                new RpcDeclaration[0],
+                new StateDeclaration[0],
+                messages,
+                new string[0]);
+
         private string Read(params string[] parts) => File.ReadAllText(Path.Combine(projectRoot, Path.Combine(parts)));
 
         [SetUp]
@@ -141,7 +161,7 @@ namespace Fomoxa.Unity.Tests
                 new[] { "Extra" });
 
             Assert.IsTrue(result.Succeeded, result.Error);
-            StringAssert.Contains("src = [\"Models\", \"FomoxaSystemModels\", \"Generated/RpcModels\", \"Generated/StateModels\", \"Extra\"]", Read("fomoxa.toml"));
+            StringAssert.Contains("src = [\"Models\", \"FomoxaSystemModels\", \"Generated/RpcModels\", \"Generated/StateModels\", \"Generated/MessageModels\", \"Extra\"]", Read("fomoxa.toml"));
             StringAssert.Contains("public const uint MessageId", Read("Generated", "PositionWideCodec.cs"));
             StringAssert.Contains("public const uint MessageId", Read("Generated", "GreetingNetCodec.cs"));
         }
@@ -155,7 +175,7 @@ namespace Fomoxa.Unity.Tests
             Assert.IsTrue(result.Changed);
             StringAssert.StartsWith(FomoxaGenerator.TomlMarker, Read("fomoxa.toml"));
             StringAssert.Contains("net_schema = true", Read("fomoxa.toml"));
-            StringAssert.Contains("src = [\"Models\", \"FomoxaSystemModels\", \"Generated/RpcModels\", \"Generated/StateModels\"]", Read("fomoxa.toml"));
+            StringAssert.Contains("src = [\"Models\", \"FomoxaSystemModels\", \"Generated/RpcModels\", \"Generated/StateModels\", \"Generated/MessageModels\"]", Read("fomoxa.toml"));
             Assert.AreEqual("", Read("Generated", FomoxaGenerator.RpcModelsFolder, FomoxaGenerator.KeepFileName));
             Assert.IsEmpty(Directory.GetFiles(Path.Combine(projectRoot, "Generated", FomoxaGenerator.RpcModelsFolder), "*.cs"));
             StringAssert.DoesNotContain("registry.Rpcs.Set", Read("Generated", FomoxaGenerator.AdaptersFileName));
@@ -502,6 +522,68 @@ namespace Fomoxa.Unity.Tests
             StringAssert.Contains("registry.Channels.Set(PlayerStateNetCodec.MessageId, global::Fomoxa.Networking.Channel.ReliableOrdered);", Read("Generated", FomoxaGenerator.AdaptersFileName));
             StringAssert.Contains("\"Generated/StateModels\"", Read("fomoxa.toml"));
             CollectionAssert.IsEmpty(FomoxaGenerator.CheckStates(projectRoot, "Generated", new[] { PlayerState }));
+        }
+
+        [Test]
+        public void MessageModelIsWrittenWithItsChannelAndACodecFromFomoxac()
+        {
+            FomoxaGenerateResult result = GenerateMessages(Post, Ping);
+
+            Assert.IsTrue(result.Succeeded, result.Error);
+            string model = Read("Generated", FomoxaGenerator.MessageModelsFolder, "ChatPost.cs");
+            Assert.AreEqual(FomoxaGenerator.MessageModel(Post), model);
+            StringAssert.StartsWith(FomoxaGenerator.MessageModelMarker + "Game.Chat.Post. Edit the method, not this file.\n", model);
+            StringAssert.Contains(
+                "namespace FomoxaMessageModels\n"
+                + "{\n"
+                + "    [Network]\n"
+                + "    [Codec(\"net\")]\n"
+                + "    [NetworkChannel(\"net\", Channel.ReliableOrdered)]\n"
+                + "    public sealed class ChatPost\n"
+                + "    {\n"
+                + "        [Network(\"string\")]\n"
+                + "        [Codec(\"net\")]\n"
+                + "        public string Text { get; set; } = string.Empty;\n"
+                + "    }\n",
+                model);
+            StringAssert.Contains("[NetworkChannel(\"net\", Channel.Unreliable)]", Read("Generated", FomoxaGenerator.MessageModelsFolder, "ChatPing.cs"));
+            StringAssert.Contains("IMessageCodec<global::FomoxaMessageModels.ChatPost>", Read("Generated", "ChatPostNetAdapter.cs"));
+            string adapters = Read("Generated", FomoxaGenerator.AdaptersFileName);
+            StringAssert.Contains("registry.Channels.Set(ChatPostNetCodec.MessageId, global::Fomoxa.Networking.Channel.ReliableOrdered);", adapters);
+            StringAssert.DoesNotContain("ChatPingNetCodec.MessageId", adapters);
+            CollectionAssert.IsEmpty(FomoxaGenerator.CheckMessages(projectRoot, "Generated", new[] { Post, Ping }));
+        }
+
+        [Test]
+        public void CheckReportsMissingAndStaleMessagesAndARemovedMessageLosesItsModel()
+        {
+            IReadOnlyList<string> beforeGeneration = FomoxaGenerator.CheckMessages(projectRoot, "Generated", new[] { Post });
+            GenerateMessages(Post, Ping);
+            IReadOnlyList<string> channelChanged = FomoxaGenerator.CheckMessages(projectRoot, "Generated", new[] { new MessageDeclaration("Game.Chat", "Post", "ChatPost", Channel.Unreliable, Post.Fields) });
+            string handWritten = Path.Combine(projectRoot, "Generated", FomoxaGenerator.MessageModelsFolder, "Notes.cs");
+            File.WriteAllText(handWritten, "// mine\n");
+
+            FomoxaGenerateResult second = GenerateMessages(Post);
+
+            StringAssert.Contains("message Game.Chat.Post: its model ChatPost", beforeGeneration[0]);
+            StringAssert.Contains("Tools > Fomoxa > Generate", beforeGeneration[1]);
+            StringAssert.Contains("is missing or out of date", channelChanged[0]);
+            Assert.IsTrue(second.Succeeded, second.Error);
+            Assert.IsFalse(File.Exists(Path.Combine(projectRoot, "Generated", FomoxaGenerator.MessageModelsFolder, "ChatPing.cs")));
+            Assert.IsTrue(File.Exists(handWritten));
+        }
+
+        [Test]
+        public void AHandWrittenFileInTheWayOfAMessageModelIsAnError()
+        {
+            string folder = Path.Combine(projectRoot, "Generated", FomoxaGenerator.MessageModelsFolder);
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "ChatPost.cs"), "// mine\n");
+
+            FomoxaGenerateResult result = GenerateMessages(Post);
+
+            Assert.IsFalse(result.Succeeded);
+            StringAssert.Contains("was not written by com.fomoxa.networking; remove it or give the message Game.Chat.Post another model name with the attribute's argument, as in [ServerMessage(\"...\")]", result.Error);
         }
 
         [Test]

@@ -27,7 +27,7 @@ namespace Fomoxa.Unity.Editor
             }
 
             return TypeCache.GetTypesWithAttribute<NetworkChannelAttribute>()
-                .Where(type => assemblies.Contains(type.Assembly.GetName().Name) && type.Namespace != FomoxaGenerator.RpcModelsNamespace && type.Namespace != FomoxaGenerator.StateModelsNamespace)
+                .Where(type => assemblies.Contains(type.Assembly.GetName().Name) && type.Namespace != FomoxaGenerator.RpcModelsNamespace && type.Namespace != FomoxaGenerator.StateModelsNamespace && type.Namespace != FomoxaGenerator.MessageModelsNamespace)
                 .ToList();
         }
 

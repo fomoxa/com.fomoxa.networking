@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.Compilation;
 using UnityEngine;
@@ -101,6 +102,16 @@ namespace Fomoxa.Unity.Editor
                 return;
             }
 
+            IReadOnlyList<MessageDeclaration> messages = FomoxaMessageScanner.Scan(
+                FomoxaMessageScanner.MethodsForThisEditor(),
+                rpcs.Select(rpc => rpc.Model).Concat(states.Select(state => state.Model)),
+                out string messageError);
+            if (messages == null)
+            {
+                Debug.LogError("[Fomoxa] " + messageError);
+                return;
+            }
+
             string projectRoot = Directory.GetParent(Application.dataPath).FullName;
             FomoxaSourceResult sources = FomoxaSourceSteps.Prepare(
                 new FomoxaCompilation(projectRoot, settings.GeneratedFolder, compilationFailed, compilerErrors.ToArray()));
@@ -124,6 +135,7 @@ namespace Fomoxa.Unity.Editor
                 channels,
                 rpcs,
                 states,
+                messages,
                 sources.SourceFolders);
 
             if (!result.Succeeded)
