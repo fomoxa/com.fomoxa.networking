@@ -229,10 +229,30 @@ namespace Fomoxa.Networking
         public SendResult Send(ulong peerId, uint messageId, ReadOnlySpan<byte> payload) =>
             session.Send(peerId, messageId, payload);
 
+        public SendResult Send<T>(ulong peerId, IMessageCodec<T> codec, T value)
+        {
+            if (codec == null)
+            {
+                throw new ArgumentNullException(nameof(codec));
+            }
+
+            return session.Send(peerId, codec.MessageId, codec.Encode(value).Span);
+        }
+
         public SendResult SendToObject(ulong peerId, uint messageId, uint objectId, byte behaviourIndex, ReadOnlySpan<byte> body) =>
             session.SendToObject(peerId, messageId, objectId, behaviourIndex, body);
 
         public int Broadcast(uint messageId, ReadOnlySpan<byte> payload) => session.Broadcast(messageId, payload);
+
+        public int Broadcast<T>(IMessageCodec<T> codec, T value)
+        {
+            if (codec == null)
+            {
+                throw new ArgumentNullException(nameof(codec));
+            }
+
+            return session.Broadcast(codec.MessageId, codec.Encode(value).Span);
+        }
 
         public void Disconnect(ulong peerId) => session.Disconnect(peerId);
 

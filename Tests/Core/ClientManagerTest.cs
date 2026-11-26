@@ -31,6 +31,37 @@ namespace Fomoxa.Networking.Tests
         }
 
         [Test]
+        public void TypedMessagesGoThroughTheirCodecToTheServerToOnePeerAndToEveryPeer()
+        {
+            var rig = new Rig();
+            var codec = new GreetingCodec();
+            var onServer = new List<(ulong PeerId, int Value)>();
+            var onClient = new List<int>();
+            rig.Server.Dispatcher.Register(codec, (ulong peerId, Greeting greeting) => onServer.Add((peerId, greeting.Value)));
+            rig.Client.Dispatcher.Register(codec, (ulong peerId, Greeting greeting) => onClient.Add(greeting.Value));
+            rig.Server.StartConnection(0);
+            rig.Client.StartConnection("unused.invalid", 1);
+            rig.Run(10);
+
+            SendResult up = rig.Client.Send(codec, new Greeting { Value = 41 });
+            rig.Run(2);
+            ulong peerId = onServer[0].PeerId;
+            SendResult down = rig.Server.Send(peerId, codec, new Greeting { Value = 42 });
+            int queued = rig.Server.Broadcast(codec, new Greeting { Value = 43 });
+            rig.Run(2);
+
+            Assert.AreEqual(SendResult.Queued, up);
+            Assert.AreEqual(SendResult.Queued, down);
+            Assert.AreEqual(1, queued);
+            Assert.AreEqual(new[] { (peerId, 41) }, onServer.ToArray());
+            Assert.AreEqual(new[] { 42, 43 }, onClient.ToArray());
+            Assert.AreEqual(3, codec.Encodes);
+            Assert.Throws<ArgumentNullException>(() => rig.Client.Send((IMessageCodec<Greeting>)null, new Greeting()));
+            Assert.Throws<ArgumentNullException>(() => rig.Server.Send(peerId, (IMessageCodec<Greeting>)null, new Greeting()));
+            Assert.Throws<ArgumentNullException>(() => rig.Server.Broadcast((IMessageCodec<Greeting>)null, new Greeting()));
+        }
+
+        [Test]
         public void AClientWithoutARunningServerAsksTheTransportForAConnector()
         {
             var rig = new Rig();
@@ -106,6 +137,26 @@ namespace Fomoxa.Networking.Tests
             public void Dispose()
             {
             }
+        }
+
+        private sealed class Greeting
+        {
+            public int Value { get; set; }
+        }
+
+        private sealed class GreetingCodec : IMessageCodec<Greeting>
+        {
+            public uint MessageId => TestObjects.GreetingId;
+
+            public int Encodes { get; private set; }
+
+            public ReadOnlyMemory<byte> Encode(Greeting value)
+            {
+                Encodes++;
+                return BitConverter.GetBytes(value.Value);
+            }
+
+            public void Decode(ReadOnlyMemory<byte> payload, ref Greeting value) => value.Value = BitConverter.ToInt32(payload.Span);
         }
 
         private sealed class Rig
