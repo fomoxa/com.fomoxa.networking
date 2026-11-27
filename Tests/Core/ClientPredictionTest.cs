@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using BundleFixture;
 using Fomoxa.Networking.Messaging;
+using Fomoxa.Networking.Objects;
 using Fomoxa.Networking.Prediction;
 using Fomoxa.Networking.Simulation;
 using NUnit.Framework;
@@ -206,14 +207,43 @@ namespace Fomoxa.Networking.Tests
             CollectionAssert.AreEqual(new[] { "begin", "end 3" }, rig.Backend.Corrections);
         }
 
+        [Test]
+        public void AMoveStopsThePredictionOfTheOwnerAndDropsReconcileStatesSentBeforeIt()
+        {
+            var rig = new Rig(scenes: true);
+            ulong peer = rig.World.ClientObjects.LocalPeerId;
+            NetworkScene room = rig.World.ServerObjects.Scenes.Load(0x5C_0003, new[] { peer });
+            rig.World.Run(10);
+            Mover mover = rig.Spawn(new FakeWorld());
+            rig.StartPredicting(mover);
+            Assert.IsTrue(mover.InputSlot.Predicting);
+            rig.World.Server.SendReconcileStates(5);
+
+            Assert.IsTrue(rig.World.Server.MoveToScene(rig.Served, room));
+            rig.World.Run(10);
+
+            EntityRecord record = rig.World.Backend.Created[rig.World.Backend.Created.Count - 1].Record;
+            Assert.IsFalse(mover.InputSlot.Predicting);
+            Assert.AreEqual(6u, record.ReconcileFrom);
+            rig.SendReconcileState(record.ObjectId, 5, 7);
+            rig.World.Run(5);
+            Assert.IsFalse(mover.InputSlot.HasPending);
+            rig.SendReconcileState(record.ObjectId, 6, 7);
+            rig.World.Run(5);
+            Assert.IsTrue(mover.InputSlot.HasPending);
+            rig.Tick(7);
+            Assert.IsTrue(mover.InputSlot.Predicting);
+        }
+
         private sealed class Rig
         {
-            public readonly ClientEntitiesTest.World World = new ClientEntitiesTest.World();
+            public readonly ClientEntitiesTest.World World;
             public readonly FakeBackend Backend = new FakeBackend();
             public readonly ClientPrediction Prediction;
 
-            public Rig()
+            public Rig(bool scenes = false)
             {
+                World = new ClientEntitiesTest.World(scenes);
                 World.Client.InputRules.Allowed = true;
                 Prediction = new ClientPrediction(World.Client, World.ClientSession, World.ClientDispatcher, TestObjects.InputProtocol(), Backend, new NetworkLog(exception => throw exception, message => { }))
                 {
@@ -225,7 +255,8 @@ namespace Fomoxa.Networking.Tests
             {
                 var mover = new Mover(World.ClientCalls);
                 World.Backend.CreateBehaviour = () => mover;
-                World.Server.Spawn(World.Served(), World.ClientObjects.LocalPeerId);
+                Served = World.Served();
+                World.Server.Spawn(Served, World.ClientObjects.LocalPeerId);
                 World.Run(10);
                 Backend.Worlds[World.Backend.Created[World.Backend.Created.Count - 1]] = worlds;
                 return mover;
@@ -240,6 +271,15 @@ namespace Fomoxa.Networking.Tests
                 }
 
                 Tick(2);
+            }
+
+            public ClientEntitiesTest.FakeEntity Served { get; private set; }
+
+            public void SendReconcileState(uint objectId, uint tick, int position)
+            {
+                var state = new ReconcileState { Tick = tick, Data = Value.Encode(position) };
+                InputProtocol protocol = TestObjects.InputProtocol();
+                World.ServerSession.SendToObject(World.ClientObjects.LocalPeerId, protocol.ReconcileCodec.MessageId, objectId, 0, protocol.ReconcileCodec.Encode(state).Span);
             }
 
             public void Mismatch(Mover mover, uint tick) => mover.InputSlot.HoldPending(tick, Value.Encode(999));

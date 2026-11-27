@@ -56,6 +56,32 @@ namespace Fomoxa.Unity
 
         public NetworkScene SceneOf(INetworkEntity entity) => scenes.SceneOf(((NetworkObject)entity).gameObject.scene);
 
+        public void MoveToScene(INetworkEntity entity, NetworkScene scene)
+        {
+            var networkObject = (NetworkObject)entity;
+            Scene target;
+            if (scene == default)
+            {
+                target = SceneManager.GetActiveScene();
+                if (scenes.SceneOf(target) != default)
+                {
+                    throw new InvalidOperationException($"the active scene {target.name} is a network scene instance; make a scene outside network scenes active before moving {networkObject.name} out of network scenes");
+                }
+            }
+            else if (!scenes.TryGetScene(scene, out target))
+            {
+                throw new InvalidOperationException($"{scene} is still loading; move {networkObject.name} into it once it has loaded");
+            }
+
+            if (networkObject.gameObject.scene == target)
+            {
+                return;
+            }
+
+            SceneManager.MoveGameObjectToScene(networkObject.gameObject, target);
+            Physics?.MoveBodies(networkObject);
+        }
+
         public void PrepareSpawn(INetworkEntity entity)
         {
             ((NetworkObject)entity).CollectBehaviours();

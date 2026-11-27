@@ -22,6 +22,8 @@ namespace BundleFixture
 
         public static uint OwnerChangeId => ObjectOwnerChangeNetAdapter.Instance.MessageId;
 
+        public static uint SceneMoveId => ObjectSceneMoveNetAdapter.Instance.MessageId;
+
         public static uint StateDeltaId => StateDeltaNetAdapter.Instance.MessageId;
 
         public static uint StateResyncId => StateResyncNetAdapter.Instance.MessageId;
@@ -65,6 +67,7 @@ namespace BundleFixture
                 new MessageSchema(Handshake.ObjectSceneSpawnNetMessageId, Handshake.ObjectSceneSpawnNetFingerprint, Handshake.ObjectSceneSpawnNetPrefixes),
                 new MessageSchema(Handshake.ObjectDespawnNetMessageId, Handshake.ObjectDespawnNetFingerprint, Handshake.ObjectDespawnNetPrefixes),
                 new MessageSchema(Handshake.ObjectOwnerChangeNetMessageId, Handshake.ObjectOwnerChangeNetFingerprint, Handshake.ObjectOwnerChangeNetPrefixes),
+                new MessageSchema(Handshake.ObjectSceneMoveNetMessageId, Handshake.ObjectSceneMoveNetFingerprint, Handshake.ObjectSceneMoveNetPrefixes),
                 new MessageSchema(Handshake.StateDeltaNetMessageId, Handshake.StateDeltaNetFingerprint, Handshake.StateDeltaNetPrefixes),
                 new MessageSchema(Handshake.StateResyncNetMessageId, Handshake.StateResyncNetFingerprint, Handshake.StateResyncNetPrefixes),
                 new MessageSchema(Handshake.TransformUpdateNetMessageId, Handshake.TransformUpdateNetFingerprint, Handshake.TransformUpdateNetPrefixes),
@@ -116,6 +119,7 @@ namespace BundleFixture
             registry.SetCodec(ObjectSceneSpawnNetAdapter.Instance);
             registry.SetCodec(ObjectDespawnNetAdapter.Instance);
             registry.SetCodec(ObjectOwnerChangeNetAdapter.Instance);
+            registry.SetCodec(ObjectSceneMoveNetAdapter.Instance);
             registry.SetCodec(StateDeltaNetAdapter.Instance);
             registry.SetCodec(StateResyncNetAdapter.Instance);
             registry.SetCodec(TransformUpdateNetAdapter.Instance);
@@ -164,6 +168,7 @@ namespace BundleFixture
             registry.Channels.Set(SceneSpawnId, Channel.ReliableOrdered);
             registry.Channels.Set(DespawnId, Channel.ReliableOrdered);
             registry.Channels.Set(OwnerChangeId, Channel.ReliableOrdered);
+            registry.Channels.Set(SceneMoveId, Channel.ReliableOrdered);
             registry.Channels.Set(StateDeltaId, Channel.ReliableOrdered);
             registry.Channels.Set(StateResyncId, Channel.ReliableOrdered);
             registry.Channels.Set(TransformSettleId, Channel.ReliableOrdered);
@@ -186,6 +191,7 @@ namespace BundleFixture
             channels.Set(SceneSpawnId, Channel.ReliableOrdered);
             channels.Set(DespawnId, Channel.ReliableOrdered);
             channels.Set(OwnerChangeId, Channel.ReliableOrdered);
+            channels.Set(SceneMoveId, Channel.ReliableOrdered);
             channels.Set(StateDeltaId, Channel.ReliableOrdered);
             channels.Set(StateResyncId, Channel.ReliableOrdered);
             channels.Set(TransformSettleId, Channel.ReliableOrdered);
@@ -207,6 +213,7 @@ namespace BundleFixture
                 ObjectSceneSpawnNetAdapter.Instance,
                 ObjectDespawnNetAdapter.Instance,
                 ObjectOwnerChangeNetAdapter.Instance,
+                ObjectSceneMoveNetAdapter.Instance,
                 channels);
 
         public static StateProtocol StateProtocol(MessageChannels channels) =>
@@ -243,5 +250,8 @@ namespace BundleFixture
 
         public static byte[] OwnerChange(uint objectId, ulong ownerId) =>
             ObjectOwnerChangeNetAdapter.Instance.Encode(new ObjectOwnerChange { ObjectId = objectId, OwnerId = ownerId }).ToArray();
+
+        public static byte[] SceneMove(uint objectId, uint scene, uint tick) =>
+            ObjectSceneMoveNetAdapter.Instance.Encode(new ObjectSceneMove { ObjectId = objectId, Scene = scene, Tick = tick }).ToArray();
     }
 }

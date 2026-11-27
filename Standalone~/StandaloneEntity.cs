@@ -18,6 +18,8 @@ namespace Fomoxa.Networking.Standalone
         private readonly List<PhysicsBody2D> childBodies2D = new List<PhysicsBody2D>();
         private readonly List<PhysicsBody> bodies = new List<PhysicsBody>();
         private readonly List<PhysicsBody2D> bodies2D = new List<PhysicsBody2D>();
+        private readonly List<(BodyState State, BodyKind Kind)> movedStates = new List<(BodyState State, BodyKind Kind)>();
+        private readonly List<(BodyState2D State, BodyKind Kind)> movedStates2D = new List<(BodyState2D State, BodyKind Kind)>();
         private bool childrenRead;
         private Vector3 position;
         private Quaternion rotation = Quaternion.Identity;
@@ -253,6 +255,55 @@ namespace Fomoxa.Networking.Standalone
             bodies.Clear();
             bodies2D.Clear();
             attached = false;
+        }
+
+        internal void MoveTo(NetworkScene scene, IPhysicsScenes physics)
+        {
+            if (physics == null || !attached)
+            {
+                Scene = scene;
+                return;
+            }
+
+            movedStates.Clear();
+            movedStates2D.Clear();
+            foreach (PhysicsBody body in bodies)
+            {
+                movedStates.Add((body.State, body.Kind));
+            }
+
+            foreach (PhysicsBody2D body in bodies2D)
+            {
+                movedStates2D.Add((body.State, body.Kind));
+            }
+
+            DetachBodies(physics);
+            Scene = scene;
+            AttachBodies(physics);
+            for (int index = 0; index < bodies.Count && index < movedStates.Count; index++)
+            {
+                PhysicsBody body = bodies[index];
+                if (body.Kind != movedStates[index].Kind)
+                {
+                    body.Kind = movedStates[index].Kind;
+                }
+
+                body.State = movedStates[index].State;
+            }
+
+            for (int index = 0; index < bodies2D.Count && index < movedStates2D.Count; index++)
+            {
+                PhysicsBody2D body = bodies2D[index];
+                if (body.Kind != movedStates2D[index].Kind)
+                {
+                    body.Kind = movedStates2D[index].Kind;
+                }
+
+                body.State = movedStates2D[index].State;
+            }
+
+            movedStates.Clear();
+            movedStates2D.Clear();
         }
 
         internal void PlaceProxies(IPhysicsScenes physics)

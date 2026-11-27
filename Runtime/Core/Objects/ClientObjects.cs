@@ -20,6 +20,7 @@ namespace Fomoxa.Networking.Objects
         private ObjectSceneSpawn sceneSpawn = new ObjectSceneSpawn();
         private ObjectDespawn despawn = new ObjectDespawn();
         private ObjectOwnerChange ownerChange = new ObjectOwnerChange();
+        private ObjectSceneMove sceneMove = new ObjectSceneMove();
         private readonly SceneProtocol sceneProtocol;
         private readonly ISceneHost sceneHost;
         private readonly Dictionary<NetworkScene, SceneRef> loadedScenes = new Dictionary<NetworkScene, SceneRef>();
@@ -54,6 +55,7 @@ namespace Fomoxa.Networking.Objects
             dispatcher.Register(protocol.SceneSpawnCodec.MessageId, OnSceneSpawn);
             dispatcher.Register(protocol.DespawnCodec.MessageId, OnDespawn);
             dispatcher.Register(protocol.OwnerChangeCodec.MessageId, OnOwnerChange);
+            dispatcher.Register(protocol.SceneMoveCodec.MessageId, OnSceneMove);
             if (sceneProtocol != null)
             {
                 dispatcher.Register(sceneProtocol.LoadCodec.MessageId, OnSceneLoad);
@@ -66,6 +68,8 @@ namespace Fomoxa.Networking.Objects
         public event Action<ObjectMismatchArgs> OnObjectMismatch;
 
         public event Action<ObjectOwnerChangedArgs> OnOwnerChanged;
+
+        public event Action<ObjectSceneMovedArgs> OnSceneMoved;
 
         public event Action<ulong> OnLocalPeerAssigned;
 
@@ -255,6 +259,36 @@ namespace Fomoxa.Networking.Objects
             }
 
             OnOwnerChanged?.Invoke(new ObjectOwnerChangedArgs(objectId, previousOwnerId, ownerChange.OwnerId));
+        }
+
+        private void OnSceneMove(ulong peerId, ReadOnlyMemory<byte> payload)
+        {
+            if (!TryDecode(protocol.SceneMoveCodec, payload, ref sceneMove))
+            {
+                return;
+            }
+
+            uint objectId = sceneMove.ObjectId;
+            if (!table.TryGet(objectId, out ObjectRow row))
+            {
+                Mismatch(ObjectMismatchKind.UnknownObject, objectId, 0, 0);
+                return;
+            }
+
+            var scene = new NetworkScene(sceneMove.Scene);
+            if (row.SceneObjectId != 0 || (scene != default && !loadedScenes.ContainsKey(scene)))
+            {
+                Mismatch(ObjectMismatchKind.InvalidSpawn, objectId, row.PrefabId, row.SceneObjectId);
+                return;
+            }
+
+            if (row.Scene == scene)
+            {
+                return;
+            }
+
+            table.SetScene(objectId, scene, out NetworkScene previousScene);
+            OnSceneMoved?.Invoke(new ObjectSceneMovedArgs(objectId, previousScene, scene, sceneMove.Tick));
         }
 
         private void OnSceneLoad(ulong peerId, ReadOnlyMemory<byte> payload)

@@ -295,6 +295,16 @@ namespace Fomoxa.Networking
             return Entities.ChangeOwner(networkObject, ownerId);
         }
 
+        public bool MoveToScene(INetworkEntity networkObject, NetworkScene scene)
+        {
+            if (networkObject == null)
+            {
+                throw new ArgumentNullException(nameof(networkObject));
+            }
+
+            return Entities.MoveToScene(networkObject, scene);
+        }
+
         public bool IsObserver(INetworkEntity networkObject, ulong peerId)
         {
             if (networkObject == null)

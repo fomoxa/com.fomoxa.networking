@@ -97,6 +97,14 @@ namespace Fomoxa.Unity
 
         internal GameObject ObjectOf(BodyHandle body) => Require(body).gameObject;
 
+        internal void Forget(Rigidbody2D rigidbody)
+        {
+            if (rigidbody != null && handles.TryGetValue(rigidbody, out int handle))
+            {
+                RemoveBody(new BodyHandle(handle));
+            }
+        }
+
         public bool RemoveBody(BodyHandle body)
         {
             if (!bodies.TryGetValue(body.Value, out Rigidbody2D rigidbody))

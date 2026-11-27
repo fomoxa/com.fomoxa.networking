@@ -142,14 +142,16 @@ namespace Fomoxa.Networking.Tests
             public readonly ClientObjects ClientObjects;
             public readonly ClientEntities Client;
             public readonly MessageDispatcher ClientDispatcher;
+            public readonly ServerObjects ServerObjects;
             private TimeSpan now;
 
-            public World()
+            public World(bool scenes = false)
             {
                 var log = new NetworkLog(exception => throw exception, Warnings.Add);
                 var serverDispatcher = new MessageDispatcher(TestObjects.Schema());
                 ServerSession = new ServerSession(TestObjects.Schema(), new SessionConfig(), new SessionLimits(), serverDispatcher, TestBundles.Protocol(TestObjects.Channels()));
-                var serverObjects = new ServerObjects(ServerSession, TestObjects.Protocol(TestObjects.Channels()), objectId => Server.ReadSpawnData(objectId));
+                var serverObjects = new ServerObjects(ServerSession, TestObjects.Protocol(TestObjects.Channels()), objectId => Server.ReadSpawnData(objectId), scenes ? TestObjects.SceneProtocol(TestObjects.Channels()) : null);
+                ServerObjects = serverObjects;
                 var clock = new ServerClock(ServerSession, TestObjects.ClockProtocol());
                 var inputs = new ServerInputs(ServerSession, serverObjects, TestObjects.InputProtocol(), clock);
                 Server = new ServerEntities(this, ServerSession, serverObjects, inputs, serverDispatcher, TestObjects.Channels(), TestObjects.StateProtocol(TestObjects.Channels()), TestObjects.InputProtocol(), TestObjects.TransformProtocol(TestObjects.Channels()), new RpcMessageIds(), new FakeServerBackend(), log);
@@ -160,7 +162,9 @@ namespace Fomoxa.Networking.Tests
                 ClientDispatcher = new MessageDispatcher(TestObjects.Schema());
                 ClientSession = new ClientSession(TestObjects.Schema(), new SessionConfig(), new SessionLimits(), ClientDispatcher, TestBundles.Protocol(TestObjects.Channels()));
                 Client = new ClientEntities(this, ClientSession, ClientDispatcher, TestObjects.Channels(), TestObjects.StateProtocol(TestObjects.Channels()), TestObjects.TransformProtocol(TestObjects.Channels()), new RpcMessageIds(), null, Backend, log);
-                ClientObjects = new ClientObjects(ClientSession, TestObjects.Protocol(TestObjects.Channels()), Client);
+                ClientObjects = scenes
+                    ? new ClientObjects(ClientSession, TestObjects.Protocol(TestObjects.Channels()), Client, TestObjects.SceneProtocol(TestObjects.Channels()), new InstantSceneHost())
+                    : new ClientObjects(ClientSession, TestObjects.Protocol(TestObjects.Channels()), Client);
                 Client.Attach(ClientObjects);
                 ClientSession.Start(listener.Connect(), now);
                 Run(20);
@@ -183,6 +187,17 @@ namespace Fomoxa.Networking.Tests
             }
         }
 
+        private sealed class InstantSceneHost : ISceneHost
+        {
+            public bool TryLoad(NetworkScene scene, uint sceneId, ScenePhysics physics, Action<float> progress, Action loaded, Action failed)
+            {
+                loaded();
+                return true;
+            }
+
+            public void Unload(NetworkScene scene, Action unloaded) => unloaded();
+        }
+
         internal sealed class FakeServerBackend : IServerEntityBackend
         {
             public string NameOf(INetworkEntity entity) => "served";
@@ -194,6 +209,10 @@ namespace Fomoxa.Networking.Tests
             public uint FingerprintOf(INetworkEntity entity, bool isSceneObject) => Fingerprint;
 
             public NetworkScene SceneOf(INetworkEntity entity) => default;
+
+            public void MoveToScene(INetworkEntity entity, NetworkScene scene)
+            {
+            }
 
             public void PrepareSpawn(INetworkEntity entity)
             {
@@ -247,6 +266,10 @@ namespace Fomoxa.Networking.Tests
             }
 
             public void End(INetworkEntity entity) => Ended.Add((FakeEntity)entity);
+
+            public void MoveToScene(INetworkEntity entity, NetworkScene scene)
+            {
+            }
 
             public void HideOnHost(INetworkEntity entity)
             {

@@ -680,6 +680,132 @@ namespace Fomoxa.Networking.Tests
             Assert.Throws<InvalidOperationException>(() => host.Objects.Spawn(PrefabId, 0));
         }
 
+        [Test]
+        public void MovingAnObjectTellsThePeersOfBothInstancesSpawnsItForNewPeersAndDespawnsItForTheRest()
+        {
+            var host = new Host();
+            Client red = host.Connect();
+            Client blue = host.Connect();
+            Client both = host.Connect();
+            host.Run(20);
+            NetworkScene redRoom = host.Scenes.Load(Room, new[] { red.PeerId(host), both.PeerId(host) }, ScenePhysics.Own);
+            NetworkScene blueRoom = host.Scenes.Load(Room, new[] { blue.PeerId(host), both.PeerId(host) }, ScenePhysics.Own);
+            host.Run(10);
+            uint objectId = host.Objects.Spawn(PrefabId, 0, redRoom);
+            host.Run(10);
+            var added = new List<ulong>();
+            host.Objects.OnObserverAdded += args => added.Add(args.PeerId);
+
+            Assert.IsTrue(host.Objects.MoveToScene(objectId, blueRoom, 42));
+            host.Run(10);
+
+            Assert.IsTrue(host.Objects.TryGet(objectId, out ObjectRow row));
+            Assert.AreEqual(blueRoom, row.Scene);
+            CollectionAssert.AreEqual(new[] { $"load {Room:X}", $"spawn {objectId}", $"despawn {objectId}" }, red.Log);
+            CollectionAssert.AreEqual(new[] { $"load {Room:X}", $"spawn {objectId}" }, blue.Log);
+            Assert.AreEqual(blueRoom, blue.Spawner.Spawned.Single().Scene);
+            CollectionAssert.AreEqual(new[] { $"load {Room:X}", $"load {Room:X}", $"spawn {objectId}" }, both.Log);
+            ObjectSceneMovedArgs move = both.Moves.Single();
+            Assert.AreEqual(objectId, move.ObjectId);
+            Assert.AreEqual(redRoom, move.PreviousScene);
+            Assert.AreEqual(blueRoom, move.Scene);
+            Assert.AreEqual(42u, move.Tick);
+            Assert.IsTrue(both.Objects.TryGet(objectId, out ObjectRow clientRow));
+            Assert.AreEqual(blueRoom, clientRow.Scene);
+            Assert.AreEqual(0, red.Moves.Count + blue.Moves.Count);
+            CollectionAssert.AreEqual(new[] { blue.PeerId(host) }, added);
+            CollectionAssert.AreEquivalent(new[] { blue.PeerId(host), both.PeerId(host) }, host.Objects.ObserversOf(objectId));
+        }
+
+        [Test]
+        public void MovingOutOfAnInstanceShowsTheObjectToPeersOutsideIt()
+        {
+            var host = new Host();
+            Client member = host.Connect();
+            Client other = host.Connect();
+            host.Run(20);
+            NetworkScene room = host.Scenes.Load(Room, new[] { member.PeerId(host) });
+            host.Run(10);
+            uint objectId = host.Objects.Spawn(PrefabId, 0, room);
+            host.Run(10);
+
+            Assert.IsTrue(host.Objects.MoveToScene(objectId, default, 7));
+            host.Run(10);
+
+            CollectionAssert.AreEqual(new[] { $"spawn {objectId}" }, other.Log);
+            Assert.AreEqual(default(NetworkScene), other.Spawner.Spawned.Single().Scene);
+            Assert.AreEqual(default(NetworkScene), member.Moves.Single().Scene);
+            Assert.AreEqual(room, member.Moves.Single().PreviousScene);
+        }
+
+        [Test]
+        public void MovingIntoTheCurrentInstanceSendsNothingAndAMoveChecksItsArguments()
+        {
+            var host = new Host();
+            Client member = host.Connect();
+            host.Run(20);
+            NetworkScene room = host.Scenes.Load(Room, new[] { member.PeerId(host) });
+            host.Run(10);
+            uint objectId = host.Objects.Spawn(PrefabId, 0, room);
+            uint sceneObjectId = host.Objects.SpawnScene(((ulong)Room << 32) | 4, 0, room);
+            host.Run(10);
+            int logged = member.Log.Count;
+
+            Assert.IsTrue(host.Objects.MoveToScene(objectId, room, 3));
+            host.Run(10);
+
+            Assert.AreEqual(logged, member.Log.Count);
+            Assert.AreEqual(0, member.Moves.Count);
+            Assert.IsFalse(host.Objects.MoveToScene(999, room, 3));
+            Assert.Throws<ArgumentException>(() => host.Objects.MoveToScene(sceneObjectId, default, 3));
+            Assert.Throws<ArgumentException>(() => host.Objects.MoveToScene(objectId, new NetworkScene(77), 3));
+            Assert.IsTrue(host.Objects.TryGet(objectId, out ObjectRow row));
+            Assert.AreEqual(room, row.Scene);
+        }
+
+        [Test]
+        public void ADecisionThatThrowsDuringAMoveLeavesTheObjectWhereItWas()
+        {
+            var host = new Host();
+            Client member = host.Connect();
+            host.Run(20);
+            NetworkScene first = host.Scenes.Load(Room, new[] { member.PeerId(host) }, ScenePhysics.Own);
+            NetworkScene second = host.Scenes.Load(Room, new[] { member.PeerId(host) }, ScenePhysics.Own);
+            host.Run(10);
+            uint objectId = host.Objects.Spawn(PrefabId, 0, first);
+            host.Run(10);
+            host.Objects.Observes = (_, _) => throw new InvalidOperationException("rule");
+
+            Assert.Throws<InvalidOperationException>(() => host.Objects.MoveToScene(objectId, second, 3));
+            host.Run(10);
+
+            Assert.IsTrue(host.Objects.TryGet(objectId, out ObjectRow row));
+            Assert.AreEqual(first, row.Scene);
+            Assert.AreEqual(0, member.Moves.Count);
+        }
+
+        [TestCase(999u, 0u, ObjectMismatchKind.UnknownObject)]
+        [TestCase(1u, 77u, ObjectMismatchKind.InvalidSpawn)]
+        [TestCase(2u, 0u, ObjectMismatchKind.InvalidSpawn)]
+        public void AMoveTheClientCannotFollowIsAMismatch(uint objectId, uint scene, ObjectMismatchKind kind)
+        {
+            var host = new Host();
+            Client member = host.Connect();
+            host.Run(20);
+            NetworkScene room = host.Scenes.Load(Room, new[] { member.PeerId(host) });
+            host.Run(10);
+            host.Objects.Spawn(PrefabId, 0, room);
+            host.Objects.SpawnScene(((ulong)Room << 32) | 4, 0, room);
+            host.Run(10);
+
+            host.Server.Send(member.PeerId(host), TestObjects.SceneMoveId, TestObjects.SceneMove(objectId, scene, 3));
+            host.Run(10);
+
+            Assert.AreEqual(kind, member.Mismatches.Single().Kind);
+            Assert.AreEqual(objectId, member.Mismatches.Single().ObjectId);
+            Assert.AreEqual(0, member.Moves.Count);
+        }
+
         private sealed class Host
         {
             public readonly LoopbackListener Listener = new LoopbackListener(64);
@@ -748,6 +874,7 @@ namespace Fomoxa.Networking.Tests
             public readonly RecordingSpawner Spawner;
             public readonly FakeSceneHost Scenes;
             public readonly List<ObjectMismatchArgs> Mismatches = new List<ObjectMismatchArgs>();
+            public readonly List<ObjectSceneMovedArgs> Moves = new List<ObjectSceneMovedArgs>();
             public readonly List<ConnectionStateArgs> Stopped = new List<ConnectionStateArgs>();
             private readonly int index;
 
@@ -764,6 +891,7 @@ namespace Fomoxa.Networking.Tests
                     TestBundles.Protocol(TestObjects.Channels()));
                 Objects = new ClientObjects(Session, TestObjects.Protocol(TestObjects.Channels()), Spawner, TestObjects.SceneProtocol(TestObjects.Channels()), Scenes);
                 Objects.OnObjectMismatch += Mismatches.Add;
+                Objects.OnSceneMoved += Moves.Add;
                 Session.OnClientConnectionState += args =>
                 {
                     if (args.State == ConnectionState.Stopped)

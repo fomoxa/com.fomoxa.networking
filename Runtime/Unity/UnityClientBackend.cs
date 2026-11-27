@@ -24,6 +24,8 @@ namespace Fomoxa.Unity
 
         public NetworkManager Manager { get; }
 
+        public NetworkPhysics Physics { get; set; }
+
         public Func<IReadOnlyList<NetworkObject>> FindSceneObjects { get; set; } = SceneObjects.InLoadedScenes;
 
         public bool TryGetScene(NetworkScene networkScene, out Scene scene) => clientScenes.TryGetValue(networkScene, out scene);
@@ -110,6 +112,32 @@ namespace Fomoxa.Unity
             }
 
             instance.DestroyGameObject();
+        }
+
+        public void MoveToScene(INetworkEntity entity, NetworkScene scene)
+        {
+            var networkObject = (NetworkObject)entity;
+            Scene target;
+            if (scene == default)
+            {
+                target = SceneManager.GetActiveScene();
+                if (SceneOf(target) != default)
+                {
+                    throw new InvalidOperationException($"the active scene {target.name} is a network scene instance; {networkObject.name} moves out of network scenes into the active scene");
+                }
+            }
+            else if (!clientScenes.TryGetValue(scene, out target))
+            {
+                throw new InvalidOperationException($"{scene} is not loaded on this client");
+            }
+
+            if (networkObject.gameObject.scene == target)
+            {
+                return;
+            }
+
+            SceneManager.MoveGameObjectToScene(networkObject.gameObject, target);
+            Physics?.MoveBodies(networkObject);
         }
 
         public void HideOnHost(INetworkEntity entity) => ((NetworkObject)entity).HideOnHost();

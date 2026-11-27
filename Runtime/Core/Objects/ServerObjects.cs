@@ -18,6 +18,7 @@ namespace Fomoxa.Networking.Objects
         private readonly List<ulong> startedPeers = new List<ulong>();
         private readonly List<ulong> entering = new List<ulong>();
         private readonly List<ulong> leaving = new List<ulong>();
+        private readonly List<ulong> staying = new List<ulong>();
         private readonly List<ObserverAddedArgs> added = new List<ObserverAddedArgs>();
         private readonly List<FailedEntry> failedEntries = new List<FailedEntry>();
         private readonly List<uint> roundObjectIds = new List<uint>();
@@ -30,6 +31,7 @@ namespace Fomoxa.Networking.Objects
         private readonly ObjectSceneSpawn sceneSpawn = new ObjectSceneSpawn();
         private readonly ObjectDespawn despawn = new ObjectDespawn();
         private readonly ObjectOwnerChange ownerChange = new ObjectOwnerChange();
+        private readonly ObjectSceneMove sceneMove = new ObjectSceneMove();
         private int observerInterval = 15;
         private int roundTick;
         private int roundCursor;
@@ -253,6 +255,101 @@ namespace Fomoxa.Networking.Objects
 
             OnOwnerChanged?.Invoke(new ObjectOwnerChangedArgs(objectId, previousOwnerId, ownerId));
             FinishEntries();
+            return true;
+        }
+
+        public bool CanMoveToScene(uint objectId, NetworkScene scene, out NetworkScene previousScene)
+        {
+            if (!table.TryGet(objectId, out ObjectRow row))
+            {
+                previousScene = default;
+                return false;
+            }
+
+            if (row.SceneObjectId != 0)
+            {
+                throw new ArgumentException($"scene object 0x{row.SceneObjectId:X16} stays in the scene it belongs to; only prefab objects move between scenes", nameof(objectId));
+            }
+
+            EnsureNetworkScene(scene);
+            previousScene = row.Scene;
+            return true;
+        }
+
+        public bool MoveToScene(uint objectId, NetworkScene scene, uint tick)
+        {
+            EnsureNotDeciding();
+            if (!CanMoveToScene(objectId, scene, out NetworkScene previousScene))
+            {
+                return false;
+            }
+
+            if (previousScene == scene)
+            {
+                return true;
+            }
+
+            table.SetScene(objectId, scene, out _);
+            table.TryGet(objectId, out ObjectRow moved);
+            ObserverSet peerIds = observers[objectId];
+            entering.Clear();
+            leaving.Clear();
+            staying.Clear();
+            if (session.State == ServerState.Started)
+            {
+                CollectStartedPeers();
+                try
+                {
+                    foreach (ulong peerId in CandidatesOf(moved, peerIds))
+                    {
+                        bool observes = InScene(scene, peerId) && (peerId == moved.OwnerId || Decide(objectId, peerId));
+                        bool present = peerIds.Contains(peerId);
+                        if (observes && present)
+                        {
+                            staying.Add(peerId);
+                        }
+                        else if (observes)
+                        {
+                            entering.Add(peerId);
+                        }
+                        else if (present)
+                        {
+                            leaving.Add(peerId);
+                        }
+                    }
+                }
+                catch
+                {
+                    table.SetScene(objectId, previousScene, out _);
+                    throw;
+                }
+            }
+
+            sceneMove.ObjectId = objectId;
+            sceneMove.Scene = scene.Id;
+            sceneMove.Tick = tick;
+            ReadOnlySpan<byte> payload = protocol.SceneMoveCodec.Encode(sceneMove).Span;
+            foreach (ulong peerId in staying)
+            {
+                session.EnqueueObjectMessage(peerId, protocol.SceneMoveCodec.MessageId, payload);
+            }
+
+            foreach (ulong peerId in leaving)
+            {
+                peerIds.Remove(peerId);
+                SendDespawn(objectId, peerId);
+            }
+
+            try
+            {
+                Enter(moved, peerIds, entering);
+            }
+            finally
+            {
+                staying.Clear();
+                FinishEntries();
+            }
+
             return true;
         }
 

@@ -37,6 +37,8 @@ namespace Fomoxa.Unity
 
         public abstract void ForgetDestroyedProxies();
 
+        public abstract void MoveBodies(NetworkObject networkObject);
+
         public abstract void WorldsToStep(List<IPhysicsSimulation> worlds);
 
         public abstract IContactTracker TrackerOf(IPhysicsSimulation world);

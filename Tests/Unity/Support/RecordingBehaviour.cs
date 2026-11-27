@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Fomoxa.Networking;
 
 namespace Fomoxa.Unity.Tests.Support
 {
@@ -29,6 +30,10 @@ namespace Fomoxa.Unity.Tests.Support
         public override void OnOwnerChangedServer(ulong previousOwnerId) => Record("OwnerChangedServer", " " + previousOwnerId);
 
         public override void OnOwnerChangedClient(ulong previousOwnerId) => Record("OwnerChangedClient", " " + previousOwnerId);
+
+        public override void OnSceneChangedServer(NetworkScene previous, NetworkScene current) => Record("SceneChangedServer", $" {previous.Id} {current.Id}");
+
+        public override void OnSceneChangedClient(NetworkScene previous, NetworkScene current) => Record("SceneChangedClient", $" {previous.Id} {current.Id}");
 
         protected override void OnHostVisibility(bool visible) => Record("HostVisibility", " " + visible);
 

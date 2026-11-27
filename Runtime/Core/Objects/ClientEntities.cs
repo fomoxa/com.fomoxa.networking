@@ -85,6 +85,7 @@ namespace Fomoxa.Networking.Objects
         {
             Objects = objects;
             objects.OnOwnerChanged += RaiseOwnerChanged;
+            objects.OnSceneMoved += RaiseSceneMoved;
         }
 
         public SpawnResult Spawn(in SpawnedObject spawnedObject)
@@ -765,6 +766,42 @@ namespace Fomoxa.Networking.Objects
             foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviours)
             {
                 behaviour.OnOwnerChangedClient(args.PreviousOwnerId);
+            }
+        }
+
+        private void RaiseSceneMoved(ObjectSceneMovedArgs args)
+        {
+            if (!spawned.TryGetValue(args.ObjectId, out EntityRecord record))
+            {
+                return;
+            }
+
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            if (!ConnectedLocally)
+            {
+                backend.MoveToScene(record.Representation, args.Scene);
+            }
+
+            record.ReconcileFrom = args.Tick;
+            bool wasPredicting = IsPredicting(behaviours);
+            foreach (EntityBehaviour behaviour in behaviours)
+            {
+                InputSlot slot = behaviour.InputSlot;
+                if (slot?.Reconcile != null)
+                {
+                    slot.ClearHistory();
+                    slot.Predicting = false;
+                }
+            }
+
+            if (wasPredicting)
+            {
+                ResetReceive(behaviours);
+            }
+
+            foreach (EntityBehaviour behaviour in behaviours)
+            {
+                behaviour.OnSceneChangedClient(args.PreviousScene, args.Scene);
             }
         }
 

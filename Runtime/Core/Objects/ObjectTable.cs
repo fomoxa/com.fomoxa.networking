@@ -101,6 +101,20 @@ namespace Fomoxa.Networking.Objects
             return true;
         }
 
+        public bool SetScene(uint objectId, NetworkScene scene, out NetworkScene previousScene)
+        {
+            if (!index.TryGetValue(objectId, out LinkedListNode<ObjectRow> node))
+            {
+                previousScene = default;
+                return false;
+            }
+
+            ObjectRow row = node.Value;
+            previousScene = row.Scene;
+            node.Value = new ObjectRow(row.ObjectId, row.PrefabId, row.SceneObjectId, row.OwnerId, scene);
+            return true;
+        }
+
         public void Clear()
         {
             index.Clear();

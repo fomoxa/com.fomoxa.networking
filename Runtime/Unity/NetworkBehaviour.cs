@@ -59,6 +59,14 @@ namespace Fomoxa.Unity
         {
         }
 
+        public virtual void OnSceneChangedServer(NetworkScene previous, NetworkScene current)
+        {
+        }
+
+        public virtual void OnSceneChangedClient(NetworkScene previous, NetworkScene current)
+        {
+        }
+
         protected virtual void OnHostVisibility(bool visible)
         {
         }
@@ -170,6 +178,10 @@ namespace Fomoxa.Unity
             public override void OnOwnerChangedServer(ulong previousOwnerId) => owner.OnOwnerChangedServer(previousOwnerId);
 
             public override void OnOwnerChangedClient(ulong previousOwnerId) => owner.OnOwnerChangedClient(previousOwnerId);
+
+            public override void OnSceneChangedServer(NetworkScene previous, NetworkScene current) => owner.OnSceneChangedServer(previous, current);
+
+            public override void OnSceneChangedClient(NetworkScene previous, NetworkScene current) => owner.OnSceneChangedClient(previous, current);
 
             internal override void PrepareState() => owner.PrepareState();
 

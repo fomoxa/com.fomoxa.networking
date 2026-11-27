@@ -354,6 +354,10 @@ namespace Fomoxa.Networking.Tests
 
             public NetworkScene SceneOf(INetworkEntity entity) => host.SceneOf(entity);
 
+            public void MoveToScene(INetworkEntity entity, NetworkScene scene)
+            {
+            }
+
             public void PrepareSpawn(INetworkEntity entity)
             {
             }

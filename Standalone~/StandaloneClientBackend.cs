@@ -94,6 +94,16 @@ namespace Fomoxa.Networking.Standalone
             }
         }
 
+        public void MoveToScene(INetworkEntity entity, NetworkScene scene)
+        {
+            if (scene != default && !scenes.ContainsKey(scene))
+            {
+                throw new InvalidOperationException($"{scene} is not loaded on this client");
+            }
+
+            ((StandaloneEntity)entity).MoveTo(scene, physics);
+        }
+
         public void AddScene(NetworkScene scene, List<StandaloneEntity> loaded)
         {
             var added = new List<StandaloneEntity>(loaded.Count);

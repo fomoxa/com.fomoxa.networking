@@ -68,6 +68,8 @@ namespace Fomoxa.Unity
 
         public override void ForgetDestroyedProxies() => worlds.ForgetDestroyedProxies();
 
+        public override void MoveBodies(NetworkObject networkObject) => worlds.MoveBodies(networkObject);
+
         public override void WorldsToStep(List<IPhysicsSimulation> into) => worlds.WorldsToStep(into);
 
         public override IContactTracker TrackerOf(IPhysicsSimulation world) => worlds.TrackerOf(world);

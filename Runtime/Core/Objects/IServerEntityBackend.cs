@@ -10,6 +10,8 @@ namespace Fomoxa.Networking.Objects
 
         NetworkScene SceneOf(INetworkEntity entity);
 
+        void MoveToScene(INetworkEntity entity, NetworkScene scene);
+
         void PrepareSpawn(INetworkEntity entity);
 
         void Activate(INetworkEntity entity);

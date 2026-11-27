@@ -6,6 +6,7 @@ using BundleFixture;
 using Fomoxa.Net;
 using Fomoxa.Networking;
 using Fomoxa.Networking.Sessions;
+using Fomoxa.Networking.Simulation;
 using Fomoxa.Unity.Tests.Support;
 using NUnit.Framework;
 using UnityEditor;
@@ -19,6 +20,7 @@ namespace Fomoxa.Unity.Tests
     public sealed class NetworkScenesTest
     {
         private const uint PrefabId = 0xB3;
+        private const uint PlayerPrefabId = 0xB4;
         private const uint Arena = 0x5C00_0001;
         private const uint Room = 0x5C00_0002;
         private const double FrameSeconds = 1.0 / 30;
@@ -431,6 +433,165 @@ namespace Fomoxa.Unity.Tests
             serialized.ApplyModifiedPropertiesWithoutUndo();
 
             Assert.IsFalse(server.StepsOwnWorlds);
+        }
+
+        [Test]
+        public void AnObjectMovedToAnotherRoomChangesSceneOnBothSidesKeepsItsMotionAndRunsTheCallbacks()
+        {
+            NetworkManager member = Connect();
+            NetworkScene redRoom = server.ServerManager.Scenes.Load(Room, new[] { PeerIdOf(member) }, ScenePhysics.Own);
+            NetworkScene blueRoom = server.ServerManager.Scenes.Load(Room, new[] { PeerIdOf(member) }, ScenePhysics.Own);
+            RunFrames(5);
+            server.ServerManager.Scenes.TryGetScene(redRoom, out Scene redScene);
+            server.ServerManager.Scenes.TryGetScene(blueRoom, out Scene blueScene);
+            NetworkObject instance = UnityEngine.Object.Instantiate(prefab);
+            Rigidbody rigidbody = instance.gameObject.AddComponent<Rigidbody>();
+            rigidbody.useGravity = false;
+            SceneManager.MoveGameObjectToScene(instance.gameObject, redScene);
+            server.ServerManager.Spawn(instance);
+            RunFrames(3);
+            var physics = server.GetComponent<RigidbodyPhysics>();
+            PhysicsBody before = physics.BodyOf(instance);
+            Assert.IsTrue(before.IsValid);
+            rigidbody.linearVelocity = new Vector3(0f, 0f, 4f);
+            RecordingBehaviour.Clear();
+
+            Assert.IsTrue(server.ServerManager.MoveToScene(instance, blueRoom));
+
+            Assert.AreEqual(blueScene, instance.gameObject.scene);
+            Assert.IsFalse(before.IsValid);
+            Assert.IsTrue(physics.BodyOf(instance).IsValid);
+            Assert.AreEqual(new Vector3(0f, 0f, 4f), rigidbody.linearVelocity);
+            Assert.IsTrue(server.ServerManager.MoveToScene(instance, blueRoom));
+
+            RunFrames(3);
+
+            var onClient = (NetworkObject)member.ClientManager.Spawned[instance.ObjectId];
+            Assert.IsTrue(member.ClientManager.Scenes.TryGetScene(blueRoom, out Scene clientBlue));
+            Assert.AreEqual(clientBlue, onClient.gameObject.scene);
+            CollectionAssert.AreEqual(
+                new[] { $"{instance.ObjectId} SceneChangedServer {redRoom.Id} {blueRoom.Id}", $"{instance.ObjectId} SceneChangedClient {redRoom.Id} {blueRoom.Id}" },
+                RecordingBehaviour.Log);
+        }
+
+        [Test]
+        public void MovingToTheDefaultSceneMovesIntoTheActiveSceneAndShowsTheObjectOutsideTheRoom()
+        {
+            NetworkManager member = Connect();
+            NetworkManager other = Connect();
+            NetworkScene room = server.ServerManager.Scenes.Load(Room, new[] { PeerIdOf(member) });
+            RunFrames(5);
+            server.ServerManager.Scenes.TryGetScene(room, out Scene roomScene);
+            NetworkObject instance = UnityEngine.Object.Instantiate(prefab);
+            SceneManager.MoveGameObjectToScene(instance.gameObject, roomScene);
+            server.ServerManager.Spawn(instance);
+            RunFrames(3);
+            Assert.IsFalse(other.ClientManager.Spawned.ContainsKey(instance.ObjectId));
+
+            Assert.IsTrue(server.ServerManager.MoveToScene(instance, default));
+            RunFrames(3);
+
+            Assert.AreEqual(SceneManager.GetActiveScene(), instance.gameObject.scene);
+            Assert.AreEqual(SceneManager.GetActiveScene(), ((NetworkObject)member.ClientManager.Spawned[instance.ObjectId]).gameObject.scene);
+            Assert.AreEqual(SceneManager.GetActiveScene(), ((NetworkObject)other.ClientManager.Spawned[instance.ObjectId]).gameObject.scene);
+        }
+
+        [Test]
+        public void AMoveRefusesAnObjectThatIsNotSpawnedASceneObjectAndAnInstanceThatIsStillLoading()
+        {
+            Connect();
+            loaders[server].HoldUnloads = true;
+            NetworkScene old = server.ServerManager.Scenes.LoadGlobal(new[] { Arena })[0];
+            RunFrames(5);
+            server.ServerManager.Scenes.TryGetScene(old, out Scene oldScene);
+            NetworkScene fresh = server.ServerManager.Scenes.LoadGlobal(new[] { Arena }, replace: true)[0];
+            RunFrames(5);
+            NetworkObject instance = UnityEngine.Object.Instantiate(prefab);
+            server.ServerManager.Spawn(instance);
+            RunFrames(3);
+
+            Assert.IsFalse(server.ServerManager.MoveToScene(UnityEngine.Object.Instantiate(prefab), default));
+            Assert.Throws<InvalidOperationException>(() => server.ServerManager.MoveToScene(instance, fresh));
+            Assert.AreEqual(SceneManager.GetActiveScene(), instance.gameObject.scene);
+            loaders[server].FinishUnloads();
+            RunFrames(5);
+            server.ServerManager.Scenes.TryGetScene(fresh, out Scene freshScene);
+            Assert.Throws<ArgumentException>(() => server.ServerManager.MoveToScene(SceneObjectIn(freshScene), default));
+            Assert.IsTrue(server.ServerManager.MoveToScene(instance, fresh));
+            Assert.AreEqual(freshScene, instance.gameObject.scene);
+            Assert.AreNotEqual(oldScene, freshScene);
+        }
+
+        [Test]
+        public void APredictedPlayerGoesFromTheLobbyIntoARoomAndBackWhileAnotherClientWatches()
+        {
+            NetworkObject playerPrefab = TestPrefabs.Create("Player", PlayerPrefabId);
+            playerPrefab.gameObject.AddComponent<ReconcileBehaviour>();
+            server.Prefabs.Register(playerPrefab);
+            NetworkManager owner = Connect();
+            NetworkManager watcher = Connect();
+            owner.Prefabs.Register(playerPrefab);
+            watcher.Prefabs.Register(playerPrefab);
+            NetworkScene lobby = server.ServerManager.Scenes.LoadGlobal(new[] { Arena })[0];
+            NetworkScene room = server.ServerManager.Scenes.Load(Room, new[] { PeerIdOf(owner), PeerIdOf(watcher) }, ScenePhysics.Own);
+            RunFrames(5);
+            server.ServerManager.Scenes.TryGetScene(lobby, out Scene lobbyScene);
+            NetworkObject player = UnityEngine.Object.Instantiate(playerPrefab);
+            SceneManager.MoveGameObjectToScene(player.gameObject, lobbyScene);
+            server.ServerManager.Spawn(player, PeerIdOf(owner));
+            RunFrames(30);
+            var onServer = player.GetComponent<ReconcileBehaviour>();
+            var onOwner = ((NetworkObject)owner.ClientManager.Spawned[player.ObjectId]).GetComponent<ReconcileBehaviour>();
+            Assert.IsTrue(onOwner.IsPredicting);
+
+            foreach (NetworkScene target in new[] { room, lobby })
+            {
+                server.ServerManager.MoveToScene(player, target);
+                RunFrames(30);
+
+                foreach (NetworkManager client in new[] { owner, watcher })
+                {
+                    Assert.IsTrue(client.ClientManager.Scenes.TryGetScene(target, out Scene clientScene));
+                    Assert.AreEqual(clientScene, ((NetworkObject)client.ClientManager.Spawned[player.ObjectId]).gameObject.scene);
+                }
+
+                Assert.AreSame(onOwner, ((NetworkObject)owner.ClientManager.Spawned[player.ObjectId]).GetComponent<ReconcileBehaviour>());
+                Assert.IsTrue(onOwner.IsPredicting);
+                uint last = onServer.PositionAt.Keys.Max();
+                Assert.AreEqual(onServer.PositionAt[last], onOwner.PositionAt[last]);
+            }
+
+            Assert.AreEqual(4, RecordingBehaviour.Log.Count(line => line == $"{player.ObjectId} SceneChangedClient {room.Id} {lobby.Id}" || line == $"{player.ObjectId} SceneChangedClient {lobby.Id} {room.Id}"));
+        }
+
+        [Test]
+        public void OnAHostTheServerCallbackRunsBeforeTheClientCallback()
+        {
+            var hostNetwork = new GameObject("HostNetwork").AddComponent<InMemoryNetworkTransport>();
+            created.Add(hostNetwork.gameObject);
+            NetworkManager host = CreateManager(hostNetwork);
+            host.ServerManager.StartConnection(2);
+            host.ClientManager.StartConnection("unused.invalid", 2);
+            RunFrames(20);
+            ulong local = host.ClientManager.Objects.LocalPeerId;
+            NetworkScene redRoom = host.ServerManager.Scenes.Load(Room, new[] { local }, ScenePhysics.Own);
+            NetworkScene blueRoom = host.ServerManager.Scenes.Load(Room, new[] { local }, ScenePhysics.Own);
+            RunFrames(5);
+            host.ServerManager.Scenes.TryGetScene(redRoom, out Scene redScene);
+            host.ServerManager.Scenes.TryGetScene(blueRoom, out Scene blueScene);
+            NetworkObject instance = UnityEngine.Object.Instantiate(prefab);
+            SceneManager.MoveGameObjectToScene(instance.gameObject, redScene);
+            host.ServerManager.Spawn(instance);
+            RunFrames(3);
+            RecordingBehaviour.Clear();
+
+            host.ServerManager.MoveToScene(instance, blueRoom);
+            RunFrames(3);
+
+            Assert.AreEqual(blueScene, instance.gameObject.scene);
+            CollectionAssert.AreEqual(
+                new[] { $"{instance.ObjectId} SceneChangedServer {redRoom.Id} {blueRoom.Id}", $"{instance.ObjectId} SceneChangedClient {redRoom.Id} {blueRoom.Id}" },
+                RecordingBehaviour.Log);
         }
 
         private static NetworkObject SceneObjectIn(Scene scene) =>

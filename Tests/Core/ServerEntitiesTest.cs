@@ -180,6 +180,10 @@ namespace Fomoxa.Networking.Tests
 
             public NetworkScene SceneOf(INetworkEntity entity) => default;
 
+            public void MoveToScene(INetworkEntity entity, NetworkScene scene)
+            {
+            }
+
             public void PrepareSpawn(INetworkEntity entity) => Calls.Add("prepare");
 
             public void Activate(INetworkEntity entity) => Calls.Add("activate");

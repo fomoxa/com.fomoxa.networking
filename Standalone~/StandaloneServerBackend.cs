@@ -46,6 +46,18 @@ namespace Fomoxa.Networking.Standalone
 
         public NetworkScene SceneOf(INetworkEntity entity) => ((StandaloneEntity)entity).Scene;
 
+        public Func<NetworkScene, bool> HasScene { get; set; }
+
+        public void MoveToScene(INetworkEntity entity, NetworkScene scene)
+        {
+            if (scene != default && (HasScene == null || !HasScene(scene)))
+            {
+                throw new InvalidOperationException($"{scene} is still loading; move objects into it once it has loaded");
+            }
+
+            ((StandaloneEntity)entity).MoveTo(scene, physics);
+        }
+
         public void PrepareSpawn(INetworkEntity entity)
         {
             var standalone = (StandaloneEntity)entity;
@@ -100,6 +112,8 @@ namespace Fomoxa.Networking.Standalone
                 found.AddRange(sceneObjects);
             }
         }
+
+        public bool Has(NetworkScene scene) => scenes.ContainsKey(scene);
 
         public bool TryLoad(NetworkScene scene, uint sceneId, ScenePhysics scenePhysics, Func<bool> accept, Action loaded, Action<Exception> failed)
         {

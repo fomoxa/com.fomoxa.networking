@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using BundleFixture;
 using Fomoxa.Net;
@@ -121,6 +122,77 @@ namespace Fomoxa.Networking.Standalone.Tests
             {
                 CollectionAssert.IsSubsetOf(new[] { $"load {red.Id} 0x{ArenaSceneId:X8}", $"load {blue.Id} 0x{ArenaSceneId:X8}", $"body2D {red.Id}", $"body2D {blue.Id}", $"body {red.Id}", "body 0" }, physics.Calls);
             }
+        }
+
+        [Test]
+        public void AMovedEntityGetsItsBodyInTheNewInstanceWithItsMotionAndBothSidesHearOfTheMove()
+        {
+            var onClient = new List<SceneRecorder>();
+            prefabs.Register(TrackedBallPrefabId, TrackedBallFingerprint, () =>
+            {
+                var created = new SceneRecorder();
+                onClient.Add(created);
+                return new TrackedBall(created);
+            });
+            files.Add(new SceneFile { SceneId = ArenaSceneId });
+            Connect();
+            ulong peer = client.ClientManager.Objects.LocalPeerId;
+            NetworkScene red = server.ServerManager.Scenes.Load(ArenaSceneId, new[] { peer }, ScenePhysics.Own);
+            NetworkScene blue = server.ServerManager.Scenes.Load(ArenaSceneId, new[] { peer }, ScenePhysics.Own);
+            Run(10);
+            var recorder = new SceneRecorder();
+            var ball = new TrackedBall(recorder) { Scene = red, Position = new Vector3(1f, 2f, 3f) };
+            server.ServerManager.Spawn(ball);
+            Run(5);
+            PhysicsBody body = ball.Body;
+            body.Velocity = new Vector3(0f, 0f, 4f);
+            body.AngularVelocity = new Vector3(1f, 0f, 0f);
+            BodyState before = ball.Body.State;
+            serverPhysics.Calls.Clear();
+            clientPhysics.Calls.Clear();
+
+            Assert.IsTrue(server.ServerManager.MoveToScene(ball, blue));
+
+            CollectionAssert.AreEqual(new[] { "remove", $"body {blue.Id}" }, serverPhysics.Calls);
+            Assert.AreEqual(blue, ball.Scene);
+            Assert.AreEqual(before.Position, ball.Body.Position);
+            Assert.AreEqual(before.Velocity, ball.Body.Velocity);
+            Assert.AreEqual(before.AngularVelocity, ball.Body.AngularVelocity);
+            CollectionAssert.AreEqual(new[] { $"server {red.Id} {blue.Id}" }, recorder.Log);
+
+            Run(5);
+
+            var moved = (StandaloneEntity)client.ClientManager.Spawned[ball.Record.ObjectId];
+            Assert.AreEqual(blue, moved.Scene);
+            CollectionAssert.IsSubsetOf(new[] { "remove", $"body {blue.Id}" }, clientPhysics.Calls);
+            CollectionAssert.AreEqual(new[] { $"client {red.Id} {blue.Id}" }, onClient.Single().Log);
+            Assert.IsTrue(server.ServerManager.MoveToScene(ball, blue));
+            Assert.AreEqual(1, recorder.Log.Count);
+        }
+
+        [Test]
+        public void AMovedBodyKeepsTheKindTheServerHoldsItIn()
+        {
+            RegisterTrackedBalls(() => new OwnedPoseBall());
+            files.Add(new SceneFile { SceneId = ArenaSceneId });
+            Connect();
+            ulong peer = client.ClientManager.Objects.LocalPeerId;
+            NetworkScene red = server.ServerManager.Scenes.Load(ArenaSceneId, new[] { peer }, ScenePhysics.Own);
+            NetworkScene blue = server.ServerManager.Scenes.Load(ArenaSceneId, new[] { peer }, ScenePhysics.Own);
+            Run(10);
+            var decider = new OwnedPoseBall();
+            decider.Sync.OwnerAuthority = true;
+            var ball = new TrackedBall(decider) { Scene = red };
+            server.ServerManager.Spawn(ball, peer);
+            Run(5);
+            Assert.AreEqual(BodyKind.Kinematic, serverPhysics.World.GetKind(ball.Body.Handle));
+
+            server.ServerManager.MoveToScene(ball, blue);
+
+            Assert.AreEqual(BodyKind.Kinematic, serverPhysics.World.GetKind(ball.Body.Handle));
+            decider.Sync.OwnerAuthority = false;
+            Run(5);
+            Assert.AreEqual(BodyKind.Dynamic, serverPhysics.World.GetKind(ball.Body.Handle));
         }
 
         [Test]
@@ -706,6 +778,15 @@ namespace Fomoxa.Networking.Standalone.Tests
             }
 
             public void Receive(in TransformSample sample) => Received.Add(sample);
+        }
+
+        private sealed class SceneRecorder : EntityBehaviour
+        {
+            public List<string> Log { get; } = new List<string>();
+
+            public override void OnSceneChangedServer(NetworkScene previous, NetworkScene current) => Log.Add($"server {previous.Id} {current.Id}");
+
+            public override void OnSceneChangedClient(NetworkScene previous, NetworkScene current) => Log.Add($"client {previous.Id} {current.Id}");
         }
 
         private sealed class OwnedPoseBall : EntityBehaviour, ITransformReceiver, IPoseReceiver

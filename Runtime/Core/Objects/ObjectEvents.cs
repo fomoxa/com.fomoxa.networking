@@ -126,6 +126,25 @@ namespace Fomoxa.Networking.Objects
         public ulong OwnerId { get; }
     }
 
+    public readonly struct ObjectSceneMovedArgs
+    {
+        public ObjectSceneMovedArgs(uint objectId, NetworkScene previousScene, NetworkScene scene, uint tick)
+        {
+            ObjectId = objectId;
+            PreviousScene = previousScene;
+            Scene = scene;
+            Tick = tick;
+        }
+
+        public uint ObjectId { get; }
+
+        public NetworkScene PreviousScene { get; }
+
+        public NetworkScene Scene { get; }
+
+        public uint Tick { get; }
+    }
+
     public readonly struct ObserverAddedArgs
     {
         public ObserverAddedArgs(uint objectId, ulong peerId)

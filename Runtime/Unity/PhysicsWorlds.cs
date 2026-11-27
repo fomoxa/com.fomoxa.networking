@@ -423,6 +423,39 @@ namespace Fomoxa.Unity
             ForgetUnboundSets();
         }
 
+        public void MoveBodies(NetworkObject networkObject)
+        {
+            if (networkObject == null)
+            {
+                return;
+            }
+
+            sets.Remove(networkObject);
+            Scene scene = networkObject.gameObject.scene;
+            PhysicsScene current = scene.GetPhysicsScene();
+            networkObject.GetComponentsInChildren(true, treeBodies);
+            foreach (UnityPhysicsWorld world in worlds.Values)
+            {
+                if (world.PhysicsScene != current)
+                {
+                    treeBodies.ForEach(world.Forget);
+                }
+            }
+
+            PhysicsScene2D current2D = scene.GetPhysicsScene2D();
+            networkObject.GetComponentsInChildren(true, treeBodies2D);
+            foreach (UnityPhysicsWorld2D world in worlds2D.Values)
+            {
+                if (world.PhysicsScene != current2D)
+                {
+                    treeBodies2D.ForEach(world.Forget);
+                }
+            }
+
+            treeBodies.Clear();
+            treeBodies2D.Clear();
+        }
+
         private BodySet SetOf(NetworkObject networkObject)
         {
             if (networkObject == null)

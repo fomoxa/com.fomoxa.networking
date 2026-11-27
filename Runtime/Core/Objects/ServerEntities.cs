@@ -59,6 +59,8 @@ namespace Fomoxa.Networking.Objects
         private readonly List<PhysicsBody> collectedBodies = new List<PhysicsBody>();
         private readonly List<PhysicsBody2D> collectedBodies2D = new List<PhysicsBody2D>();
         private int anchorGeneration = 1;
+        private uint sentReconcileTick;
+        private readonly List<TransformSlot> heldSlots = new List<TransformSlot>();
         private static readonly List<EntityRecord> NoRecords = new List<EntityRecord>();
 
         public ServerEntities(
@@ -329,6 +331,77 @@ namespace Fomoxa.Networking.Objects
             }
 
             return true;
+        }
+
+        public bool MoveToScene(INetworkEntity entity, NetworkScene scene)
+        {
+            if (entity == null)
+            {
+                throw new ArgumentNullException(nameof(entity));
+            }
+
+            EntityRecord record = entity.Record;
+            if (record == null || record.Server != this || !Objects.CanMoveToScene(record.ObjectId, scene, out NetworkScene previousScene))
+            {
+                return false;
+            }
+
+            if (previousScene == scene)
+            {
+                return true;
+            }
+
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            ReleaseHeldBodies(behaviours);
+            try
+            {
+                backend.MoveToScene(entity, scene);
+                anchorGeneration++;
+                try
+                {
+                    Objects.MoveToScene(record.ObjectId, scene, sentReconcileTick + 1);
+                }
+                catch
+                {
+                    backend.MoveToScene(entity, previousScene);
+                    throw;
+                }
+            }
+            finally
+            {
+                HoldReleasedBodies();
+            }
+
+            foreach (EntityBehaviour behaviour in behaviours)
+            {
+                behaviour.OnSceneChangedServer(previousScene, scene);
+            }
+
+            return true;
+        }
+
+        private void ReleaseHeldBodies(IReadOnlyList<EntityBehaviour> behaviours)
+        {
+            heldSlots.Clear();
+            foreach (EntityBehaviour behaviour in behaviours)
+            {
+                TransformSlot slot = behaviour.TransformSlot;
+                if (slot != null && (slot.Sync.KinematicBodies.Count > 0 || slot.Sync.KinematicBodies2D.Count > 0))
+                {
+                    RestoreKinds(slot.Sync);
+                    heldSlots.Add(slot);
+                }
+            }
+        }
+
+        private void HoldReleasedBodies()
+        {
+            foreach (TransformSlot slot in heldSlots)
+            {
+                MakeKinematic(slot);
+            }
+
+            heldSlots.Clear();
         }
 
         public bool IsObserver(INetworkEntity entity, ulong peerId)
@@ -909,6 +982,7 @@ namespace Fomoxa.Networking.Objects
 
         public void SendReconcileStates(uint tick)
         {
+            sentReconcileTick = tick;
             foreach (ReconcileSend send in reconciling)
             {
                 EntityRecord record = send.Record;

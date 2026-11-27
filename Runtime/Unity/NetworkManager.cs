@@ -186,6 +186,7 @@ namespace Fomoxa.Unity
             }
             ServerManager.Entities.OnUnspawning += EndHostShare;
             serverBackend.Physics = physics;
+            clientBackend.Physics = physics;
             predictionBackend.Physics = physics;
             if (physics.Simulates)
             {
