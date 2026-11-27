@@ -423,6 +423,16 @@ namespace Fomoxa.Unity.Tests
             Assert.IsTrue(server.ServerManager.Scenes.Contains(arena));
         }
 
+        [Test]
+        public void ARigidbodyBackendThatSimulatesPhysicsStepsOwnInstancesItself()
+        {
+            var serialized = new SerializedObject(server.GetComponent<RigidbodyPhysics>());
+            serialized.FindProperty("simulatePhysics").boolValue = true;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            Assert.IsFalse(server.StepsOwnWorlds);
+        }
+
         private static NetworkObject SceneObjectIn(Scene scene) =>
             scene.GetRootGameObjects().Select(root => root.GetComponent<NetworkObject>()).Single(networkObject => networkObject != null);
 

@@ -615,7 +615,7 @@ namespace Fomoxa.Unity
         {
             int id = nextStatic++;
             statics.Add(id, new StaticObject(root, meshes));
-            return new StaticGroup(0, id, 0, count);
+            return new StaticGroup(default, id, 0, count);
         }
 
         private sealed class BodySet

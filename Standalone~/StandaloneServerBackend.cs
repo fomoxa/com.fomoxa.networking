@@ -18,8 +18,6 @@ namespace Fomoxa.Networking.Standalone
             this.prefabs = prefabs;
         }
 
-        public Func<NetworkScene, uint> SceneIdOfScene { get; set; }
-
         public string NameOf(INetworkEntity entity) =>
             entity.SceneObjectId != 0 ? $"scene object 0x{entity.SceneObjectId:X16}" : $"prefab 0x{entity.PrefabId:X8}";
 
@@ -51,11 +49,6 @@ namespace Fomoxa.Networking.Standalone
         public void PrepareSpawn(INetworkEntity entity)
         {
             var standalone = (StandaloneEntity)entity;
-            if (standalone.SceneObjectId == 0 && standalone.Scene != default)
-            {
-                standalone.SceneId = SceneIdOfScene(standalone.Scene);
-            }
-
             if (physics != null)
             {
                 standalone.AttachBodies(physics);
@@ -81,7 +74,6 @@ namespace Fomoxa.Networking.Standalone
         private readonly ISceneFiles files;
         private readonly StandaloneBehaviours behaviours;
         private readonly Dictionary<NetworkScene, List<StandaloneEntity>> scenes = new Dictionary<NetworkScene, List<StandaloneEntity>>();
-        private readonly Dictionary<NetworkScene, uint> sceneIds = new Dictionary<NetworkScene, uint>();
         private readonly List<SceneFile> bootFiles = new List<SceneFile>();
         private readonly List<StandaloneEntity> bootObjects = new List<StandaloneEntity>();
 
@@ -140,18 +132,16 @@ namespace Fomoxa.Networking.Standalone
             }
 
             scenes.Add(scene, sceneObjects);
-            sceneIds.Add(scene, sceneId);
-            physics?.LoadScene(file);
+            physics?.LoadScene(scene, file);
             loaded();
             return true;
         }
 
         public void Unload(NetworkScene scene, Action unloaded)
         {
-            scenes.Remove(scene);
-            if (sceneIds.Remove(scene, out uint sceneId))
+            if (scenes.Remove(scene))
             {
-                physics?.UnloadScene(sceneId);
+                physics?.UnloadScene(scene);
             }
 
             unloaded();

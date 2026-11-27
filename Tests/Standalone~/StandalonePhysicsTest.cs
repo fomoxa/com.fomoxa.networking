@@ -63,7 +63,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             files.Add(file);
             Connect();
 
-            server.ServerManager.Scenes.LoadGlobal(new[] { ArenaSceneId });
+            NetworkScene arena = server.ServerManager.Scenes.LoadGlobal(new[] { ArenaSceneId })[0];
             Run(10);
 
             Assert.AreEqual(1, serverPhysics.Loaded.Count);
@@ -77,7 +77,10 @@ namespace Fomoxa.Networking.Standalone.Tests
             BodyMotion2D motion = serverPhysics.Created2D[0].Motion;
             Assert.AreEqual((BodyLocks2D.Rotation, 1.5f, 0.25f, 0.5f), (motion.Locks, motion.GravityScale, motion.LinearDamping, motion.AngularDamping));
             Assert.AreEqual(new Vector3(4f, 0f, 0f), onServer.Position);
-            CollectionAssert.Contains(serverPhysics.Calls, $"body2D 0x{ArenaSceneId:X8}");
+            CollectionAssert.Contains(serverPhysics.Calls, $"load {arena.Id} 0x{ArenaSceneId:X8}");
+            CollectionAssert.Contains(clientPhysics.Calls, $"load {arena.Id} 0x{ArenaSceneId:X8}");
+            CollectionAssert.Contains(serverPhysics.Calls, $"body2D {arena.Id}");
+            CollectionAssert.Contains(clientPhysics.Calls, $"body2D {arena.Id}");
         }
 
         [Test]
@@ -92,8 +95,32 @@ namespace Fomoxa.Networking.Standalone.Tests
             server = StandaloneRuntime.Create(registry, new NetworkSettings { PhysicsBackend = PhysicsBackend.Rapier }, factory, prefabs, new StandaloneBehaviours(), files, () => now, log, serverPhysics, new[] { ArenaSceneId });
             client = StandaloneRuntime.Create(registry, new NetworkSettings { PhysicsBackend = PhysicsBackend.Rapier }, factory, prefabs, new StandaloneBehaviours(), files, () => now, log, clientPhysics, new[] { ArenaSceneId });
 
-            CollectionAssert.AreEqual(new[] { $"load 0x{ArenaSceneId:X8}" }, serverPhysics.Calls);
-            CollectionAssert.AreEqual(new[] { $"load 0x{ArenaSceneId:X8}" }, clientPhysics.Calls);
+            CollectionAssert.AreEqual(new[] { $"load 0 0x{ArenaSceneId:X8}" }, serverPhysics.Calls);
+            CollectionAssert.AreEqual(new[] { $"load 0 0x{ArenaSceneId:X8}" }, clientPhysics.Calls);
+        }
+
+        [Test]
+        public void EachInstanceOfOneSceneHasItsOwnWorldAndAnEntityOutsideNetworkScenesUsesTheDefaultWorld()
+        {
+            var file = new SceneFile { SceneId = ArenaSceneId };
+            file.Objects.Add(Crate(CrateId, Vector2.Zero, 0f));
+            files.Add(file);
+            Connect();
+            ulong peer = client.ClientManager.Objects.LocalPeerId;
+
+            NetworkScene red = server.ServerManager.Scenes.Load(ArenaSceneId, new[] { peer }, ScenePhysics.Own);
+            NetworkScene blue = server.ServerManager.Scenes.Load(ArenaSceneId, new[] { peer }, ScenePhysics.Own);
+            Run(10);
+            var inRed = new BallEntity { Scene = red };
+            var outside = new BallEntity();
+            server.ServerManager.Spawn(inRed);
+            server.ServerManager.Spawn(outside);
+            Run(5);
+
+            foreach (FakePhysicsScenes physics in new[] { serverPhysics, clientPhysics })
+            {
+                CollectionAssert.IsSubsetOf(new[] { $"load {red.Id} 0x{ArenaSceneId:X8}", $"load {blue.Id} 0x{ArenaSceneId:X8}", $"body2D {red.Id}", $"body2D {blue.Id}", $"body {red.Id}", "body 0" }, physics.Calls);
+            }
         }
 
         [Test]
@@ -148,8 +175,8 @@ namespace Fomoxa.Networking.Standalone.Tests
             server.ServerManager.Scenes.UnloadGlobal(arena);
             Run(10);
 
-            CollectionAssert.Contains(serverPhysics.Calls, $"unload 0x{ArenaSceneId:X8}");
-            CollectionAssert.Contains(clientPhysics.Calls, $"unload 0x{ArenaSceneId:X8}");
+            CollectionAssert.Contains(serverPhysics.Calls, $"unload {arena[0].Id}");
+            CollectionAssert.Contains(clientPhysics.Calls, $"unload {arena[0].Id}");
             Assert.AreEqual(0, serverPhysics.World2D.Count);
             Assert.AreEqual(0, clientPhysics.World2D.Count);
         }
@@ -760,25 +787,25 @@ namespace Fomoxa.Networking.Standalone.Tests
 
             public PhysicsBackend Backend => PhysicsBackend.Rapier;
 
-            public void LoadScene(SceneFile file)
+            public void LoadScene(NetworkScene scene, SceneFile file)
             {
                 Loaded.Add(file);
-                Calls.Add($"load 0x{file.SceneId:X8}");
+                Calls.Add($"load {scene.Id} 0x{file.SceneId:X8}");
             }
 
-            public void UnloadScene(uint sceneId) => Calls.Add($"unload 0x{sceneId:X8}");
+            public void UnloadScene(NetworkScene scene) => Calls.Add($"unload {scene.Id}");
 
-            public PhysicsBody AddBody(INetworkEntity entity, uint sceneId, in BodyDesc body)
+            public PhysicsBody AddBody(INetworkEntity entity, NetworkScene scene, in BodyDesc body)
             {
-                Calls.Add($"body 0x{sceneId:X8}");
+                Calls.Add($"body {scene.Id}");
                 BodyHandle handle = World.CreateBody(body);
                 Track(bodies, entity, handle);
                 return new PhysicsBody(World, handle);
             }
 
-            public PhysicsBody2D AddBody2D(INetworkEntity entity, uint sceneId, in BodyDesc2D body)
+            public PhysicsBody2D AddBody2D(INetworkEntity entity, NetworkScene scene, in BodyDesc2D body)
             {
-                Calls.Add($"body2D 0x{sceneId:X8}");
+                Calls.Add($"body2D {scene.Id}");
                 Created2D.Add(body);
                 BodyHandle handle = World2D.CreateBody(body);
                 Track(bodies2D, entity, handle);
@@ -799,15 +826,15 @@ namespace Fomoxa.Networking.Standalone.Tests
                 }
             }
 
-            public StaticGroup AddStatic(uint sceneId, IReadOnlyList<ColliderDesc> colliders) => throw new NotSupportedException();
+            public StaticGroup AddStatic(NetworkScene scene, IReadOnlyList<ColliderDesc> colliders) => throw new NotSupportedException();
 
-            public StaticGroup AddStatic2D(uint sceneId, IReadOnlyList<ColliderDesc2D> colliders) => throw new NotSupportedException();
+            public StaticGroup AddStatic2D(NetworkScene scene, IReadOnlyList<ColliderDesc2D> colliders) => throw new NotSupportedException();
 
             public void RemoveStatic(StaticGroup group) => throw new NotSupportedException();
 
-            public PhysicsBody AddBody(uint sceneId, in BodyDesc body) => throw new NotSupportedException();
+            public PhysicsBody AddBody(NetworkScene scene, in BodyDesc body) => throw new NotSupportedException();
 
-            public PhysicsBody2D AddBody2D(uint sceneId, in BodyDesc2D body) => throw new NotSupportedException();
+            public PhysicsBody2D AddBody2D(NetworkScene scene, in BodyDesc2D body) => throw new NotSupportedException();
 
             public void RemoveBody(PhysicsBody body) => throw new NotSupportedException();
 

@@ -59,8 +59,6 @@ namespace Fomoxa.Networking.Standalone
 
         public NetworkScene Scene { get; set; }
 
-        public uint SceneId { get; set; }
-
         public bool DespawnWithOwner { get; set; } = true;
 
         public NetworkVisibility Visibility { get; set; } = NetworkVisibility.Rule;
@@ -206,13 +204,13 @@ namespace Fomoxa.Networking.Standalone
             ReadChildren();
             if (TryGetBody(out BodyDesc body))
             {
-                Body = physics.AddBody(this, SceneId, new BodyDesc(body.Kind, body.Colliders, at, facing, body.Mass, body.Motion));
+                Body = physics.AddBody(this, Scene, new BodyDesc(body.Kind, body.Colliders, at, facing, body.Mass, body.Motion));
                 bodies.Add(Body);
             }
 
             if (TryGetBody2D(out BodyDesc2D body2D))
             {
-                Body2D = physics.AddBody2D(this, SceneId, new BodyDesc2D(body2D.Kind, body2D.Colliders, new Vector2(at.X, at.Y), angle, body2D.Mass, body2D.Motion));
+                Body2D = physics.AddBody2D(this, Scene, new BodyDesc2D(body2D.Kind, body2D.Colliders, new Vector2(at.X, at.Y), angle, body2D.Mass, body2D.Motion));
                 bodies2D.Add(Body2D);
             }
 
@@ -221,7 +219,7 @@ namespace Fomoxa.Networking.Standalone
                 BodyDesc described = child.Body;
                 Vector3 childPosition = at + Vector3.Transform(child.LocalPosition, facing);
                 Quaternion childRotation = Quaternion.Normalize(facing * child.LocalRotation);
-                PhysicsBody created = physics.AddBody(this, SceneId, new BodyDesc(described.Kind, described.Colliders, childPosition, childRotation, described.Mass, described.Motion));
+                PhysicsBody created = physics.AddBody(this, Scene, new BodyDesc(described.Kind, described.Colliders, childPosition, childRotation, described.Mass, described.Motion));
                 childBodies.Add(created);
                 bodies.Add(created);
             }
@@ -230,7 +228,7 @@ namespace Fomoxa.Networking.Standalone
             {
                 BodyDesc2D described = child.Body;
                 Vector2 childPosition = new Vector2(at.X, at.Y) + Rotate(child.LocalPosition, angle);
-                PhysicsBody2D created = physics.AddBody2D(this, SceneId, new BodyDesc2D(described.Kind, described.Colliders, childPosition, angle + child.LocalRotation, described.Mass, described.Motion));
+                PhysicsBody2D created = physics.AddBody2D(this, Scene, new BodyDesc2D(described.Kind, described.Colliders, childPosition, angle + child.LocalRotation, described.Mass, described.Motion));
                 childBodies2D.Add(created);
                 bodies2D.Add(created);
             }

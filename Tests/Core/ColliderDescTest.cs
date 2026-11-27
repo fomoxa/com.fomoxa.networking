@@ -164,12 +164,12 @@ namespace Fomoxa.Networking.Tests
         [Test]
         public void AStaticGroupIsValidOnceABackendGaveItAnId()
         {
-            var group = new StaticGroup(0x10, 3, 12, 4);
+            var group = new StaticGroup(new NetworkScene(0x10), 3, 12, 4);
 
             Assert.IsTrue(group.IsValid);
             Assert.IsFalse(default(StaticGroup).IsValid);
-            Assert.AreEqual(new StaticGroup(0x10, 3, 12, 4), group);
-            Assert.AreNotEqual(new StaticGroup(0x10, 4, 12, 4), group);
+            Assert.AreEqual(new StaticGroup(new NetworkScene(0x10), 3, 12, 4), group);
+            Assert.AreNotEqual(new StaticGroup(new NetworkScene(0x10), 4, 12, 4), group);
         }
     }
 }

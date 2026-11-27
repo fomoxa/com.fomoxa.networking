@@ -99,7 +99,7 @@ namespace Fomoxa.Unity
 
         internal OwnSceneWorlds OwnWorlds => ownWorlds;
 
-        internal bool StepsOwnWorlds => physics != null && physics.Backend == PhysicsBackend.Rigidbody && !physics.Simulates;
+        internal bool StepsOwnWorlds => physics != null && !(physics.Backend == PhysicsBackend.Rigidbody && physics.Simulates);
 
         internal NetworkPrefabList CollectedPrefabs
         {

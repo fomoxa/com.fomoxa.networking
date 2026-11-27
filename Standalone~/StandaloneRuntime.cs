@@ -43,7 +43,7 @@ namespace Fomoxa.Networking.Standalone
 
             foreach (SceneFile file in boot)
             {
-                physics?.LoadScene(file);
+                physics?.LoadScene(default, file);
             }
 
             var clientEntities = new StandaloneClientEntityBackend(prefabs, physics);
@@ -55,7 +55,6 @@ namespace Fomoxa.Networking.Standalone
                 new StandaloneClientSceneHost(registry, scenes, behaviours, clientEntities, log, physics, boot),
                 new StandalonePredictionBackend(physics));
             var runtime = new NetworkRuntime(registry, settings, transport, backends, clock, log);
-            serverEntities.SceneIdOfScene = runtime.ServerManager.Scenes.SceneIdOf;
             if (physics != null)
             {
                 runtime.Physics = physics;
