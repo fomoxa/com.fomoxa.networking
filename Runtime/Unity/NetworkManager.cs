@@ -63,6 +63,9 @@ namespace Fomoxa.Unity
         private UnityPredictionBackend predictionBackend;
         private NetworkRuntime runtime;
         private PlayerLoopSystem.UpdateFunction frameEnd;
+        private PlayerLoopSystem.UpdateFunction ownFixedStep;
+        private PlayerLoopSystem.UpdateFunction ownFrameStep;
+        private readonly OwnSceneWorlds ownWorlds = new OwnSceneWorlds();
 
         public FomoxaRegistry Registry { get; set; } = FomoxaRegistry.Default;
 
@@ -93,6 +96,10 @@ namespace Fomoxa.Unity
         }
 
         internal NetworkPhysics Physics => physics;
+
+        internal OwnSceneWorlds OwnWorlds => ownWorlds;
+
+        internal bool StepsOwnWorlds => physics != null && physics.Backend == PhysicsBackend.Rigidbody && !physics.Simulates;
 
         internal NetworkPrefabList CollectedPrefabs
         {
@@ -165,11 +172,11 @@ namespace Fomoxa.Unity
             }
 
             TransportManager = new TransportManager(transport);
-            serverScenes = new UnityServerSceneHost(Scenes);
+            serverScenes = new UnityServerSceneHost(Scenes, ownWorlds);
             serverBackend = new UnityServerEntityBackend(this, Prefabs, serverScenes);
             clientBackend = new UnityClientEntityBackend(this, Prefabs);
             predictionBackend = new UnityPredictionBackend();
-            var backends = new NetworkBackends(serverBackend, serverScenes, clientBackend, new UnityClientSceneHost(Scenes, clientBackend), predictionBackend);
+            var backends = new NetworkBackends(serverBackend, serverScenes, clientBackend, new UnityClientSceneHost(Scenes, clientBackend, ownWorlds), predictionBackend);
             runtime = new NetworkRuntime(Registry, settings, TransportManager.Factory, backends, () => MonotonicClock.Now, UnityNetworkLog.Instance);
             ServerManager.ObserverRule = observerRule != null ? observerRule : null;
             if (authenticator != null)
@@ -209,6 +216,13 @@ namespace Fomoxa.Unity
             frameEnd = OnFrameEnd;
             NetworkPlayerLoop.InsertFirst(typeof(EarlyUpdate), frameStart);
             NetworkPlayerLoop.InsertLast(typeof(PostLateUpdate), frameEnd);
+            if (StepsOwnWorlds)
+            {
+                ownFixedStep = ownWorlds.StepFixed;
+                ownFrameStep = ownWorlds.StepFrame;
+                NetworkPlayerLoop.InsertLast(typeof(FixedUpdate), ownFixedStep);
+                NetworkPlayerLoop.InsertLast(typeof(Update), ownFrameStep);
+            }
         }
 
         private void OnDisable()
@@ -222,6 +236,13 @@ namespace Fomoxa.Unity
             NetworkPlayerLoop.Remove(frameEnd);
             frameStart = null;
             frameEnd = null;
+            if (ownFixedStep != null)
+            {
+                NetworkPlayerLoop.Remove(ownFixedStep);
+                NetworkPlayerLoop.Remove(ownFrameStep);
+                ownFixedStep = null;
+                ownFrameStep = null;
+            }
         }
 
         private void OnDestroy()

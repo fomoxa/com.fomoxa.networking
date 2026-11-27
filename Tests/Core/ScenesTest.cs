@@ -324,6 +324,29 @@ namespace Fomoxa.Networking.Tests
         }
 
         [Test]
+        public void TheClientReportsProgressOnlyForTheRunningLoadAndClampsIt()
+        {
+            var host = new Host();
+            Client client = host.Connect(manual: true);
+            host.Run(20);
+            var reports = new List<(NetworkScene, float)>();
+            client.Objects.OnSceneLoadProgress += (scene, progress) => reports.Add((scene, progress));
+            NetworkScene arena = host.Scenes.LoadGlobal(new[] { Arena })[0];
+            host.Run(10);
+
+            client.Scenes.ReportNext(0.25f);
+            client.Scenes.ReportNext(1.5f);
+            client.Scenes.ReportNext(-1f);
+            client.Scenes.ReportNext(float.NaN);
+            Action<float> finished = client.Scenes.LastProgress;
+            client.Scenes.CompleteNext();
+            host.Run(10);
+            finished(0.5f);
+
+            CollectionAssert.AreEqual(new[] { (arena, 0.25f), (arena, 1f), (arena, 0f), (arena, 0f) }, reports);
+        }
+
+        [Test]
         public void TheClientRunsSceneStepsInOrderAndAnUnloadDropsAPendingLoad()
         {
             var host = new Host();
@@ -782,6 +805,7 @@ namespace Fomoxa.Networking.Tests
             private readonly Dictionary<NetworkScene, uint> assets = new Dictionary<NetworkScene, uint>();
             private readonly List<Action> pending = new List<Action>();
             private readonly List<Action> failures = new List<Action>();
+            private readonly List<Action<float>> progresses = new List<Action<float>>();
 
             public FakeSceneHost(List<string> log)
             {
@@ -790,7 +814,9 @@ namespace Fomoxa.Networking.Tests
 
             public bool Manual { get; set; }
 
-            public bool TryLoad(NetworkScene scene, uint sceneId, ScenePhysics physics, Action loaded, Action failed)
+            public Action<float> LastProgress { get; private set; }
+
+            public bool TryLoad(NetworkScene scene, uint sceneId, ScenePhysics physics, Action<float> progress, Action loaded, Action failed)
             {
                 if (Unknown.Contains(sceneId))
                 {
@@ -799,11 +825,13 @@ namespace Fomoxa.Networking.Tests
 
                 assets[scene] = sceneId;
                 Physics.Add(physics);
+                LastProgress = progress;
                 log.Add($"load {sceneId:X}");
                 if (Manual)
                 {
                     pending.Add(loaded);
                     failures.Add(failed);
+                    progresses.Add(progress);
                 }
                 else
                 {
@@ -820,11 +848,14 @@ namespace Fomoxa.Networking.Tests
                 unloaded();
             }
 
+            public void ReportNext(float progress) => progresses[0](progress);
+
             public void CompleteNext()
             {
                 Action loaded = pending[0];
                 pending.RemoveAt(0);
                 failures.RemoveAt(0);
+                progresses.RemoveAt(0);
                 loaded();
             }
 
@@ -833,6 +864,7 @@ namespace Fomoxa.Networking.Tests
                 Action failed = failures[0];
                 pending.RemoveAt(0);
                 failures.RemoveAt(0);
+                progresses.RemoveAt(0);
                 failed();
             }
         }

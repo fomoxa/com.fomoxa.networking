@@ -292,11 +292,11 @@ namespace Fomoxa.Networking
             EntityBackend.PrepareSceneObjects();
         }
 
-        private bool LoadScene(NetworkScene scene, uint sceneId, ScenePhysics physics, Action loaded, Action failed)
+        private bool LoadScene(NetworkScene scene, uint sceneId, ScenePhysics physics, Action<float> progress, Action loaded, Action failed)
         {
             if (!connectedLocally)
             {
-                return sceneHost.TryLoad(scene, sceneId, physics, loaded, failed);
+                return sceneHost.TryLoad(scene, sceneId, physics, progress, loaded, failed);
             }
 
             if (serverManager.SceneContent.IsLoaded(scene))
@@ -495,7 +495,7 @@ namespace Fomoxa.Networking
                 this.owner = owner;
             }
 
-            public bool TryLoad(NetworkScene scene, uint sceneId, ScenePhysics physics, Action loaded, Action failed) => owner.LoadScene(scene, sceneId, physics, loaded, failed);
+            public bool TryLoad(NetworkScene scene, uint sceneId, ScenePhysics physics, Action<float> progress, Action loaded, Action failed) => owner.LoadScene(scene, sceneId, physics, progress, loaded, failed);
 
             public void Unload(NetworkScene scene, Action unloaded) => owner.UnloadScene(scene, unloaded);
         }

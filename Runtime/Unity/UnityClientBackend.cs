@@ -28,6 +28,9 @@ namespace Fomoxa.Unity
 
         public bool TryGetScene(NetworkScene networkScene, out Scene scene) => clientScenes.TryGetValue(networkScene, out scene);
 
+        public NetworkScene SceneOf(Scene scene) =>
+            scene.IsValid() && instancesByScene.TryGetValue(scene, out NetworkScene networkScene) ? networkScene : default;
+
         public void AddScene(NetworkScene networkScene, Scene scene)
         {
             clientScenes[networkScene] = scene;
@@ -227,14 +230,16 @@ namespace Fomoxa.Unity
         private readonly SceneRegistry registry;
         private readonly UnityClientEntityBackend entities;
         private readonly Dictionary<NetworkScene, ISceneLoader> loaders = new Dictionary<NetworkScene, ISceneLoader>();
+        private readonly OwnSceneWorlds ownWorlds;
 
-        public UnityClientSceneHost(SceneRegistry registry, UnityClientEntityBackend entities)
+        public UnityClientSceneHost(SceneRegistry registry, UnityClientEntityBackend entities, OwnSceneWorlds ownWorlds)
         {
             this.registry = registry;
             this.entities = entities;
+            this.ownWorlds = ownWorlds;
         }
 
-        public bool TryLoad(NetworkScene networkScene, uint sceneId, ScenePhysics physics, Action loaded, Action failed)
+        public bool TryLoad(NetworkScene networkScene, uint sceneId, ScenePhysics physics, Action<float> progress, Action loaded, Action failed)
         {
             if (!registry.TryGet(sceneId, out ISceneLoader loader))
             {
@@ -242,10 +247,17 @@ namespace Fomoxa.Unity
             }
 
             loader.Load(
+                SceneLoadRequest.Of(networkScene, sceneId, physics),
+                progress,
                 scene =>
                 {
                     loaders[networkScene] = loader;
                     entities.AddScene(networkScene, scene);
+                    if (physics == ScenePhysics.Own)
+                    {
+                        ownWorlds.Add(scene);
+                    }
+
                     loaded();
                 },
                 exception =>
@@ -264,6 +276,7 @@ namespace Fomoxa.Unity
                 return;
             }
 
+            ownWorlds.Remove(scene);
             loader.Unload(scene, unloaded);
         }
     }

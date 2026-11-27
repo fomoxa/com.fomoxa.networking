@@ -18,6 +18,12 @@ namespace Fomoxa.Networking
             remove => Tier.OnSceneLoadStarted -= value;
         }
 
+        public event Action<NetworkScene, float> OnLoadProgress
+        {
+            add => Tier.OnSceneLoadProgress += value;
+            remove => Tier.OnSceneLoadProgress -= value;
+        }
+
         public event Action<NetworkScene> OnLoaded
         {
             add => Tier.OnSceneLoaded += value;

@@ -71,6 +71,8 @@ namespace Fomoxa.Networking.Objects
 
         public event Action<NetworkScene, uint> OnSceneLoadStarted;
 
+        public event Action<NetworkScene, float> OnSceneLoadProgress;
+
         public event Action<NetworkScene> OnSceneLoaded;
 
         public event Action<NetworkScene> OnSceneUnloaded;
@@ -348,7 +350,7 @@ namespace Fomoxa.Networking.Objects
                     sceneRunning = step;
                     SceneRef sceneRef = step.Ref;
                     OnSceneLoadStarted?.Invoke(scene, sceneRef.SceneId);
-                    if (!sceneHost.TryLoad(scene, sceneRef.SceneId, (ScenePhysics)sceneRef.Physics, () => FinishLoad(sceneRef), () => FailLoad(scene)))
+                    if (!sceneHost.TryLoad(scene, sceneRef.SceneId, (ScenePhysics)sceneRef.Physics, progress => ReportProgress(scene, progress), () => FinishLoad(sceneRef), () => FailLoad(scene)))
                     {
                         FailLoad(scene);
                         return;
@@ -361,6 +363,16 @@ namespace Fomoxa.Networking.Objects
                     sceneHost.Unload(scene, () => FinishUnload(scene));
                 }
             }
+        }
+
+        private void ReportProgress(NetworkScene scene, float progress)
+        {
+            if (!sceneBusy || !sceneRunning.Load || sceneRunning.Scene != scene)
+            {
+                return;
+            }
+
+            OnSceneLoadProgress?.Invoke(scene, float.IsNaN(progress) ? 0f : Math.Clamp(progress, 0f, 1f));
         }
 
         private void FinishLoad(SceneRef sceneRef)

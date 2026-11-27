@@ -313,6 +313,116 @@ namespace Fomoxa.Unity.Tests
             Assert.AreEqual(1, loaders[server].Closed.Count);
         }
 
+        [Test]
+        public void TheLoaderGetsTheInstanceAndItsPhysicsModeOnBothSides()
+        {
+            NetworkManager client = Connect();
+
+            NetworkScene arena = server.ServerManager.Scenes.LoadGlobal(new[] { Arena })[0];
+            NetworkScene room = server.ServerManager.Scenes.Load(Room, new[] { PeerIdOf(client) }, ScenePhysics.Own);
+            RunFrames(5);
+
+            const LocalPhysicsMode Own = LocalPhysicsMode.Physics3D | LocalPhysicsMode.Physics2D;
+            foreach (NetworkManager manager in new[] { server, client })
+            {
+                List<SceneLoadRequest> requests = loaders[manager].Requests;
+                Assert.AreEqual(2, requests.Count);
+                Assert.AreEqual((arena, Arena, LocalPhysicsMode.None), (requests[0].Scene, requests[0].SceneId, requests[0].Physics));
+                Assert.AreEqual((room, Room, Own), (requests[1].Scene, requests[1].SceneId, requests[1].Physics));
+            }
+        }
+
+        [Test]
+        public void TheClientReportsTheProgressOfItsLoader()
+        {
+            NetworkManager client = Connect();
+            loaders[server].Progress = new[] { 0.5f };
+            loaders[client].Progress = new[] { 0.25f, 0.75f };
+            var reports = new List<(NetworkScene, float)>();
+            client.ClientManager.Scenes.OnLoadProgress += (scene, progress) => reports.Add((scene, progress));
+
+            NetworkScene arena = server.ServerManager.Scenes.LoadGlobal(new[] { Arena })[0];
+            RunFrames(5);
+
+            CollectionAssert.AreEqual(new[] { (arena, 0.25f), (arena, 0.75f) }, reports);
+        }
+
+        [Test]
+        public void TryGetNetworkSceneFindsTheInstanceOfAUnitySceneOnBothSides()
+        {
+            NetworkManager client = Connect();
+            NetworkScene arena = server.ServerManager.Scenes.LoadGlobal(new[] { Arena })[0];
+            RunFrames(5);
+            server.ServerManager.Scenes.TryGetScene(arena, out Scene serverScene);
+            client.ClientManager.Scenes.TryGetScene(arena, out Scene clientScene);
+
+            Assert.IsTrue(server.ServerManager.Scenes.TryGetNetworkScene(serverScene, out NetworkScene onServer));
+            Assert.AreEqual(arena, onServer);
+            Assert.IsTrue(client.ClientManager.Scenes.TryGetNetworkScene(clientScene, out NetworkScene onClient));
+            Assert.AreEqual(arena, onClient);
+            Assert.IsFalse(server.ServerManager.Scenes.TryGetNetworkScene(clientScene, out NetworkScene none));
+            Assert.AreEqual(default(NetworkScene), none);
+            Assert.IsFalse(client.ClientManager.Scenes.TryGetNetworkScene(network.gameObject.scene, out _));
+        }
+
+        [Test]
+        public void TheHostClientSeesEveryInstanceThroughTheServer()
+        {
+            server.ClientManager.StartConnection("unused.invalid", 1);
+            RunFrames(20);
+            ulong hostPeer = PeerIdOf(server);
+
+            NetworkScene red = server.ServerManager.Scenes.Load(Room, new[] { hostPeer }, ScenePhysics.Own);
+            NetworkScene blue = server.ServerManager.Scenes.Load(Room, new[] { hostPeer }, ScenePhysics.Own);
+            RunFrames(5);
+
+            Assert.AreEqual(2, loaders[server].Scenes.Count);
+            ClientScenes scenes = server.ClientManager.Scenes;
+            Assert.IsTrue(scenes.TryGetScene(red, out Scene redScene));
+            Assert.IsTrue(scenes.TryGetScene(blue, out Scene blueScene));
+            Assert.AreNotEqual(redScene, blueScene);
+            Assert.IsTrue(scenes.TryGetNetworkScene(blueScene, out NetworkScene found));
+            Assert.AreEqual(blue, found);
+            Assert.IsTrue(server.ServerManager.Scenes.HasLoaded(hostPeer, red));
+            Assert.IsTrue(server.ServerManager.Scenes.HasLoaded(hostPeer, blue));
+            NetworkObject redCrate = SceneObjectIn(redScene);
+            NetworkObject blueCrate = SceneObjectIn(blueScene);
+            Assert.AreSame(redCrate, server.ClientManager.Spawned[redCrate.ObjectId]);
+            Assert.AreSame(blueCrate, server.ClientManager.Spawned[blueCrate.ObjectId]);
+            Assert.AreEqual(2, server.OwnWorlds.Count);
+        }
+
+        [Test]
+        public void ASecondSharedInstanceOfOneSceneThrows()
+        {
+            NetworkManager client = Connect();
+            server.ServerManager.Scenes.Load(Room, new[] { PeerIdOf(client) });
+
+            Assert.Throws<ArgumentException>(() => server.ServerManager.Scenes.Load(Room, new[] { PeerIdOf(client) }));
+            Assert.DoesNotThrow(() => server.ServerManager.Scenes.Load(Room, new[] { PeerIdOf(client) }, ScenePhysics.Own));
+        }
+
+        [Test]
+        public void OwnInstancesAreSteppedByTheManagerWhenRigidbodyPhysicsDoesNotSimulate()
+        {
+            NetworkManager client = Connect();
+            Assert.IsTrue(server.StepsOwnWorlds);
+
+            NetworkScene arena = server.ServerManager.Scenes.LoadGlobal(new[] { Arena })[0];
+            NetworkScene room = server.ServerManager.Scenes.Load(Room, new[] { PeerIdOf(client) }, ScenePhysics.Own);
+            RunFrames(5);
+
+            Assert.AreEqual(1, server.OwnWorlds.Count);
+            Assert.AreEqual(1, client.OwnWorlds.Count);
+
+            server.ServerManager.Scenes.Unload(room);
+            RunFrames(5);
+
+            Assert.AreEqual(0, server.OwnWorlds.Count);
+            Assert.AreEqual(0, client.OwnWorlds.Count);
+            Assert.IsTrue(server.ServerManager.Scenes.Contains(arena));
+        }
+
         private static NetworkObject SceneObjectIn(Scene scene) =>
             scene.GetRootGameObjects().Select(root => root.GetComponent<NetworkObject>()).Single(networkObject => networkObject != null);
 
@@ -369,8 +479,11 @@ namespace Fomoxa.Unity.Tests
             public readonly List<Scene> Scenes = new List<Scene>();
             public readonly List<Scene> Closed = new List<Scene>();
             public readonly List<Action> Unloading = new List<Action>();
+            public readonly List<SceneLoadRequest> Requests = new List<SceneLoadRequest>();
 
             public bool Fail { get; set; }
+
+            public float[] Progress { get; set; } = Array.Empty<float>();
 
             public bool HoldUnloads { get; set; }
 
@@ -409,8 +522,14 @@ namespace Fomoxa.Unity.Tests
                     this.sceneId = sceneId;
                 }
 
-                public void Load(Action<Scene> loaded, Action<Exception> failed)
+                public void Load(SceneLoadRequest request, Action<float> progress, Action<Scene> loaded, Action<Exception> failed)
                 {
+                    owner.Requests.Add(request);
+                    foreach (float value in owner.Progress)
+                    {
+                        progress(value);
+                    }
+
                     if (owner.Fail)
                     {
                         failed(new InvalidOperationException("preview load failed"));

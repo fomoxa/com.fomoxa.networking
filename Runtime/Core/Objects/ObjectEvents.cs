@@ -16,7 +16,7 @@ namespace Fomoxa.Networking.Objects
 
     public interface ISceneHost
     {
-        bool TryLoad(NetworkScene scene, uint sceneId, ScenePhysics physics, Action loaded, Action failed);
+        bool TryLoad(NetworkScene scene, uint sceneId, ScenePhysics physics, Action<float> progress, Action loaded, Action failed);
 
         void Unload(NetworkScene scene, Action unloaded);
     }

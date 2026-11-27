@@ -75,38 +75,8 @@ namespace Fomoxa.Unity
                 this.path = path;
             }
 
-            public void Load(Action<Scene> loaded, Action<Exception> failed)
-            {
-                AsyncOperation operation;
-                try
-                {
-                    operation = SceneManager.LoadSceneAsync(path, LoadSceneMode.Additive);
-                }
-                catch (Exception exception)
-                {
-                    failed(exception);
-                    return;
-                }
-
-                if (operation == null)
-                {
-                    failed(new InvalidOperationException($"scene {path} could not be loaded; it is not in the build"));
-                    return;
-                }
-
-                operation.completed += _ =>
-                {
-                    Scene scene = SceneManager.GetSceneByPath(path);
-                    if (scene.IsValid() && scene.isLoaded)
-                    {
-                        loaded(scene);
-                    }
-                    else
-                    {
-                        failed(new InvalidOperationException($"scene {path} was not found after loading"));
-                    }
-                };
-            }
+            public void Load(SceneLoadRequest request, Action<float> progress, Action<Scene> loaded, Action<Exception> failed) =>
+                BuildSceneLoads.Start(path, request.Physics, progress, loaded, failed);
 
             public void Unload(Scene scene, Action unloaded)
             {

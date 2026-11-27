@@ -171,7 +171,7 @@ namespace Fomoxa.Networking.Standalone
             }
         }
 
-        public bool TryLoad(NetworkScene scene, uint sceneId, ScenePhysics scenePhysics, Action loaded, Action failed)
+        public bool TryLoad(NetworkScene scene, uint sceneId, ScenePhysics scenePhysics, Action<float> progress, Action loaded, Action failed)
         {
             if (!files.Knows(sceneId))
             {

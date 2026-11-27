@@ -1,4 +1,5 @@
 using System;
+using Fomoxa.Networking;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -48,7 +49,7 @@ namespace Fomoxa.Unity.Tests
             Exception failure = null;
             bool loaded = false;
 
-            loader.Load(scene => loaded = true, exception => failure = exception);
+            loader.Load(new SceneLoadRequest(new NetworkScene(1), 0x31, LocalPhysicsMode.None), progress => { }, scene => loaded = true, exception => failure = exception);
 
             Assert.IsFalse(loaded);
             Assert.IsNotNull(failure);
@@ -57,7 +58,7 @@ namespace Fomoxa.Unity.Tests
 
         private sealed class NoLoader : ISceneLoader
         {
-            public void Load(Action<Scene> loaded, Action<Exception> failed)
+            public void Load(SceneLoadRequest request, Action<float> progress, Action<Scene> loaded, Action<Exception> failed)
             {
             }
 

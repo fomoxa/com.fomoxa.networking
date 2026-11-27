@@ -82,10 +82,12 @@ namespace Fomoxa.Unity
         private readonly Dictionary<NetworkScene, LoadedScene> scenes = new Dictionary<NetworkScene, LoadedScene>();
         private readonly Dictionary<Scene, NetworkScene> instancesByScene = new Dictionary<Scene, NetworkScene>();
         private readonly HashSet<Scene> unloadingScenes = new HashSet<Scene>();
+        private readonly OwnSceneWorlds ownWorlds;
 
-        public UnityServerSceneHost(SceneRegistry registry)
+        public UnityServerSceneHost(SceneRegistry registry, OwnSceneWorlds ownWorlds)
         {
             this.registry = registry;
+            this.ownWorlds = ownWorlds;
         }
 
         public Func<IReadOnlyList<NetworkObject>> FindSceneObjects { get; set; } = SceneObjects.InLoadedScenes;
@@ -110,7 +112,7 @@ namespace Fomoxa.Unity
                 return false;
             }
 
-            loader.Load(scene => Arrive(networkScene, scene, loader, accept, loaded), failed);
+            loader.Load(SceneLoadRequest.Of(networkScene, sceneId, physics), IgnoreProgress, scene => Arrive(networkScene, scene, physics, loader, accept, loaded), failed);
             return true;
         }
 
@@ -124,6 +126,7 @@ namespace Fomoxa.Unity
 
             Scene scene = loaded.Scene;
             instancesByScene.Remove(scene);
+            ownWorlds.Remove(scene);
             unloadingScenes.Add(scene);
             loaded.Loader.Unload(scene, () =>
             {
@@ -167,7 +170,11 @@ namespace Fomoxa.Unity
 
         public bool IsUnloading(Scene scene) => unloadingScenes.Contains(scene);
 
-        private void Arrive(NetworkScene networkScene, Scene scene, ISceneLoader loader, Func<bool> accept, Action loaded)
+        private static void IgnoreProgress(float progress)
+        {
+        }
+
+        private void Arrive(NetworkScene networkScene, Scene scene, ScenePhysics physics, ISceneLoader loader, Func<bool> accept, Action loaded)
         {
             if (!accept())
             {
@@ -177,6 +184,11 @@ namespace Fomoxa.Unity
 
             scenes.Add(networkScene, new LoadedScene(scene, loader));
             instancesByScene[scene] = networkScene;
+            if (physics == ScenePhysics.Own)
+            {
+                ownWorlds.Add(scene);
+            }
+
             loaded();
         }
 

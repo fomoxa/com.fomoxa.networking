@@ -48,7 +48,7 @@ namespace Fomoxa.Unity.Tests
             NetworkObject inScene = Create("InScene");
             SceneManager.MoveGameObjectToScene(inScene.gameObject, scene);
             NetworkObject elsewhere = Create("Elsewhere");
-            var host = new UnityServerSceneHost(registry)
+            var host = new UnityServerSceneHost(registry, new OwnSceneWorlds())
             {
                 FindSceneObjects = () => new List<NetworkObject> { inScene, elsewhere },
             };
@@ -72,14 +72,18 @@ namespace Fomoxa.Unity.Tests
         {
             var registry = new SceneRegistry();
             registry.Register(SceneId, new HeldLoader(scene));
-            var unityHost = new UnityServerSceneHost(registry);
+            var unityHost = new UnityServerSceneHost(registry, new OwnSceneWorlds());
             unityHost.TryLoad(Instance, SceneId, ScenePhysics.Shared, () => true, () => { }, exception => { });
 
             Assert.IsTrue(Server(unityHost).Scenes.TryGetScene(Instance, out Scene found));
             Assert.AreEqual(scene, found);
             Assert.AreEqual(Instance, unityHost.SceneOf(scene));
+            Assert.IsTrue(Server(unityHost).Scenes.TryGetNetworkScene(scene, out NetworkScene instance));
+            Assert.AreEqual(Instance, instance);
             Assert.IsFalse(Server(new OtherHost()).Scenes.TryGetScene(Instance, out Scene none));
             Assert.AreEqual(default(Scene), none);
+            Assert.IsFalse(Server(new OtherHost()).Scenes.TryGetNetworkScene(scene, out NetworkScene other));
+            Assert.AreEqual(default(NetworkScene), other);
         }
 
         private static ServerManager Server(IServerSceneHost host)
@@ -121,7 +125,7 @@ namespace Fomoxa.Unity.Tests
                 this.scene = scene;
             }
 
-            public void Load(Action<Scene> loaded, Action<Exception> failed) => loaded(scene);
+            public void Load(SceneLoadRequest request, Action<float> progress, Action<Scene> loaded, Action<Exception> failed) => loaded(scene);
 
             public void Unload(Scene unloading, Action done) => unloaded = done;
 
