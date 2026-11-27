@@ -22,6 +22,7 @@ namespace Fomoxa.Networking.Standalone.Tests
         private const uint RagdollPrefabId = 0x0000_0B03;
         private const uint RagdollFingerprint = 0x0000_0BA3;
         private const uint ArenaSceneId = 0x00A1_E7A0;
+        private const ulong CrateId = ((ulong)ArenaSceneId << 32) | 21;
         private const double FrameSeconds = 1.0 / 30;
         private static readonly BodyMotion2D CrateMotion = new BodyMotion2D(BodyLocks2D.Rotation, 1.5f, 0.25f, 0.5f);
 
@@ -58,7 +59,7 @@ namespace Fomoxa.Networking.Standalone.Tests
         {
             var file = new SceneFile { SceneId = ArenaSceneId };
             file.Colliders.Add(SceneFileGeometry.ToFile(new ColliderDesc(BodyShape.Box(Vector3.One), Vector3.Zero, Quaternion.Identity, ColliderMaterial.Default, 0, false)));
-            file.Objects.Add(Crate(21, new Vector2(4f, 0f), 0.5f));
+            file.Objects.Add(Crate(CrateId, new Vector2(4f, 0f), 0.5f));
             files.Add(file);
             Connect();
 
@@ -68,8 +69,8 @@ namespace Fomoxa.Networking.Standalone.Tests
             Assert.AreEqual(1, serverPhysics.Loaded.Count);
             Assert.AreEqual(1, serverPhysics.Loaded[0].Colliders.Count);
             Assert.AreEqual(1, clientPhysics.Loaded.Count);
-            var onServer = (StandaloneEntity)server.ServerManager.Spawned[FindObjectId(server, 21)];
-            var onClient = (StandaloneEntity)client.ClientManager.Spawned[FindObjectId(server, 21)];
+            var onServer = (StandaloneEntity)server.ServerManager.Spawned[FindObjectId(server, CrateId)];
+            var onClient = (StandaloneEntity)client.ClientManager.Spawned[FindObjectId(server, CrateId)];
             Assert.IsTrue(onServer.Body2D.IsValid);
             Assert.IsTrue(onClient.Body2D.IsValid);
             Assert.AreEqual(0.5f, serverPhysics.Created2D[0].Rotation);
@@ -138,13 +139,13 @@ namespace Fomoxa.Networking.Standalone.Tests
         public void UnloadingASceneUnloadsItsGeometryAndTheBodiesOfItsObjects()
         {
             var file = new SceneFile { SceneId = ArenaSceneId };
-            file.Objects.Add(Crate(21, Vector2.Zero, 0f));
+            file.Objects.Add(Crate(CrateId, Vector2.Zero, 0f));
             files.Add(file);
             Connect();
-            server.ServerManager.Scenes.LoadGlobal(new[] { ArenaSceneId });
+            IReadOnlyList<NetworkScene> arena = server.ServerManager.Scenes.LoadGlobal(new[] { ArenaSceneId });
             Run(10);
 
-            server.ServerManager.Scenes.UnloadGlobal(new[] { ArenaSceneId });
+            server.ServerManager.Scenes.UnloadGlobal(arena);
             Run(10);
 
             CollectionAssert.Contains(serverPhysics.Calls, $"unload 0x{ArenaSceneId:X8}");
@@ -184,7 +185,7 @@ namespace Fomoxa.Networking.Standalone.Tests
         public void ASceneObjectGetsTheChildBodiesOfItsFileAtTheirPoseInTheEntity()
         {
             var file = new SceneFile { SceneId = ArenaSceneId };
-            SceneFileObject crate = Crate(21, new Vector2(4f, 0f), MathF.PI / 2f);
+            SceneFileObject crate = Crate(CrateId, new Vector2(4f, 0f), MathF.PI / 2f);
             crate.ChildBodies2D.Add(new SceneFileChildBody2D
             {
                 PositionX = 1f,
@@ -204,7 +205,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             server.ServerManager.Scenes.LoadGlobal(new[] { ArenaSceneId });
             Run(10);
 
-            var onServer = (StandaloneEntity)server.ServerManager.Spawned[FindObjectId(server, 21)];
+            var onServer = (StandaloneEntity)server.ServerManager.Spawned[FindObjectId(server, CrateId)];
             Assert.AreEqual(2, onServer.Bodies2D.Count);
             Assert.AreEqual(onServer.Body2D, onServer.Bodies2D[0]);
             Assert.AreEqual(4f, onServer.Bodies2D[1].Position.X, 1e-5f);
@@ -213,7 +214,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             Assert.AreEqual(1, onServer.Bodies.Count);
             AssertNear(new Vector3(2f, 0f, 0f), onServer.Bodies[0].Position);
             Assert.AreEqual(2f, serverPhysics.Created2D[1].Mass);
-            var onClient = (StandaloneEntity)client.ClientManager.Spawned[FindObjectId(server, 21)];
+            var onClient = (StandaloneEntity)client.ClientManager.Spawned[FindObjectId(server, CrateId)];
             Assert.AreEqual(2, onClient.Bodies2D.Count);
         }
 

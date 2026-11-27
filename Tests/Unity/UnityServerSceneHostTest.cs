@@ -16,6 +16,7 @@ namespace Fomoxa.Unity.Tests
     public sealed class UnityServerSceneHostTest
     {
         private const uint SceneId = 0x51;
+        private static readonly NetworkScene Instance = new NetworkScene(1);
 
         private readonly List<GameObject> created = new List<GameObject>();
         private Scene scene;
@@ -51,8 +52,8 @@ namespace Fomoxa.Unity.Tests
             {
                 FindSceneObjects = () => new List<NetworkObject> { inScene, elsewhere },
             };
-            host.TryLoad(SceneId, () => true, () => { }, exception => { });
-            host.Unload(SceneId, () => { });
+            host.TryLoad(Instance, SceneId, ScenePhysics.Shared, () => true, () => { }, exception => { });
+            host.Unload(Instance, () => { });
 
             var found = new List<INetworkEntity>();
             host.PresentSceneObjects(found);
@@ -72,11 +73,12 @@ namespace Fomoxa.Unity.Tests
             var registry = new SceneRegistry();
             registry.Register(SceneId, new HeldLoader(scene));
             var unityHost = new UnityServerSceneHost(registry);
-            unityHost.TryLoad(SceneId, () => true, () => { }, exception => { });
+            unityHost.TryLoad(Instance, SceneId, ScenePhysics.Shared, () => true, () => { }, exception => { });
 
-            Assert.IsTrue(Server(unityHost).Scenes.TryGetScene(SceneId, out Scene found));
+            Assert.IsTrue(Server(unityHost).Scenes.TryGetScene(Instance, out Scene found));
             Assert.AreEqual(scene, found);
-            Assert.IsFalse(Server(new OtherHost()).Scenes.TryGetScene(SceneId, out Scene none));
+            Assert.AreEqual(Instance, unityHost.SceneOf(scene));
+            Assert.IsFalse(Server(new OtherHost()).Scenes.TryGetScene(Instance, out Scene none));
             Assert.AreEqual(default(Scene), none);
         }
 
@@ -128,15 +130,15 @@ namespace Fomoxa.Unity.Tests
 
         private sealed class OtherHost : IServerSceneHost
         {
-            public bool TryLoad(uint sceneId, Func<bool> accept, Action loaded, Action<Exception> failed) => false;
+            public bool TryLoad(NetworkScene networkScene, uint sceneId, ScenePhysics physics, Func<bool> accept, Action loaded, Action<Exception> failed) => false;
 
-            public void Unload(uint sceneId, Action unloaded) => unloaded();
+            public void Unload(NetworkScene networkScene, Action unloaded) => unloaded();
 
-            public void SceneObjectsOf(uint sceneId, List<INetworkEntity> found)
+            public void SceneObjectsOf(NetworkScene networkScene, List<INetworkEntity> found)
             {
             }
 
-            public bool Holds(uint sceneId, INetworkEntity entity) => false;
+            public bool Holds(NetworkScene networkScene, INetworkEntity entity) => false;
 
             public bool Knows(uint sceneId) => false;
 

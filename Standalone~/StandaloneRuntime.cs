@@ -47,13 +47,15 @@ namespace Fomoxa.Networking.Standalone
             }
 
             var clientEntities = new StandaloneClientEntityBackend(prefabs, physics);
+            var serverEntities = new StandaloneServerEntityBackend(prefabs, physics);
             var backends = new NetworkBackends(
-                new StandaloneServerEntityBackend(prefabs, physics, boot),
+                serverEntities,
                 new StandaloneServerSceneHost(registry, scenes, behaviours, physics, boot),
                 clientEntities,
                 new StandaloneClientSceneHost(registry, scenes, behaviours, clientEntities, log, physics, boot),
                 new StandalonePredictionBackend(physics));
             var runtime = new NetworkRuntime(registry, settings, transport, backends, clock, log);
+            serverEntities.SceneIdOfScene = runtime.ServerManager.Scenes.SceneIdOf;
             if (physics != null)
             {
                 runtime.Physics = physics;

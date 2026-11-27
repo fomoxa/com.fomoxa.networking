@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using BundleFixture;
 using Fomoxa.Net;
+using Fomoxa.Networking;
 using Fomoxa.Networking.Sessions;
 using Fomoxa.Unity.Tests.Support;
 using NUnit.Framework;
@@ -72,29 +73,32 @@ namespace Fomoxa.Unity.Tests
         public void AGlobalSceneLoadsOnBothSidesAndItsSceneObjectsReachTheClient()
         {
             NetworkManager client = Connect();
-            var loaded = new List<uint>();
+            var loaded = new List<NetworkScene>();
             server.ServerManager.Scenes.OnLoaded += loaded.Add;
 
-            server.ServerManager.Scenes.LoadGlobal(new[] { Arena });
+            NetworkScene arena = server.ServerManager.Scenes.LoadGlobal(new[] { Arena })[0];
             RunFrames(5);
 
-            Assert.IsTrue(server.ServerManager.Scenes.TryGetScene(Arena, out Scene serverScene));
+            Assert.IsTrue(server.ServerManager.Scenes.TryGetScene(arena, out Scene serverScene));
             NetworkObject onServer = SceneObjectIn(serverScene);
             Assert.IsTrue(onServer.IsSpawned);
-            CollectionAssert.AreEqual(new[] { Arena }, loaded);
+            CollectionAssert.AreEqual(new[] { arena }, loaded);
             NetworkObject onClient = (NetworkObject)client.ClientManager.Spawned[onServer.ObjectId];
             Assert.AreSame(SceneObjectIn(loaders[client].Scenes.Single()), onClient);
             Assert.IsTrue(onClient.gameObject.activeSelf);
-            Assert.IsTrue(server.ServerManager.Scenes.HasLoaded(PeerIdOf(client), Arena));
+            Assert.IsTrue(server.ServerManager.Scenes.HasLoaded(PeerIdOf(client), arena));
+            Assert.IsTrue(client.ClientManager.Scenes.TryGetScene(arena, out Scene clientScene));
+            Assert.AreEqual(loaders[client].Scenes.Single(), clientScene);
+            Assert.AreEqual(Arena, client.ClientManager.Scenes.SceneIdOf(arena));
         }
 
         [Test]
         public void APrefabInsideANetworkSceneArrivesInTheSameSceneOnTheClient()
         {
             NetworkManager client = Connect();
-            server.ServerManager.Scenes.LoadGlobal(new[] { Arena });
+            NetworkScene arena = server.ServerManager.Scenes.LoadGlobal(new[] { Arena })[0];
             RunFrames(5);
-            server.ServerManager.Scenes.TryGetScene(Arena, out Scene serverScene);
+            server.ServerManager.Scenes.TryGetScene(arena, out Scene serverScene);
             NetworkObject instance = UnityEngine.Object.Instantiate(prefab);
             SceneManager.MoveGameObjectToScene(instance.gameObject, serverScene);
 
@@ -108,42 +112,47 @@ namespace Fomoxa.Unity.Tests
         public void UnloadingAGlobalSceneDespawnsItsObjectsAndUnloadsBothSides()
         {
             NetworkManager client = Connect();
-            server.ServerManager.Scenes.LoadGlobal(new[] { Arena });
+            NetworkScene arena = server.ServerManager.Scenes.LoadGlobal(new[] { Arena })[0];
             RunFrames(5);
-            server.ServerManager.Scenes.TryGetScene(Arena, out Scene serverScene);
+            server.ServerManager.Scenes.TryGetScene(arena, out Scene serverScene);
             uint objectId = SceneObjectIn(serverScene).ObjectId;
             RecordingBehaviour.Log.Clear();
+            var unloaded = new List<NetworkScene>();
+            server.ServerManager.Scenes.OnUnloaded += unloaded.Add;
 
-            server.ServerManager.Scenes.UnloadGlobal(new[] { Arena });
+            server.ServerManager.Scenes.UnloadGlobal(new[] { arena });
             RunFrames(5);
 
             Assert.IsFalse(server.ServerManager.Spawned.ContainsKey(objectId));
             Assert.IsFalse(client.ClientManager.Spawned.ContainsKey(objectId));
-            Assert.IsFalse(server.ServerManager.Scenes.TryGetScene(Arena, out _));
+            Assert.IsFalse(server.ServerManager.Scenes.TryGetScene(arena, out _));
+            Assert.IsFalse(client.ClientManager.Scenes.TryGetScene(arena, out _));
             Assert.AreEqual(1, loaders[server].Closed.Count);
             Assert.AreEqual(1, loaders[client].Closed.Count);
+            CollectionAssert.AreEqual(new[] { arena }, unloaded);
             CollectionAssert.AreEquivalent(new[] { $"{objectId} StopServer", $"{objectId} StopClient" }, RecordingBehaviour.Log);
         }
 
         [Test]
-        public void LoadingASceneThatIsStillUnloadingWaitsForTheUnload()
+        public void ReplacingASharedSceneThatIsStillUnloadingWaitsForTheUnload()
         {
             NetworkManager client = Connect();
             loaders[server].HoldUnloads = true;
-            server.ServerManager.Scenes.LoadGlobal(new[] { Arena });
+            NetworkScene old = server.ServerManager.Scenes.LoadGlobal(new[] { Arena })[0];
             RunFrames(5);
 
-            server.ServerManager.Scenes.LoadGlobal(new[] { Arena }, replace: true);
+            NetworkScene fresh = server.ServerManager.Scenes.LoadGlobal(new[] { Arena }, replace: true)[0];
             RunFrames(5);
 
+            Assert.AreNotEqual(old, fresh);
             Assert.AreEqual(1, loaders[server].Scenes.Count);
-            Assert.IsFalse(server.ServerManager.Scenes.TryGetScene(Arena, out _));
+            Assert.IsFalse(server.ServerManager.Scenes.TryGetScene(fresh, out _));
 
             loaders[server].FinishUnloads();
             RunFrames(5);
 
             Assert.AreEqual(2, loaders[server].Scenes.Count);
-            Assert.IsTrue(server.ServerManager.Scenes.TryGetScene(Arena, out Scene reloaded));
+            Assert.IsTrue(server.ServerManager.Scenes.TryGetScene(fresh, out Scene reloaded));
             Assert.AreEqual(loaders[server].Scenes[1], reloaded);
             NetworkObject sceneObject = SceneObjectIn(reloaded);
             Assert.IsTrue(sceneObject.IsSpawned);
@@ -151,44 +160,45 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
-        public void UnloadingAgainBeforeTheUnloadFinishesCancelsTheReload()
+        public void ASharedReloadThatLeavesBeforeTheUnloadFinishesNeverLoads()
         {
             loaders[server].HoldUnloads = true;
-            server.ServerManager.Scenes.LoadGlobal(new[] { Arena });
+            NetworkScene first = server.ServerManager.Scenes.LoadGlobal(new[] { Arena })[0];
             RunFrames(3);
-            server.ServerManager.Scenes.UnloadGlobal(new[] { Arena });
-            server.ServerManager.Scenes.LoadGlobal(new[] { Arena });
-            server.ServerManager.Scenes.UnloadGlobal(new[] { Arena });
+            server.ServerManager.Scenes.UnloadGlobal(new[] { first });
+            NetworkScene second = server.ServerManager.Scenes.LoadGlobal(new[] { Arena })[0];
+            server.ServerManager.Scenes.UnloadGlobal(new[] { second });
 
             loaders[server].FinishUnloads();
             RunFrames(3);
 
             Assert.AreEqual(1, loaders[server].Scenes.Count);
-            Assert.IsFalse(server.ServerManager.Scenes.TryGetScene(Arena, out _));
+            Assert.IsFalse(server.ServerManager.Scenes.TryGetScene(first, out _));
+            Assert.IsFalse(server.ServerManager.Scenes.TryGetScene(second, out _));
         }
 
         [Test]
         public void ASceneMissingFromTheRegistryIsRefused()
         {
             Assert.Throws<ArgumentException>(() => server.ServerManager.Scenes.LoadGlobal(new[] { 0x5C00_0099u }));
-            Assert.Throws<ArgumentException>(() => server.ServerManager.Scenes.LoadForPeers(0x5C00_0099u, new ulong[0]));
-            Assert.IsFalse(server.ServerManager.Scenes.Contains(0x5C00_0099u));
+            Assert.Throws<ArgumentException>(() => server.ServerManager.Scenes.Load(0x5C00_0099u, new ulong[0]));
+            Assert.AreEqual(0, server.ServerManager.Scenes.InstancesOf(0x5C00_0099u).Count);
         }
 
         [Test]
         public void AServerLoadFailureIsReportedAndSpawnsNothing()
         {
             loaders[server].Fail = true;
-            var failures = new List<uint>();
-            server.ServerManager.Scenes.OnLoadFailed += (sceneId, exception) => failures.Add(sceneId);
+            var failures = new List<NetworkScene>();
+            server.ServerManager.Scenes.OnLoadFailed += (scene, exception) => failures.Add(scene);
             LogAssert.Expect(LogType.Exception, new Regex("preview load failed"));
 
-            server.ServerManager.Scenes.LoadGlobal(new[] { Arena });
+            NetworkScene arena = server.ServerManager.Scenes.LoadGlobal(new[] { Arena })[0];
             RunFrames(3);
 
-            CollectionAssert.AreEqual(new[] { Arena }, failures);
-            Assert.IsTrue(server.ServerManager.Scenes.Contains(Arena));
-            Assert.IsFalse(server.ServerManager.Scenes.TryGetScene(Arena, out _));
+            CollectionAssert.AreEqual(new[] { arena }, failures);
+            Assert.IsTrue(server.ServerManager.Scenes.Contains(arena));
+            Assert.IsFalse(server.ServerManager.Scenes.TryGetScene(arena, out _));
             Assert.AreEqual(0, server.ServerManager.Spawned.Count);
         }
 
@@ -219,9 +229,9 @@ namespace Fomoxa.Unity.Tests
         public void AStoppedServerUnloadsItsScenesAndARestartSkipsScenesStillUnloading()
         {
             loaders[server].HoldUnloads = true;
-            server.ServerManager.Scenes.LoadGlobal(new[] { Arena });
+            NetworkScene arena = server.ServerManager.Scenes.LoadGlobal(new[] { Arena })[0];
             RunFrames(3);
-            server.ServerManager.Scenes.TryGetScene(Arena, out Scene serverScene);
+            server.ServerManager.Scenes.TryGetScene(arena, out Scene serverScene);
             NetworkObject sceneObject = SceneObjectIn(serverScene);
 
             server.ServerManager.StopConnection();
@@ -244,14 +254,16 @@ namespace Fomoxa.Unity.Tests
             host.ClientManager.StartConnection("unused.invalid", 2);
             RunFrames(20);
 
-            host.ServerManager.Scenes.LoadGlobal(new[] { Arena });
+            NetworkScene arena = host.ServerManager.Scenes.LoadGlobal(new[] { Arena })[0];
             RunFrames(5);
 
-            host.ServerManager.Scenes.TryGetScene(Arena, out Scene scene);
+            host.ServerManager.Scenes.TryGetScene(arena, out Scene scene);
             NetworkObject shared = SceneObjectIn(scene);
             Assert.AreEqual(1, loaders[host].Scenes.Count);
             Assert.AreSame(shared, host.ClientManager.Spawned[shared.ObjectId]);
-            Assert.IsTrue(host.ServerManager.Scenes.HasLoaded(host.ClientManager.Objects.LocalPeerId, Arena));
+            Assert.IsTrue(host.ServerManager.Scenes.HasLoaded(host.ClientManager.Objects.LocalPeerId, arena));
+            Assert.IsTrue(host.ClientManager.Scenes.TryGetScene(arena, out Scene clientScene));
+            Assert.AreEqual(scene, clientScene);
         }
 
         [Test]
@@ -260,15 +272,45 @@ namespace Fomoxa.Unity.Tests
             NetworkManager member = Connect();
             NetworkManager other = Connect();
 
-            Assert.AreEqual(1, server.ServerManager.Scenes.LoadForPeers(Room, new[] { PeerIdOf(member) }));
+            NetworkScene room = server.ServerManager.Scenes.Load(Room, new[] { PeerIdOf(member) });
             RunFrames(5);
 
-            server.ServerManager.Scenes.TryGetScene(Room, out Scene serverScene);
+            server.ServerManager.Scenes.TryGetScene(room, out Scene serverScene);
             uint objectId = SceneObjectIn(serverScene).ObjectId;
             Assert.IsTrue(member.ClientManager.Spawned.ContainsKey(objectId));
             Assert.IsFalse(other.ClientManager.Spawned.ContainsKey(objectId));
             Assert.AreEqual(0, loaders[other].Scenes.Count);
-            CollectionAssert.AreEqual(new[] { PeerIdOf(member) }, server.ServerManager.Scenes.PeersOf(Room));
+            CollectionAssert.AreEqual(new[] { PeerIdOf(member) }, server.ServerManager.Scenes.PeersOf(room));
+        }
+
+        [Test]
+        public void TwoRoomsOfOneSceneHoldTheirOwnSceneObjects()
+        {
+            NetworkManager red = Connect();
+            NetworkManager blue = Connect();
+
+            NetworkScene redRoom = server.ServerManager.Scenes.Load(Room, new[] { PeerIdOf(red) }, ScenePhysics.Own);
+            NetworkScene blueRoom = server.ServerManager.Scenes.Load(Room, new[] { PeerIdOf(blue) }, ScenePhysics.Own);
+            RunFrames(5);
+
+            server.ServerManager.Scenes.TryGetScene(redRoom, out Scene redScene);
+            server.ServerManager.Scenes.TryGetScene(blueRoom, out Scene blueScene);
+            NetworkObject redCrate = SceneObjectIn(redScene);
+            NetworkObject blueCrate = SceneObjectIn(blueScene);
+            Assert.AreNotEqual(redScene, blueScene);
+            Assert.AreEqual(redCrate.SceneObjectId, blueCrate.SceneObjectId);
+            Assert.IsTrue(redCrate.IsSpawned && blueCrate.IsSpawned);
+            Assert.AreNotEqual(redCrate.ObjectId, blueCrate.ObjectId);
+            Assert.AreSame(SceneObjectIn(loaders[red].Scenes.Single()), red.ClientManager.Spawned[redCrate.ObjectId]);
+            Assert.IsFalse(red.ClientManager.Spawned.ContainsKey(blueCrate.ObjectId));
+            Assert.AreSame(SceneObjectIn(loaders[blue].Scenes.Single()), blue.ClientManager.Spawned[blueCrate.ObjectId]);
+
+            server.ServerManager.Scenes.Unload(redRoom);
+            RunFrames(5);
+
+            Assert.IsTrue(blueCrate.IsSpawned);
+            Assert.IsTrue(blue.ClientManager.Spawned.ContainsKey(blueCrate.ObjectId));
+            Assert.AreEqual(1, loaders[server].Closed.Count);
         }
 
         private static NetworkObject SceneObjectIn(Scene scene) =>

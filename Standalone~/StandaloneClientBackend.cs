@@ -10,8 +10,9 @@ namespace Fomoxa.Networking.Standalone
     internal sealed class StandaloneClientEntityBackend : IClientEntityBackend
     {
         private readonly StandalonePrefabs prefabs;
-        private readonly Dictionary<ulong, StandaloneEntity> sceneObjects = new Dictionary<ulong, StandaloneEntity>();
-        private readonly Dictionary<uint, List<StandaloneEntity>> scenes = new Dictionary<uint, List<StandaloneEntity>>();
+        private readonly Dictionary<(NetworkScene, ulong), StandaloneEntity> sceneObjects = new Dictionary<(NetworkScene, ulong), StandaloneEntity>();
+        private readonly Dictionary<NetworkScene, List<StandaloneEntity>> scenes = new Dictionary<NetworkScene, List<StandaloneEntity>>();
+        private readonly Dictionary<NetworkScene, uint> sceneIds = new Dictionary<NetworkScene, uint>();
 
         private readonly IPhysicsScenes physics;
 
@@ -41,7 +42,11 @@ namespace Fomoxa.Networking.Standalone
                 throw new InvalidOperationException($"the factory of prefab 0x{spawned.PrefabId:X8} returned an entity that is already spawned");
             }
 
-            instance.SceneId = spawned.SceneId;
+            instance.Scene = spawned.Scene;
+            if (spawned.Scene != default)
+            {
+                instance.SceneId = SceneIdOf(spawned.Scene);
+            }
             Place(instance, spawned);
             Attach(instance);
             return instance;
@@ -49,7 +54,7 @@ namespace Fomoxa.Networking.Standalone
 
         public SpawnResult PlaceSceneObject(in SpawnedObject spawned, out INetworkEntity entity)
         {
-            if (!sceneObjects.TryGetValue(spawned.SceneObjectId, out StandaloneEntity instance))
+            if (!sceneObjects.TryGetValue((spawned.Scene, spawned.SceneObjectId), out StandaloneEntity instance))
             {
                 entity = null;
                 return SpawnResult.UnknownSceneObject;
@@ -86,32 +91,45 @@ namespace Fomoxa.Networking.Standalone
         {
         }
 
-        public void AddScene(uint sceneId, List<StandaloneEntity> loaded)
+        public void AddBootScene(List<StandaloneEntity> loaded)
+        {
+            foreach (StandaloneEntity sceneObject in loaded)
+            {
+                sceneObjects.TryAdd((default, sceneObject.SceneObjectId), sceneObject);
+            }
+        }
+
+        public void AddScene(NetworkScene scene, uint sceneId, List<StandaloneEntity> loaded)
         {
             var added = new List<StandaloneEntity>(loaded.Count);
             foreach (StandaloneEntity sceneObject in loaded)
             {
-                if (sceneObjects.TryAdd(sceneObject.SceneObjectId, sceneObject))
+                sceneObject.Scene = scene;
+                if (sceneObjects.TryAdd((scene, sceneObject.SceneObjectId), sceneObject))
                 {
                     added.Add(sceneObject);
                 }
             }
 
-            scenes[sceneId] = added;
+            scenes[scene] = added;
+            sceneIds[scene] = sceneId;
         }
 
-        public void RemoveScene(uint sceneId)
+        public uint RemoveScene(NetworkScene scene)
         {
-            if (!scenes.Remove(sceneId, out List<StandaloneEntity> removed))
+            sceneIds.Remove(scene, out uint sceneId);
+            if (scenes.Remove(scene, out List<StandaloneEntity> removed))
             {
-                return;
+                foreach (StandaloneEntity sceneObject in removed)
+                {
+                    sceneObjects.Remove((scene, sceneObject.SceneObjectId));
+                }
             }
 
-            foreach (StandaloneEntity sceneObject in removed)
-            {
-                sceneObjects.Remove(sceneObject.SceneObjectId);
-            }
+            return sceneId;
         }
+
+        private uint SceneIdOf(NetworkScene scene) => sceneIds.TryGetValue(scene, out uint sceneId) ? sceneId : 0;
 
         private void Attach(StandaloneEntity instance)
         {
@@ -149,11 +167,11 @@ namespace Fomoxa.Networking.Standalone
             this.log = log;
             foreach (SceneFile file in bootScenes)
             {
-                entities.AddScene(file.SceneId, StandaloneSceneObjects.Build(file, behaviours));
+                entities.AddBootScene(StandaloneSceneObjects.Build(file, behaviours));
             }
         }
 
-        public bool TryLoad(uint sceneId, Action loaded, Action failed)
+        public bool TryLoad(NetworkScene scene, uint sceneId, ScenePhysics scenePhysics, Action loaded, Action failed)
         {
             if (!files.Knows(sceneId))
             {
@@ -174,16 +192,20 @@ namespace Fomoxa.Networking.Standalone
                 return true;
             }
 
-            entities.AddScene(sceneId, sceneObjects);
+            entities.AddScene(scene, sceneId, sceneObjects);
             physics?.LoadScene(file);
             loaded();
             return true;
         }
 
-        public void Unload(uint sceneId, Action unloaded)
+        public void Unload(NetworkScene scene, Action unloaded)
         {
-            entities.RemoveScene(sceneId);
-            physics?.UnloadScene(sceneId);
+            uint sceneId = entities.RemoveScene(scene);
+            if (sceneId != 0)
+            {
+                physics?.UnloadScene(sceneId);
+            }
+
             unloaded();
         }
     }

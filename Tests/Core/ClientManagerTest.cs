@@ -269,9 +269,9 @@ namespace Fomoxa.Networking.Tests
 
         internal sealed class NoScenes : ISceneHost
         {
-            public bool TryLoad(uint sceneId, Action loaded, Action failed) => false;
+            public bool TryLoad(NetworkScene scene, uint sceneId, ScenePhysics physics, Action loaded, Action failed) => false;
 
-            public void Unload(uint sceneId, Action unloaded) => unloaded();
+            public void Unload(NetworkScene scene, Action unloaded) => unloaded();
         }
     }
 }

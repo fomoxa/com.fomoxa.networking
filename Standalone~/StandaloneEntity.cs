@@ -57,6 +57,8 @@ namespace Fomoxa.Networking.Standalone
 
         public ulong SceneObjectId { get; }
 
+        public NetworkScene Scene { get; set; }
+
         public uint SceneId { get; set; }
 
         public bool DespawnWithOwner { get; set; } = true;

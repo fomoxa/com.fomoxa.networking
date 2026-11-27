@@ -23,9 +23,9 @@ namespace Fomoxa.Networking.Tests
         public void APeerGetsTheGlobalScenesBeforeAnySpawnAndObjectsOfAPendingSceneWait()
         {
             var host = new Host();
-            host.Scenes.LoadGlobal(new[] { Arena });
+            NetworkScene arena = host.Scenes.LoadGlobal(new[] { Arena })[0];
             uint outside = host.Objects.Spawn(PrefabId, 0);
-            uint inside = host.Objects.Spawn(PrefabId, 0, Arena);
+            uint inside = host.Objects.Spawn(PrefabId, 0, arena);
             Client client = host.Connect(manual: true);
             host.Run(20);
 
@@ -36,8 +36,8 @@ namespace Fomoxa.Networking.Tests
             host.Run(10);
 
             CollectionAssert.AreEqual(new[] { $"load {Arena:X}", $"spawn {outside}", $"spawn {inside}" }, client.Log);
-            Assert.AreEqual(Arena, client.Spawner.Spawned[1].SceneId);
-            Assert.IsTrue(host.Scenes.HasLoaded(client.PeerId(host), Arena));
+            Assert.AreEqual(arena, client.Spawner.Spawned[1].Scene);
+            Assert.IsTrue(host.Scenes.HasLoaded(client.PeerId(host), arena));
         }
 
         [Test]
@@ -46,9 +46,9 @@ namespace Fomoxa.Networking.Tests
             var host = new Host();
             Client owner = host.Connect(manual: true);
             host.Run(20);
-            host.Scenes.LoadGlobal(new[] { Arena });
+            NetworkScene arena = host.Scenes.LoadGlobal(new[] { Arena })[0];
             host.Run(10);
-            uint objectId = host.Objects.Spawn(PrefabId, owner.PeerId(host), Arena);
+            uint objectId = host.Objects.Spawn(PrefabId, owner.PeerId(host), arena);
             host.Run(10);
 
             Assert.IsFalse(host.Objects.IsObserver(objectId, owner.PeerId(host)));
@@ -65,24 +65,24 @@ namespace Fomoxa.Networking.Tests
             var host = new Host();
             Client client = host.Connect();
             host.Run(20);
-            var removed = new List<uint>();
-            var added = new List<uint>();
+            var removed = new List<NetworkScene>();
+            var added = new List<NetworkScene>();
             host.Scenes.OnSceneRemoved += removed.Add;
             host.Scenes.OnSceneAdded += added.Add;
-            host.Scenes.LoadGlobal(new[] { Arena });
+            NetworkScene arena = host.Scenes.LoadGlobal(new[] { Arena })[0];
             host.Run(10);
-            uint first = host.Objects.Spawn(PrefabId, 0, Arena);
-            uint second = host.Objects.Spawn(PrefabId, 0, Arena);
+            uint first = host.Objects.Spawn(PrefabId, 0, arena);
+            uint second = host.Objects.Spawn(PrefabId, 0, arena);
             host.Run(10);
             client.Log.Clear();
 
-            host.Scenes.LoadGlobal(new[] { Lobby }, replace: true);
+            NetworkScene lobby = host.Scenes.LoadGlobal(new[] { Lobby }, replace: true)[0];
             host.Run(10);
 
             CollectionAssert.AreEqual(new[] { $"despawn {second}", $"despawn {first}", $"unload {Arena:X}", $"load {Lobby:X}" }, client.Log);
-            CollectionAssert.AreEqual(new[] { Lobby }, host.Scenes.Global);
-            CollectionAssert.AreEqual(new[] { Arena, Lobby }, added);
-            CollectionAssert.AreEqual(new[] { Arena }, removed);
+            CollectionAssert.AreEqual(new[] { lobby }, host.Scenes.Global);
+            CollectionAssert.AreEqual(new[] { arena, lobby }, added);
+            CollectionAssert.AreEqual(new[] { arena }, removed);
             Assert.AreEqual(0, host.Objects.Count);
         }
 
@@ -98,12 +98,12 @@ namespace Fomoxa.Networking.Tests
                 despawned.Add(objectId);
                 host.Objects.Despawn(objectId);
             };
-            host.Scenes.LoadGlobal(new[] { Arena });
-            uint first = host.Objects.Spawn(PrefabId, 0, Arena);
+            NetworkScene arena = host.Scenes.LoadGlobal(new[] { Arena })[0];
+            uint first = host.Objects.Spawn(PrefabId, 0, arena);
             uint outside = host.Objects.Spawn(PrefabId, 0);
-            uint second = host.Objects.Spawn(PrefabId, 0, Arena);
+            uint second = host.Objects.Spawn(PrefabId, 0, arena);
 
-            host.Scenes.UnloadGlobal(new[] { Arena });
+            host.Scenes.UnloadGlobal(new[] { arena });
 
             CollectionAssert.AreEqual(new[] { second, first }, despawned);
             Assert.IsTrue(host.Objects.TryGet(outside, out _));
@@ -117,68 +117,143 @@ namespace Fomoxa.Networking.Tests
             Client other = host.Connect();
             host.Run(20);
 
-            Assert.AreEqual(1, host.Scenes.LoadForPeers(Room, new[] { member.PeerId(host), 999UL }));
+            NetworkScene room = host.Scenes.Load(Room, new[] { member.PeerId(host), 999UL });
             host.Run(10);
-            uint objectId = host.Objects.Spawn(PrefabId, 0, Room);
+            uint objectId = host.Objects.Spawn(PrefabId, 0, room);
             host.Run(10);
 
             CollectionAssert.AreEqual(new[] { $"load {Room:X}", $"spawn {objectId}" }, member.Log);
             Assert.AreEqual(0, other.Log.Count);
-            CollectionAssert.AreEqual(new[] { member.PeerId(host) }, host.Scenes.PeersOf(Room));
-            Assert.AreEqual(0, host.Scenes.LoadForPeers(Room, new[] { member.PeerId(host) }));
+            CollectionAssert.AreEqual(new[] { member.PeerId(host) }, host.Scenes.PeersOf(room));
+            Assert.AreEqual(0, host.Scenes.AddPeers(room, new[] { member.PeerId(host) }));
+            Assert.AreEqual(1, host.Scenes.AddPeers(room, new[] { other.PeerId(host) }));
         }
 
         [Test]
-        public void LoadingAPerPeerSceneGloballyPromotesItAndOnlyNewPeersLoadIt()
+        public void TwoInstancesOfOneAssetKeepTheirPeersAndObjectsApart()
+        {
+            var host = new Host();
+            Client red = host.Connect();
+            Client blue = host.Connect();
+            host.Run(20);
+
+            NetworkScene redRoom = host.Scenes.Load(Room, new[] { red.PeerId(host) }, ScenePhysics.Own);
+            NetworkScene blueRoom = host.Scenes.Load(Room, new[] { blue.PeerId(host) }, ScenePhysics.Own);
+            host.Run(10);
+            uint redObject = host.Objects.Spawn(PrefabId, 0, redRoom);
+            uint blueObject = host.Objects.Spawn(PrefabId, 0, blueRoom);
+            host.Run(10);
+
+            Assert.AreNotEqual(redRoom, blueRoom);
+            CollectionAssert.AreEqual(new[] { $"load {Room:X}", $"spawn {redObject}" }, red.Log);
+            CollectionAssert.AreEqual(new[] { $"load {Room:X}", $"spawn {blueObject}" }, blue.Log);
+            CollectionAssert.AreEqual(new[] { redRoom }, red.Objects.LoadedScenes);
+            CollectionAssert.AreEqual(new[] { blueRoom }, blue.Objects.LoadedScenes);
+            CollectionAssert.AreEquivalent(new[] { redRoom, blueRoom }, host.Scenes.InstancesOf(Room));
+            CollectionAssert.AreEqual(new[] { redRoom }, host.Scenes.ScenesOf(red.PeerId(host)));
+            Assert.AreEqual(Room, host.Scenes.SceneIdOf(blueRoom));
+            CollectionAssert.AreEqual(new[] { ScenePhysics.Own }, red.Scenes.Physics);
+
+            host.Scenes.Unload(redRoom);
+            host.Run(10);
+
+            Assert.IsTrue(host.Objects.TryGet(blueObject, out _));
+            Assert.IsFalse(host.Objects.TryGet(redObject, out _));
+            CollectionAssert.AreEqual(new[] { blueRoom }, host.Scenes.InstancesOf(Room));
+        }
+
+        [Test]
+        public void ASecondInstanceOfAnAssetNeedsItsOwnPhysics()
+        {
+            var host = new Host();
+            Client member = host.Connect();
+            host.Run(20);
+            host.Scenes.Load(Room, new[] { member.PeerId(host) });
+
+            Assert.Throws<ArgumentException>(() => host.Scenes.Load(Room, new[] { member.PeerId(host) }));
+            Assert.Throws<ArgumentException>(() => host.Scenes.LoadGlobal(new[] { Room }));
+            Assert.AreEqual(1, host.Scenes.InstancesOf(Room).Count);
+            Assert.AreNotEqual(default(NetworkScene), host.Scenes.Load(Room, new[] { member.PeerId(host) }, ScenePhysics.Own));
+        }
+
+        [Test]
+        public void InstanceIdsGrowFromOneAndStartAgainAfterTheServerStops()
+        {
+            var host = new Host();
+            host.Connect();
+            host.Run(20);
+
+            NetworkScene first = host.Scenes.Load(Room, new ulong[0], ScenePhysics.Own);
+            host.Scenes.Unload(first);
+            NetworkScene second = host.Scenes.Load(Room, new ulong[0], ScenePhysics.Own);
+            NetworkScene global = host.Scenes.LoadGlobal(new[] { Arena })[0];
+
+            Assert.AreEqual(new[] { 1u, 2u, 3u }, new[] { first.Id, second.Id, global.Id });
+            Assert.IsFalse(host.Scenes.Contains(first));
+
+            host.Server.Stop();
+            host.Server.Start(host.Listener);
+
+            Assert.AreEqual(1u, host.Scenes.Load(Room, new ulong[0]).Id);
+        }
+
+        [Test]
+        public void AGlobalSceneAndAPerPeerInstanceOfTheSameAssetAreTwoInstances()
         {
             var host = new Host();
             Client member = host.Connect();
             Client other = host.Connect();
             host.Run(20);
-            var added = new List<uint>();
-            host.Scenes.OnSceneAdded += added.Add;
-            host.Scenes.LoadForPeers(Room, new[] { member.PeerId(host) });
+            NetworkScene room = host.Scenes.Load(Room, new[] { member.PeerId(host) }, ScenePhysics.Own);
             host.Run(10);
 
-            host.Scenes.LoadGlobal(new[] { Room });
+            NetworkScene global = host.Scenes.LoadGlobal(new[] { Room }, physics: ScenePhysics.Own)[0];
             host.Run(10);
 
-            Assert.IsTrue(host.Scenes.IsGlobal(Room));
-            CollectionAssert.AreEqual(new[] { Room }, added);
-            CollectionAssert.AreEqual(new[] { $"load {Room:X}" }, member.Log);
+            Assert.AreNotEqual(room, global);
+            Assert.IsFalse(host.Scenes.IsGlobal(room));
+            Assert.IsTrue(host.Scenes.IsGlobal(global));
+            CollectionAssert.AreEqual(new[] { $"load {Room:X}", $"load {Room:X}" }, member.Log);
             CollectionAssert.AreEqual(new[] { $"load {Room:X}" }, other.Log);
-            Assert.Throws<ArgumentException>(() => host.Scenes.LoadForPeers(Room, new[] { member.PeerId(host) }));
-            Assert.Throws<ArgumentException>(() => host.Scenes.UnloadForPeers(Room, new[] { member.PeerId(host) }));
-            Assert.Throws<ArgumentException>(() => host.Scenes.Unload(Room));
+            Assert.Throws<ArgumentException>(() => host.Scenes.AddPeers(global, new[] { member.PeerId(host) }));
+            Assert.Throws<ArgumentException>(() => host.Scenes.RemovePeers(global, new[] { member.PeerId(host) }));
+            Assert.Throws<ArgumentException>(() => host.Scenes.Unload(global));
+            Assert.Throws<ArgumentException>(() => host.Scenes.UnloadGlobal(new[] { room }));
         }
 
         [Test]
-        public void UnloadingThePeersOfARoomDespawnsForThemAndTheLastOneUnloadsTheRoom()
+        public void RemovingThePeersOfARoomDespawnsForThemAndKeepsTheRoomUntilItIsUnloaded()
         {
             var host = new Host();
             Client leaving = host.Connect();
             Client staying = host.Connect();
             host.Run(20);
-            var removed = new List<uint>();
+            var removed = new List<NetworkScene>();
             host.Scenes.OnSceneRemoved += removed.Add;
-            host.Scenes.LoadForPeers(Room, new[] { leaving.PeerId(host), staying.PeerId(host) });
+            NetworkScene room = host.Scenes.Load(Room, new[] { leaving.PeerId(host), staying.PeerId(host) });
             host.Run(10);
-            uint objectId = host.Objects.Spawn(PrefabId, 0, Room);
+            uint objectId = host.Objects.Spawn(PrefabId, 0, room);
             host.Run(10);
             leaving.Log.Clear();
 
-            Assert.AreEqual(1, host.Scenes.UnloadForPeers(Room, new[] { leaving.PeerId(host), 999UL }));
+            Assert.AreEqual(1, host.Scenes.RemovePeers(room, new[] { leaving.PeerId(host), 999UL }));
             host.Run(10);
 
             CollectionAssert.AreEqual(new[] { $"despawn {objectId}", $"unload {Room:X}" }, leaving.Log);
             Assert.IsTrue(host.Objects.IsObserver(objectId, staying.PeerId(host)));
-            Assert.AreEqual(0, removed.Count);
 
-            host.Scenes.UnloadForPeers(Room, new[] { staying.PeerId(host) });
+            host.Scenes.RemovePeers(room, new[] { staying.PeerId(host) });
             host.Run(10);
 
-            CollectionAssert.AreEqual(new[] { Room }, removed);
-            Assert.IsFalse(host.Scenes.Contains(Room));
+            Assert.AreEqual(0, removed.Count);
+            Assert.IsTrue(host.Scenes.Contains(room));
+            Assert.IsTrue(host.Objects.TryGet(objectId, out _));
+
+            host.Scenes.Unload(room);
+            host.Run(10);
+
+            CollectionAssert.AreEqual(new[] { room }, removed);
+            Assert.IsFalse(host.Scenes.Contains(room));
             Assert.AreEqual(0, host.Objects.Count);
         }
 
@@ -188,23 +263,64 @@ namespace Fomoxa.Networking.Tests
             var host = new Host();
             Client member = host.Connect();
             host.Run(20);
-            var removed = new List<uint>();
+            var removed = new List<NetworkScene>();
             host.Scenes.OnSceneRemoved += removed.Add;
-            host.Scenes.LoadForPeers(Room, new[] { member.PeerId(host) });
-            uint objectId = host.Objects.Spawn(PrefabId, 0, Room);
+            NetworkScene room = host.Scenes.Load(Room, new[] { member.PeerId(host) });
+            uint objectId = host.Objects.Spawn(PrefabId, 0, room);
             host.Run(10);
 
             host.Server.Disconnect(member.PeerId(host));
 
-            Assert.IsTrue(host.Scenes.Contains(Room));
-            Assert.AreEqual(0, host.Scenes.PeersOf(Room).Count);
+            Assert.IsTrue(host.Scenes.Contains(room));
+            Assert.AreEqual(0, host.Scenes.PeersOf(room).Count);
             Assert.IsTrue(host.Objects.TryGet(objectId, out _));
             Assert.AreEqual(0, removed.Count);
 
-            host.Scenes.Unload(Room);
+            host.Scenes.Unload(room);
 
-            CollectionAssert.AreEqual(new[] { Room }, removed);
+            CollectionAssert.AreEqual(new[] { room }, removed);
             Assert.IsFalse(host.Objects.TryGet(objectId, out _));
+        }
+
+        [Test]
+        public void ThePeerLoadedEventNamesThePeerAndTheInstance()
+        {
+            var host = new Host();
+            Client member = host.Connect(manual: true);
+            host.Run(20);
+            var reports = new List<(ulong, NetworkScene)>();
+            host.Scenes.OnPeerLoaded += (peerId, scene) => reports.Add((peerId, scene));
+            NetworkScene room = host.Scenes.Load(Room, new[] { member.PeerId(host) });
+            host.Run(10);
+
+            Assert.AreEqual(0, reports.Count);
+            member.Scenes.CompleteNext();
+            host.Run(10);
+
+            CollectionAssert.AreEqual(new[] { (member.PeerId(host), room) }, reports);
+        }
+
+        [Test]
+        public void TheClientReportsTheStartAndTheEndOfEveryStep()
+        {
+            var host = new Host();
+            Client client = host.Connect(manual: true);
+            host.Run(20);
+            var events = new List<string>();
+            client.Objects.OnSceneLoadStarted += (scene, sceneId) => events.Add($"started {scene.Id} {sceneId:X}");
+            client.Objects.OnSceneLoaded += scene => events.Add($"loaded {scene.Id}");
+            client.Objects.OnSceneUnloaded += scene => events.Add($"unloaded {scene.Id}");
+            NetworkScene arena = host.Scenes.LoadGlobal(new[] { Arena })[0];
+            host.Run(10);
+
+            Assert.AreEqual(Arena, client.Objects.SceneIdOf(arena));
+            client.Scenes.CompleteNext();
+            host.Run(10);
+            host.Scenes.UnloadGlobal(new[] { arena });
+            host.Run(10);
+
+            CollectionAssert.AreEqual(new[] { $"started {arena.Id} {Arena:X}", $"loaded {arena.Id}", $"unloaded {arena.Id}" }, events);
+            Assert.AreEqual(0u, client.Objects.SceneIdOf(arena));
         }
 
         [Test]
@@ -214,16 +330,16 @@ namespace Fomoxa.Networking.Tests
             Client client = host.Connect(manual: true);
             host.Run(20);
 
-            host.Scenes.LoadGlobal(new[] { Arena });
-            host.Scenes.LoadGlobal(new[] { Lobby });
+            NetworkScene arena = host.Scenes.LoadGlobal(new[] { Arena })[0];
+            NetworkScene lobby = host.Scenes.LoadGlobal(new[] { Lobby })[0];
             host.Run(10);
-            host.Scenes.UnloadGlobal(new[] { Lobby });
+            host.Scenes.UnloadGlobal(new[] { lobby });
             host.Run(10);
             client.Scenes.CompleteNext();
             host.Run(10);
 
             CollectionAssert.AreEqual(new[] { $"load {Arena:X}" }, client.Log);
-            CollectionAssert.AreEquivalent(new[] { Arena }, client.Objects.LoadedScenes);
+            CollectionAssert.AreEquivalent(new[] { arena }, client.Objects.LoadedScenes);
         }
 
         [Test]
@@ -232,20 +348,44 @@ namespace Fomoxa.Networking.Tests
             var host = new Host();
             Client client = host.Connect();
             host.Run(20);
-            host.Scenes.LoadGlobal(new[] { Arena, Lobby });
+            IReadOnlyList<NetworkScene> scenes = host.Scenes.LoadGlobal(new[] { Arena, Lobby });
             host.Run(10);
             client.Session.Stop();
             host.Run(5);
-            host.Scenes.UnloadGlobal(new[] { Arena });
+            host.Scenes.UnloadGlobal(new[] { scenes[0] });
             client.Log.Clear();
 
             client.Session.Start(host.Listener.Connect(), host.Now);
             host.Run(20);
-            uint objectId = host.Objects.Spawn(PrefabId, 0, Lobby);
+            uint objectId = host.Objects.Spawn(PrefabId, 0, scenes[1]);
             host.Run(10);
 
             CollectionAssert.AreEqual(new[] { $"unload {Arena:X}", $"spawn {objectId}" }, client.Log);
-            CollectionAssert.AreEquivalent(new[] { Lobby }, client.Objects.LoadedScenes);
+            CollectionAssert.AreEquivalent(new[] { scenes[1] }, client.Objects.LoadedScenes);
+        }
+
+        [Test]
+        public void AFullLoadReplacesAKeptInstanceWhoseAssetDiffers()
+        {
+            var host = new Host();
+            Client client = host.Connect();
+            host.Run(20);
+            NetworkScene arena = host.Scenes.LoadGlobal(new[] { Arena })[0];
+            host.Run(10);
+            client.Session.Stop();
+            host.Run(5);
+            host.Server.Stop();
+            host.Server.Start(host.Listener);
+            NetworkScene lobby = host.Scenes.LoadGlobal(new[] { Lobby })[0];
+            client.Log.Clear();
+
+            client.Session.Start(host.Listener.Connect(), host.Now);
+            host.Run(20);
+
+            Assert.AreEqual(arena, lobby);
+            CollectionAssert.AreEqual(new[] { $"unload {Arena:X}", $"load {Lobby:X}" }, client.Log);
+            Assert.AreEqual(Lobby, client.Objects.SceneIdOf(lobby));
+            Assert.IsTrue(host.Scenes.HasLoaded(client.PeerId(host), lobby));
         }
 
         [Test]
@@ -254,12 +394,12 @@ namespace Fomoxa.Networking.Tests
             var host = new Host();
             Client client = host.Connect(manual: true);
             host.Run(20);
-            host.Scenes.LoadGlobal(new[] { Arena });
+            NetworkScene arena = host.Scenes.LoadGlobal(new[] { Arena })[0];
             host.Run(10);
             client.Session.Stop();
             host.Run(5);
-            host.Scenes.UnloadGlobal(new[] { Arena });
-            host.Scenes.LoadGlobal(new[] { Lobby });
+            host.Scenes.UnloadGlobal(new[] { arena });
+            NetworkScene lobby = host.Scenes.LoadGlobal(new[] { Lobby })[0];
 
             client.Session.Start(host.Listener.Connect(), host.Now);
             host.Run(20);
@@ -271,9 +411,9 @@ namespace Fomoxa.Networking.Tests
             host.Run(10);
 
             CollectionAssert.AreEqual(new[] { $"load {Arena:X}", $"unload {Arena:X}", $"load {Lobby:X}" }, client.Log);
-            CollectionAssert.AreEquivalent(new[] { Lobby }, client.Objects.LoadedScenes);
-            Assert.IsFalse(host.Scenes.HasLoaded(client.PeerId(host), Arena));
-            Assert.IsTrue(host.Scenes.HasLoaded(client.PeerId(host), Lobby));
+            CollectionAssert.AreEquivalent(new[] { lobby }, client.Objects.LoadedScenes);
+            Assert.IsFalse(host.Scenes.HasLoaded(client.PeerId(host), arena));
+            Assert.IsTrue(host.Scenes.HasLoaded(client.PeerId(host), lobby));
         }
 
         [Test]
@@ -282,17 +422,17 @@ namespace Fomoxa.Networking.Tests
             var host = new Host();
             Client client = host.Connect(manual: true);
             host.Run(20);
-            host.Scenes.LoadGlobal(new[] { Arena });
+            NetworkScene arena = host.Scenes.LoadGlobal(new[] { Arena })[0];
             host.Run(10);
 
-            host.Scenes.UnloadGlobal(new[] { Arena });
+            host.Scenes.UnloadGlobal(new[] { arena });
             host.Run(10);
             client.Scenes.CompleteNext();
             host.Run(10);
 
             CollectionAssert.AreEqual(new[] { $"load {Arena:X}", $"unload {Arena:X}" }, client.Log);
             Assert.AreEqual(0, client.Objects.LoadedScenes.Count);
-            Assert.IsFalse(host.Scenes.HasLoaded(client.PeerId(host), Arena));
+            Assert.IsFalse(host.Scenes.HasLoaded(client.PeerId(host), arena));
         }
 
         [Test]
@@ -302,47 +442,48 @@ namespace Fomoxa.Networking.Tests
             Client client = host.Connect();
             host.Run(20);
 
-            host.Scenes.LoadGlobal(new[] { Arena, Lobby, Room });
+            IReadOnlyList<NetworkScene> scenes = host.Scenes.LoadGlobal(new[] { Arena, Lobby, Room });
             host.Run(10);
 
             CollectionAssert.AreEqual(new[] { $"load {Arena:X}", $"load {Lobby:X}", $"load {Room:X}" }, client.Log);
-            Assert.IsTrue(new[] { Arena, Lobby, Room }.All(sceneId => host.Scenes.HasLoaded(client.PeerId(host), sceneId)));
+            Assert.IsTrue(scenes.All(scene => host.Scenes.HasLoaded(client.PeerId(host), scene)));
         }
 
         [Test]
-        public void LoadingAGlobalSceneAgainSendsNothing()
+        public void LoadingAGlobalSceneAgainReturnsItsInstanceAndSendsNothing()
         {
             var host = new Host();
             Client client = host.Connect();
             host.Run(20);
-            var added = new List<uint>();
+            var added = new List<NetworkScene>();
             host.Scenes.OnSceneAdded += added.Add;
-            host.Scenes.LoadGlobal(new[] { Arena });
+            NetworkScene arena = host.Scenes.LoadGlobal(new[] { Arena })[0];
             host.Run(10);
 
-            host.Scenes.LoadGlobal(new[] { Arena });
+            NetworkScene again = host.Scenes.LoadGlobal(new[] { Arena })[0];
             host.Run(10);
 
-            CollectionAssert.AreEqual(new[] { Arena }, added);
+            Assert.AreEqual(arena, again);
+            CollectionAssert.AreEqual(new[] { arena }, added);
             CollectionAssert.AreEqual(new[] { $"load {Arena:X}" }, client.Log);
         }
 
         [Test]
-        public void UnloadingAPeerOutsideTheRoomChangesNothing()
+        public void RemovingAPeerOutsideTheRoomChangesNothing()
         {
             var host = new Host();
             Client member = host.Connect();
             Client outsider = host.Connect();
             host.Run(20);
-            var removed = new List<uint>();
+            var removed = new List<NetworkScene>();
             host.Scenes.OnSceneRemoved += removed.Add;
-            host.Scenes.LoadForPeers(Room, new[] { member.PeerId(host) });
+            NetworkScene room = host.Scenes.Load(Room, new[] { member.PeerId(host) });
             host.Run(10);
 
-            Assert.AreEqual(0, host.Scenes.UnloadForPeers(Room, new[] { outsider.PeerId(host) }));
+            Assert.AreEqual(0, host.Scenes.RemovePeers(room, new[] { outsider.PeerId(host) }));
             host.Run(10);
 
-            CollectionAssert.AreEqual(new[] { member.PeerId(host) }, host.Scenes.PeersOf(Room));
+            CollectionAssert.AreEqual(new[] { member.PeerId(host) }, host.Scenes.PeersOf(room));
             Assert.AreEqual(0, outsider.Log.Count);
             CollectionAssert.AreEqual(new[] { $"load {Room:X}" }, member.Log);
             Assert.AreEqual(0, removed.Count);
@@ -356,11 +497,11 @@ namespace Fomoxa.Networking.Tests
             client.Scenes.Unknown.Add(Arena);
             host.Run(20);
 
-            host.Scenes.LoadGlobal(new[] { Arena });
+            NetworkScene arena = host.Scenes.LoadGlobal(new[] { Arena })[0];
             host.Run(10);
 
             Assert.AreEqual(ObjectMismatchKind.UnknownScene, client.Mismatches.Single().Kind);
-            Assert.AreEqual(Arena, client.Mismatches.Single().SceneId);
+            Assert.AreEqual(arena, client.Mismatches.Single().Scene);
             Assert.AreEqual(StopReason.PrefabMismatch, client.Stopped.Single().Reason);
         }
 
@@ -370,14 +511,14 @@ namespace Fomoxa.Networking.Tests
             var host = new Host();
             Client client = host.Connect(manual: true);
             host.Run(20);
-            host.Scenes.LoadGlobal(new[] { Arena });
+            NetworkScene arena = host.Scenes.LoadGlobal(new[] { Arena })[0];
             host.Run(10);
 
             client.Scenes.FailNext();
             host.Run(10);
 
             Assert.AreEqual(ObjectMismatchKind.UnknownScene, client.Mismatches.Single().Kind);
-            Assert.AreEqual(Arena, client.Mismatches.Single().SceneId);
+            Assert.AreEqual(arena, client.Mismatches.Single().Scene);
             Assert.AreEqual(StopReason.PrefabMismatch, client.Stopped.Single().Reason);
             Assert.AreEqual(0, client.Objects.LoadedScenes.Count);
         }
@@ -388,7 +529,7 @@ namespace Fomoxa.Networking.Tests
             var host = new Host();
             Client client = host.Connect();
             host.Run(20);
-            var spawn = new ObjectSpawn { ObjectId = 7, PrefabId = PrefabId, SceneId = Arena };
+            var spawn = new ObjectSpawn { ObjectId = 7, PrefabId = PrefabId, Scene = 5 };
 
             host.Server.Send(client.PeerId(host), TestObjects.SpawnId, ObjectSpawnNetAdapter.Instance.Encode(spawn).Span);
             host.Run(10);
@@ -398,18 +539,96 @@ namespace Fomoxa.Networking.Tests
         }
 
         [Test]
+        public void ASceneObjectOfAnInstanceCarriesTheInstance()
+        {
+            var host = new Host();
+            Client client = host.Connect();
+            host.Run(20);
+            NetworkScene room = host.Scenes.Load(Room, new[] { client.PeerId(host) });
+            host.Run(10);
+
+            uint objectId = host.Objects.SpawnScene(((ulong)Room << 32) | 4, 0, room);
+            host.Run(10);
+
+            Assert.AreEqual(objectId, client.Spawner.Spawned.Single().ObjectId);
+            Assert.AreEqual(room, client.Spawner.Spawned.Single().Scene);
+            Assert.AreEqual(0, client.Mismatches.Count);
+        }
+
+        [TestCase(Arena, 1u)]
+        [TestCase(Room, 9u)]
+        public void ASceneObjectWhoseAssetDiffersFromItsInstanceOrOfAnUnloadedInstanceIsInvalid(uint asset, uint scene)
+        {
+            var host = new Host();
+            Client client = host.Connect();
+            host.Run(20);
+            host.Scenes.Load(Room, new[] { client.PeerId(host) });
+            host.Run(10);
+            var sceneSpawn = new ObjectSceneSpawn { ObjectId = 7, Scene = scene, SceneObjectId = ((ulong)asset << 32) | 4 };
+
+            host.Server.Send(client.PeerId(host), TestObjects.SceneSpawnId, ObjectSceneSpawnNetAdapter.Instance.Encode(sceneSpawn).Span);
+            host.Run(10);
+
+            Assert.AreEqual(ObjectMismatchKind.InvalidSpawn, client.Mismatches.Single().Kind);
+            Assert.AreEqual(StopReason.ObjectMismatch, client.Stopped.Single().Reason);
+        }
+
+        [Test]
+        public void TheSameSceneObjectIdMaySpawnOnceInEveryInstance()
+        {
+            var host = new Host();
+            Client red = host.Connect();
+            host.Run(20);
+            NetworkScene first = host.Scenes.Load(Room, new[] { red.PeerId(host) }, ScenePhysics.Own);
+            NetworkScene second = host.Scenes.Load(Room, new[] { red.PeerId(host) }, ScenePhysics.Own);
+            host.Run(10);
+            ulong door = ((ulong)Room << 32) | 4;
+
+            host.Objects.SpawnScene(door, 0, first);
+            host.Objects.SpawnScene(door, 0, second);
+            host.Run(10);
+
+            Assert.Throws<ArgumentException>(() => host.Objects.SpawnScene(door, 0, first));
+            CollectionAssert.AreEqual(new[] { first, second }, red.Spawner.Spawned.Select(spawned => spawned.Scene));
+            Assert.AreEqual(0, red.Mismatches.Count);
+        }
+
+        [TestCase(0u, Room, (byte)0)]
+        [TestCase(5u, 0u, (byte)0)]
+        [TestCase(5u, Room, (byte)2)]
+        public void ASceneRefWithoutAnInstanceAnAssetOrAKnownPhysicsModeIsInvalid(uint scene, uint sceneId, byte physics)
+        {
+            var host = new Host();
+            Client client = host.Connect();
+            host.Run(20);
+            var load = new SceneLoad();
+            load.Scenes.Add(new SceneRef { Scene = 4, SceneId = Arena, Physics = 0 });
+            load.Scenes.Add(new SceneRef { Scene = scene, SceneId = sceneId, Physics = physics });
+
+            host.Server.Send(client.PeerId(host), TestObjects.SceneLoadId, SceneLoadNetAdapter.Instance.Encode(load).Span);
+            host.Run(10);
+
+            Assert.AreEqual(ObjectMismatchKind.InvalidMessage, client.Mismatches.Single().Kind);
+            Assert.AreEqual(StopReason.ObjectMismatch, client.Stopped.Single().Reason);
+            Assert.AreEqual(0, client.Log.Count);
+        }
+
+        [Test]
         public void ALoadedReportForASceneThePeerDoesNotHaveIsIgnored()
         {
             var host = new Host();
             Client client = host.Connect();
             host.Run(20);
+            NetworkScene room = host.Scenes.Load(Room, new ulong[0]);
             var loaded = new SceneLoaded();
-            loaded.Scenes.Add(Room);
+            loaded.Scenes.Add(room.Id);
+            loaded.Scenes.Add(77);
 
             client.Session.Send(TestObjects.SceneLoadedId, SceneLoadedNetAdapter.Instance.Encode(loaded).Span);
             host.Run(10);
 
-            Assert.IsFalse(host.Scenes.HasLoaded(client.PeerId(host), Room));
+            Assert.IsFalse(host.Scenes.HasLoaded(client.PeerId(host), room));
+            Assert.IsFalse(host.Scenes.HasLoaded(client.PeerId(host), new NetworkScene(77)));
         }
 
         [Test]
@@ -418,13 +637,18 @@ namespace Fomoxa.Networking.Tests
             var host = new Host();
             host.Connect();
             host.Run(20);
-            host.Scenes.LoadGlobal(new[] { Arena });
+            NetworkScene arena = host.Scenes.LoadGlobal(new[] { Arena })[0];
+            var unknown = new NetworkScene(99);
 
             Assert.Throws<ArgumentException>(() => host.Scenes.LoadGlobal(new[] { 0u }));
-            Assert.Throws<ArgumentException>(() => host.Scenes.UnloadGlobal(new[] { Room }));
-            Assert.Throws<ArgumentException>(() => host.Scenes.UnloadForPeers(Room, new ulong[0]));
-            Assert.Throws<ArgumentException>(() => host.Scenes.Unload(Room));
-            Assert.Throws<ArgumentException>(() => host.Objects.Spawn(PrefabId, 0, Room));
+            Assert.Throws<ArgumentException>(() => host.Scenes.Load(0, new ulong[0]));
+            Assert.Throws<ArgumentException>(() => host.Scenes.UnloadGlobal(new[] { unknown }));
+            Assert.Throws<ArgumentException>(() => host.Scenes.AddPeers(unknown, new ulong[0]));
+            Assert.Throws<ArgumentException>(() => host.Scenes.RemovePeers(unknown, new ulong[0]));
+            Assert.Throws<ArgumentException>(() => host.Scenes.Unload(unknown));
+            Assert.Throws<ArgumentException>(() => host.Scenes.Unload(arena));
+            Assert.Throws<ArgumentException>(() => host.Objects.Spawn(PrefabId, 0, unknown));
+            Assert.Throws<ArgumentNullException>(() => host.Scenes.Load(Room, null));
             host.Objects.Observes = (objectId, peerId) =>
             {
                 host.Scenes.LoadGlobal(new[] { Lobby });
@@ -553,7 +777,9 @@ namespace Fomoxa.Networking.Tests
         private sealed class FakeSceneHost : ISceneHost
         {
             public readonly HashSet<uint> Unknown = new HashSet<uint>();
+            public readonly List<ScenePhysics> Physics = new List<ScenePhysics>();
             private readonly List<string> log;
+            private readonly Dictionary<NetworkScene, uint> assets = new Dictionary<NetworkScene, uint>();
             private readonly List<Action> pending = new List<Action>();
             private readonly List<Action> failures = new List<Action>();
 
@@ -564,13 +790,15 @@ namespace Fomoxa.Networking.Tests
 
             public bool Manual { get; set; }
 
-            public bool TryLoad(uint sceneId, Action loaded, Action failed)
+            public bool TryLoad(NetworkScene scene, uint sceneId, ScenePhysics physics, Action loaded, Action failed)
             {
                 if (Unknown.Contains(sceneId))
                 {
                     return false;
                 }
 
+                assets[scene] = sceneId;
+                Physics.Add(physics);
                 log.Add($"load {sceneId:X}");
                 if (Manual)
                 {
@@ -585,8 +813,9 @@ namespace Fomoxa.Networking.Tests
                 return true;
             }
 
-            public void Unload(uint sceneId, Action unloaded)
+            public void Unload(NetworkScene scene, Action unloaded)
             {
+                assets.Remove(scene, out uint sceneId);
                 log.Add($"unload {sceneId:X}");
                 unloaded();
             }

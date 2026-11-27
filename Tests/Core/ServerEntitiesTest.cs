@@ -178,7 +178,7 @@ namespace Fomoxa.Networking.Tests
 
             public uint FingerprintOf(INetworkEntity entity, bool isSceneObject) => Fingerprint;
 
-            public uint SceneIdOf(INetworkEntity entity) => 0;
+            public NetworkScene SceneOf(INetworkEntity entity) => default;
 
             public void PrepareSpawn(INetworkEntity entity) => Calls.Add("prepare");
 

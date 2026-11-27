@@ -35,7 +35,7 @@ namespace Fomoxa.Networking.Tests
         public void StartingSpawnsTheSceneObjectsTheHostPresents()
         {
             var rig = new Rig();
-            var door = new ServerSceneContentTest.SceneEntity(0, 7);
+            var door = new ServerSceneContentTest.SceneEntity(default, 0, 7);
             rig.Host.Present.Add(door);
 
             rig.Server.StartConnection(0);
@@ -74,7 +74,7 @@ namespace Fomoxa.Networking.Tests
             rig.Server.StartConnection(0);
 
             ArgumentException global = Assert.Throws<ArgumentException>(() => rig.Server.Scenes.LoadGlobal(new uint[] { 0 }));
-            ArgumentException perPeer = Assert.Throws<ArgumentException>(() => rig.Server.Scenes.LoadForPeers(0, new ulong[0]));
+            ArgumentException perPeer = Assert.Throws<ArgumentException>(() => rig.Server.Scenes.Load(0, new ulong[0]));
 
             StringAssert.Contains("scene id 0 means no network scene", global.Message);
             StringAssert.Contains("scene id 0 means no network scene", perPeer.Message);

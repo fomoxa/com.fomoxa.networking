@@ -12,7 +12,9 @@ namespace Fomoxa.Unity
     internal sealed class UnityClientEntityBackend : IClientEntityBackend
     {
         private readonly PrefabRegistry prefabs;
-        private readonly Dictionary<ulong, NetworkObject> sceneObjects = new Dictionary<ulong, NetworkObject>();
+        private readonly Dictionary<(NetworkScene, ulong), NetworkObject> sceneObjects = new Dictionary<(NetworkScene, ulong), NetworkObject>();
+        private readonly Dictionary<NetworkScene, Scene> clientScenes = new Dictionary<NetworkScene, Scene>();
+        private readonly Dictionary<Scene, NetworkScene> instancesByScene = new Dictionary<Scene, NetworkScene>();
 
         public UnityClientEntityBackend(NetworkManager manager, PrefabRegistry prefabs)
         {
@@ -24,7 +26,26 @@ namespace Fomoxa.Unity
 
         public Func<IReadOnlyList<NetworkObject>> FindSceneObjects { get; set; } = SceneObjects.InLoadedScenes;
 
-        public Dictionary<uint, Scene> ClientScenes { get; } = new Dictionary<uint, Scene>();
+        public bool TryGetScene(NetworkScene networkScene, out Scene scene) => clientScenes.TryGetValue(networkScene, out scene);
+
+        public void AddScene(NetworkScene networkScene, Scene scene)
+        {
+            clientScenes[networkScene] = scene;
+            instancesByScene[scene] = networkScene;
+            Prepare(scene);
+        }
+
+        public bool RemoveScene(NetworkScene networkScene, out Scene scene)
+        {
+            if (!clientScenes.Remove(networkScene, out scene))
+            {
+                return false;
+            }
+
+            instancesByScene.Remove(scene);
+            ForgetSceneObjectsOf(networkScene);
+            return true;
+        }
 
         public SpawnResult CheckPrefab(in SpawnedObject spawned)
         {
@@ -40,7 +61,7 @@ namespace Fomoxa.Unity
         {
             prefabs.TryGet(spawned.PrefabId, out PrefabEntry entry);
             NetworkObject instance = Create(entry, spawned);
-            if (spawned.SceneId != 0 && ClientScenes.TryGetValue(spawned.SceneId, out Scene scene))
+            if (spawned.Scene != default && clientScenes.TryGetValue(spawned.Scene, out Scene scene))
             {
                 SceneManager.MoveGameObjectToScene(instance.gameObject, scene);
             }
@@ -50,7 +71,7 @@ namespace Fomoxa.Unity
 
         public SpawnResult PlaceSceneObject(in SpawnedObject spawned, out INetworkEntity entity)
         {
-            if (!sceneObjects.TryGetValue(spawned.SceneObjectId, out NetworkObject instance) || instance == null)
+            if (!sceneObjects.TryGetValue((spawned.Scene, spawned.SceneObjectId), out NetworkObject instance) || instance == null)
             {
                 entity = null;
                 return SpawnResult.UnknownSceneObject;
@@ -73,7 +94,7 @@ namespace Fomoxa.Unity
         public void End(INetworkEntity entity)
         {
             var instance = (NetworkObject)entity;
-            if (sceneObjects.TryGetValue(instance.SceneObjectId, out NetworkObject sceneObject) && sceneObject == instance)
+            if (sceneObjects.TryGetValue(KeyOf(instance), out NetworkObject sceneObject) && sceneObject == instance)
             {
                 instance.gameObject.SetActive(false);
                 return;
@@ -96,49 +117,53 @@ namespace Fomoxa.Unity
         {
             sceneObjects.Clear();
             Prepare(FindSceneObjects());
-            foreach (Scene scene in ClientScenes.Values)
+            foreach (Scene scene in clientScenes.Values)
             {
                 Prepare(scene);
             }
         }
 
-        public void Prepare(Scene scene)
+        private void Prepare(Scene scene)
         {
             var found = new List<NetworkObject>();
             SceneObjects.AddFrom(scene, found);
             Prepare(found);
         }
 
-        public void ForgetSceneObjectsOf(Scene scene)
+        public void ForgetDestroyed(NetworkObject networkObject)
         {
-            var leaving = new List<ulong>();
-            foreach (KeyValuePair<ulong, NetworkObject> entry in sceneObjects)
+            (NetworkScene, ulong) key = KeyOf(networkObject);
+            if (sceneObjects.TryGetValue(key, out NetworkObject sceneObject) && sceneObject == networkObject)
             {
-                if (entry.Value == null || entry.Value.gameObject.scene == scene)
+                sceneObjects.Remove(key);
+            }
+        }
+
+        private void ForgetSceneObjectsOf(NetworkScene networkScene)
+        {
+            var leaving = new List<(NetworkScene, ulong)>();
+            foreach (KeyValuePair<(NetworkScene, ulong), NetworkObject> entry in sceneObjects)
+            {
+                if (entry.Value == null || entry.Key.Item1 == networkScene)
                 {
                     leaving.Add(entry.Key);
                 }
             }
 
-            foreach (ulong sceneObjectId in leaving)
+            foreach ((NetworkScene, ulong) key in leaving)
             {
-                sceneObjects.Remove(sceneObjectId);
+                sceneObjects.Remove(key);
             }
         }
 
-        public void ForgetDestroyed(NetworkObject networkObject)
-        {
-            if (sceneObjects.TryGetValue(networkObject.SceneObjectId, out NetworkObject sceneObject) && sceneObject == networkObject)
-            {
-                sceneObjects.Remove(networkObject.SceneObjectId);
-            }
-        }
+        private (NetworkScene, ulong) KeyOf(NetworkObject networkObject) =>
+            (instancesByScene.TryGetValue(networkObject.gameObject.scene, out NetworkScene networkScene) ? networkScene : default, networkObject.SceneObjectId);
 
         private void Prepare(IReadOnlyList<NetworkObject> found)
         {
             foreach (NetworkObject sceneObject in found)
             {
-                if (sceneObject.IsSpawned || !sceneObjects.TryAdd(sceneObject.SceneObjectId, sceneObject))
+                if (sceneObject.IsSpawned || !sceneObjects.TryAdd(KeyOf(sceneObject), sceneObject))
                 {
                     continue;
                 }
@@ -201,6 +226,7 @@ namespace Fomoxa.Unity
     {
         private readonly SceneRegistry registry;
         private readonly UnityClientEntityBackend entities;
+        private readonly Dictionary<NetworkScene, ISceneLoader> loaders = new Dictionary<NetworkScene, ISceneLoader>();
 
         public UnityClientSceneHost(SceneRegistry registry, UnityClientEntityBackend entities)
         {
@@ -208,7 +234,7 @@ namespace Fomoxa.Unity
             this.entities = entities;
         }
 
-        public bool TryLoad(uint sceneId, Action loaded, Action failed)
+        public bool TryLoad(NetworkScene networkScene, uint sceneId, ScenePhysics physics, Action loaded, Action failed)
         {
             if (!registry.TryGet(sceneId, out ISceneLoader loader))
             {
@@ -218,8 +244,8 @@ namespace Fomoxa.Unity
             loader.Load(
                 scene =>
                 {
-                    entities.ClientScenes[sceneId] = scene;
-                    entities.Prepare(scene);
+                    loaders[networkScene] = loader;
+                    entities.AddScene(networkScene, scene);
                     loaded();
                 },
                 exception =>
@@ -230,15 +256,14 @@ namespace Fomoxa.Unity
             return true;
         }
 
-        public void Unload(uint sceneId, Action unloaded)
+        public void Unload(NetworkScene networkScene, Action unloaded)
         {
-            if (!entities.ClientScenes.Remove(sceneId, out Scene scene) || !registry.TryGet(sceneId, out ISceneLoader loader))
+            if (!loaders.Remove(networkScene, out ISceneLoader loader) || !entities.RemoveScene(networkScene, out Scene scene))
             {
                 unloaded();
                 return;
             }
 
-            entities.ForgetSceneObjectsOf(scene);
             loader.Unload(scene, unloaded);
         }
     }

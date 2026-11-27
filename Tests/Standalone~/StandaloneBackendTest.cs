@@ -21,6 +21,8 @@ namespace Fomoxa.Networking.Standalone.Tests
         private const uint PlayerPrefabId = 0x0000_0501;
         private const uint PlayerFingerprint = 0x0000_F1A7;
         private const uint ArenaSceneId = 0x00A1_E7A0;
+        private const ulong FirstDoorId = ((ulong)ArenaSceneId << 32) | 11;
+        private const ulong SecondDoorId = ((ulong)ArenaSceneId << 32) | 12;
         private const uint DoorFingerprint = 0x0000_D002;
         private const string CounterType = "Game.Counter";
         private const double FrameSeconds = 1.0 / 30;
@@ -147,23 +149,24 @@ namespace Fomoxa.Networking.Standalone.Tests
         [Test]
         public void AGlobalSceneSpawnsTheObjectsOfItsFileOnBothSides()
         {
-            files.Add(ArenaSceneId, Door(11, new Vector3(4, 0, 0)), Door(12, new Vector3(-4, 0, 0)));
+            files.Add(ArenaSceneId, Door(FirstDoorId, new Vector3(4, 0, 0)), Door(SecondDoorId, new Vector3(-4, 0, 0)));
             Connect();
-            var loaded = new List<uint>();
+            var loaded = new List<NetworkScene>();
             server.ServerManager.Scenes.OnLoaded += loaded.Add;
 
-            server.ServerManager.Scenes.LoadGlobal(new[] { ArenaSceneId });
+            NetworkScene arena = server.ServerManager.Scenes.LoadGlobal(new[] { ArenaSceneId })[0];
             Run(10);
 
-            CollectionAssert.AreEqual(new[] { ArenaSceneId }, loaded);
+            CollectionAssert.AreEqual(new[] { arena }, loaded);
             StandaloneEntity[] onServer = server.ServerManager.Spawned.Values.Cast<StandaloneEntity>().OrderBy(entity => entity.SceneObjectId).ToArray();
-            CollectionAssert.AreEqual(new ulong[] { 11, 12 }, onServer.Select(entity => entity.SceneObjectId));
-            Assert.AreEqual(ArenaSceneId, onServer[0].SceneId);
+            CollectionAssert.AreEqual(new[] { FirstDoorId, SecondDoorId }, onServer.Select(entity => entity.SceneObjectId));
+            Assert.AreEqual(arena, onServer[0].Scene);
             foreach (StandaloneEntity door in onServer)
             {
                 var onClient = (StandaloneEntity)client.ClientManager.Spawned[door.Record.ObjectId];
                 Assert.AreNotSame(door, onClient);
                 Assert.AreEqual(door.SceneObjectId, onClient.SceneObjectId);
+                Assert.AreEqual(arena, onClient.Scene);
                 Assert.AreEqual(door.Position, onClient.Position);
                 Assert.AreEqual(Quaternion.Identity, onClient.Rotation);
                 Assert.IsInstanceOf<CounterBehaviour>(onClient.EntityBehaviours.Single());
@@ -175,18 +178,18 @@ namespace Fomoxa.Networking.Standalone.Tests
         [Test]
         public void ABootSceneSpawnsTheObjectsOfItsFileWithoutLoadingTheScene()
         {
-            files.Add(ArenaSceneId, Door(11, new Vector3(4, 0, 0)));
-            var loaded = new List<uint>();
+            files.Add(ArenaSceneId, Door(FirstDoorId, new Vector3(4, 0, 0)));
+            var loaded = new List<NetworkScene>();
 
             Connect(ArenaSceneId);
             server.ServerManager.Scenes.OnLoaded += loaded.Add;
             Run(10);
 
             var door = (StandaloneEntity)server.ServerManager.Spawned.Values.Single();
-            Assert.AreEqual((11UL, ArenaSceneId), (door.SceneObjectId, door.SceneId));
+            Assert.AreEqual((FirstDoorId, default(NetworkScene)), (door.SceneObjectId, door.Scene));
             var onClient = (StandaloneEntity)client.ClientManager.Spawned[door.Record.ObjectId];
             Assert.AreNotSame(door, onClient);
-            Assert.AreEqual((11UL, new Vector3(4, 0, 0)), (onClient.SceneObjectId, onClient.Position));
+            Assert.AreEqual((FirstDoorId, new Vector3(4, 0, 0)), (onClient.SceneObjectId, onClient.Position));
             Assert.IsInstanceOf<CounterBehaviour>(onClient.EntityBehaviours.Single());
             Assert.IsEmpty(loaded);
             Assert.IsEmpty(mismatches);
@@ -205,13 +208,13 @@ namespace Fomoxa.Networking.Standalone.Tests
         [Test]
         public void UnloadingTheSceneDespawnsItsObjectsOnBothSides()
         {
-            files.Add(ArenaSceneId, Door(11, Vector3.Zero));
+            files.Add(ArenaSceneId, Door(FirstDoorId, Vector3.Zero));
             Connect();
-            server.ServerManager.Scenes.LoadGlobal(new[] { ArenaSceneId });
+            IReadOnlyList<NetworkScene> arena = server.ServerManager.Scenes.LoadGlobal(new[] { ArenaSceneId });
             Run(10);
             Assert.AreEqual(1, client.ClientManager.Spawned.Count);
 
-            server.ServerManager.Scenes.UnloadGlobal(new[] { ArenaSceneId });
+            server.ServerManager.Scenes.UnloadGlobal(arena);
             Run(10);
 
             Assert.AreEqual(0, server.ServerManager.Spawned.Count);
@@ -219,9 +222,44 @@ namespace Fomoxa.Networking.Standalone.Tests
         }
 
         [Test]
+        public void TwoInstancesOfOneSceneFileHoldTheirOwnObjectsOnBothSides()
+        {
+            files.Add(ArenaSceneId, Door(FirstDoorId, new Vector3(4, 0, 0)));
+            clientPrefabs.Register(PlayerPrefabId, PlayerFingerprint, () => new StandaloneEntity(PlayerPrefabId, new[] { new CounterBehaviour() }));
+            Connect();
+            ulong peerId = server.ServerManager.StartedPeers.Single();
+            var unloaded = new List<NetworkScene>();
+            server.ServerManager.Scenes.OnUnloaded += unloaded.Add;
+
+            NetworkScene first = server.ServerManager.Scenes.Load(ArenaSceneId, new[] { peerId }, ScenePhysics.Own);
+            NetworkScene second = server.ServerManager.Scenes.Load(ArenaSceneId, new[] { peerId }, ScenePhysics.Own);
+            var prefab = new StandaloneEntity(PlayerPrefabId, new[] { new CounterBehaviour() }) { Scene = second };
+            server.ServerManager.Spawn(prefab);
+            Run(10);
+
+            StandaloneEntity[] doors = server.ServerManager.Spawned.Values.Cast<StandaloneEntity>().Where(entity => entity.SceneObjectId != 0).OrderBy(entity => entity.Scene.Id).ToArray();
+            CollectionAssert.AreEqual(new[] { first, second }, doors.Select(door => door.Scene));
+            CollectionAssert.AreEqual(new[] { FirstDoorId, FirstDoorId }, doors.Select(door => door.SceneObjectId));
+            CollectionAssert.AreEqual(new[] { first, second }, doors.Select(door => ((StandaloneEntity)client.ClientManager.Spawned[door.Record.ObjectId]).Scene));
+            Assert.AreNotSame(client.ClientManager.Spawned[doors[0].Record.ObjectId], client.ClientManager.Spawned[doors[1].Record.ObjectId]);
+            Assert.AreEqual(second, ((StandaloneEntity)client.ClientManager.Spawned[prefab.Record.ObjectId]).Scene);
+            Assert.AreEqual(ArenaSceneId, server.ServerManager.Scenes.SceneIdOf(first));
+            Assert.AreEqual(ArenaSceneId, client.ClientManager.Scenes.SceneIdOf(second));
+            uint firstDoor = doors[0].Record.ObjectId;
+
+            server.ServerManager.Scenes.Unload(first);
+            Run(10);
+
+            CollectionAssert.AreEqual(new[] { first }, unloaded);
+            Assert.IsFalse(client.ClientManager.Spawned.ContainsKey(firstDoor));
+            Assert.AreEqual(2, client.ClientManager.Spawned.Count);
+            Assert.IsEmpty(mismatches);
+        }
+
+        [Test]
         public void AFileWrittenForAnotherSceneFileFingerprintFailsTheLoad()
         {
-            files.Add(ArenaSceneId, Door(11, Vector3.Zero));
+            files.Add(ArenaSceneId, Door(FirstDoorId, Vector3.Zero));
             byte[] bytes = files.Read(ArenaSceneId);
             BinaryPrimitives.WriteUInt64LittleEndian(bytes, BinaryPrimitives.ReadUInt64LittleEndian(bytes) ^ 1);
             Connect();
@@ -239,7 +277,7 @@ namespace Fomoxa.Networking.Standalone.Tests
         [Test]
         public void ABehaviourTypeThatIsNotRegisteredFailsTheLoad()
         {
-            SceneFileObject door = Door(11, Vector3.Zero);
+            SceneFileObject door = Door(FirstDoorId, Vector3.Zero);
             door.BehaviourTypes[0] = "Game.Unknown";
             files.Add(ArenaSceneId, door);
             Connect();
@@ -294,7 +332,7 @@ namespace Fomoxa.Networking.Standalone.Tests
                 sites.Add(site);
                 return new CounterBehaviour();
             });
-            SceneFileObject door = Door(11, Vector3.Zero);
+            SceneFileObject door = Door(FirstDoorId, Vector3.Zero);
             door.BehaviourTypes.Add("Game.Limb");
             door.BehaviourBodies.Add(-1);
             door.BehaviourBodies2D.Add(0);
@@ -321,7 +359,7 @@ namespace Fomoxa.Networking.Standalone.Tests
         [Test]
         public void BehaviourBodiesThatDoNotMatchTheBehavioursFailTheLoad()
         {
-            SceneFileObject door = Door(11, Vector3.Zero);
+            SceneFileObject door = Door(FirstDoorId, Vector3.Zero);
             door.BehaviourBodies2D[0] = 0;
             files.Add(ArenaSceneId, door);
             Connect();

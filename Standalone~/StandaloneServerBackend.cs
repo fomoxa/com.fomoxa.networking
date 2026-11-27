@@ -11,17 +11,14 @@ namespace Fomoxa.Networking.Standalone
         private readonly StandalonePrefabs prefabs;
 
         private readonly IPhysicsScenes physics;
-        private readonly HashSet<uint> bootScenes = new HashSet<uint>();
 
-        public StandaloneServerEntityBackend(StandalonePrefabs prefabs, IPhysicsScenes physics, IReadOnlyList<SceneFile> bootScenes)
+        public StandaloneServerEntityBackend(StandalonePrefabs prefabs, IPhysicsScenes physics)
         {
             this.physics = physics;
             this.prefabs = prefabs;
-            foreach (SceneFile file in bootScenes)
-            {
-                this.bootScenes.Add(file.SceneId);
-            }
         }
+
+        public Func<NetworkScene, uint> SceneIdOfScene { get; set; }
 
         public string NameOf(INetworkEntity entity) =>
             entity.SceneObjectId != 0 ? $"scene object 0x{entity.SceneObjectId:X16}" : $"prefab 0x{entity.PrefabId:X8}";
@@ -49,17 +46,19 @@ namespace Fomoxa.Networking.Standalone
             throw new ArgumentException($"prefab id 0x{entity.PrefabId:X8} is not registered with StandalonePrefabs", nameof(entity));
         }
 
-        public uint SceneIdOf(INetworkEntity entity)
-        {
-            uint sceneId = ((StandaloneEntity)entity).SceneId;
-            return bootScenes.Contains(sceneId) ? 0 : sceneId;
-        }
+        public NetworkScene SceneOf(INetworkEntity entity) => ((StandaloneEntity)entity).Scene;
 
         public void PrepareSpawn(INetworkEntity entity)
         {
+            var standalone = (StandaloneEntity)entity;
+            if (standalone.SceneObjectId == 0 && standalone.Scene != default)
+            {
+                standalone.SceneId = SceneIdOfScene(standalone.Scene);
+            }
+
             if (physics != null)
             {
-                ((StandaloneEntity)entity).AttachBodies(physics);
+                standalone.AttachBodies(physics);
             }
         }
 
@@ -81,9 +80,10 @@ namespace Fomoxa.Networking.Standalone
         private readonly FomoxaRegistry registry;
         private readonly ISceneFiles files;
         private readonly StandaloneBehaviours behaviours;
-        private readonly Dictionary<uint, List<StandaloneEntity>> scenes = new Dictionary<uint, List<StandaloneEntity>>();
+        private readonly Dictionary<NetworkScene, List<StandaloneEntity>> scenes = new Dictionary<NetworkScene, List<StandaloneEntity>>();
+        private readonly Dictionary<NetworkScene, uint> sceneIds = new Dictionary<NetworkScene, uint>();
         private readonly List<SceneFile> bootFiles = new List<SceneFile>();
-        private readonly Dictionary<uint, List<StandaloneEntity>> bootObjects = new Dictionary<uint, List<StandaloneEntity>>();
+        private readonly List<StandaloneEntity> bootObjects = new List<StandaloneEntity>();
 
         private readonly IPhysicsScenes physics;
 
@@ -104,12 +104,12 @@ namespace Fomoxa.Networking.Standalone
             foreach (SceneFile file in bootFiles)
             {
                 List<StandaloneEntity> sceneObjects = StandaloneSceneObjects.Build(file, behaviours);
-                bootObjects.Add(file.SceneId, sceneObjects);
+                bootObjects.AddRange(sceneObjects);
                 found.AddRange(sceneObjects);
             }
         }
 
-        public bool TryLoad(uint sceneId, Func<bool> accept, Action loaded, Action<Exception> failed)
+        public bool TryLoad(NetworkScene scene, uint sceneId, ScenePhysics scenePhysics, Func<bool> accept, Action loaded, Action<Exception> failed)
         {
             if (!files.Knows(sceneId))
             {
@@ -129,35 +129,45 @@ namespace Fomoxa.Networking.Standalone
                 return true;
             }
 
+            foreach (StandaloneEntity sceneObject in sceneObjects)
+            {
+                sceneObject.Scene = scene;
+            }
+
             if (!accept())
             {
                 return true;
             }
 
-            scenes.Add(sceneId, sceneObjects);
+            scenes.Add(scene, sceneObjects);
+            sceneIds.Add(scene, sceneId);
             physics?.LoadScene(file);
             loaded();
             return true;
         }
 
-        public void Unload(uint sceneId, Action unloaded)
+        public void Unload(NetworkScene scene, Action unloaded)
         {
-            scenes.Remove(sceneId);
-            physics?.UnloadScene(sceneId);
+            scenes.Remove(scene);
+            if (sceneIds.Remove(scene, out uint sceneId))
+            {
+                physics?.UnloadScene(sceneId);
+            }
+
             unloaded();
         }
 
-        public void SceneObjectsOf(uint sceneId, List<INetworkEntity> found)
+        public void SceneObjectsOf(NetworkScene scene, List<INetworkEntity> found)
         {
-            if (scenes.TryGetValue(sceneId, out List<StandaloneEntity> sceneObjects) || bootObjects.TryGetValue(sceneId, out sceneObjects))
+            if (scenes.TryGetValue(scene, out List<StandaloneEntity> sceneObjects))
             {
                 found.AddRange(sceneObjects);
             }
         }
 
-        public bool Holds(uint sceneId, INetworkEntity entity) =>
+        public bool Holds(NetworkScene scene, INetworkEntity entity) =>
             entity is StandaloneEntity standalone
-            && ((scenes.TryGetValue(sceneId, out List<StandaloneEntity> sceneObjects) && sceneObjects.Contains(standalone))
-                || (bootObjects.TryGetValue(sceneId, out List<StandaloneEntity> bootSceneObjects) && bootSceneObjects.Contains(standalone)));
+            && scenes.TryGetValue(scene, out List<StandaloneEntity> sceneObjects)
+            && sceneObjects.Contains(standalone);
     }
 }

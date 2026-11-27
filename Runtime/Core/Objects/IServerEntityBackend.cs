@@ -8,7 +8,7 @@ namespace Fomoxa.Networking.Objects
 
         uint FingerprintOf(INetworkEntity entity, bool isSceneObject);
 
-        uint SceneIdOf(INetworkEntity entity);
+        NetworkScene SceneOf(INetworkEntity entity);
 
         void PrepareSpawn(INetworkEntity entity);
 

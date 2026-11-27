@@ -221,7 +221,7 @@ namespace Fomoxa.Networking.Objects
             RouteRpcs(behaviours);
             RouteStates(behaviours);
             CaptureStates(behaviours, true);
-            uint sceneId = backend.SceneIdOf(entity);
+            NetworkScene scene = backend.SceneOf(entity);
             uint objectId;
             anchorGeneration++;
             record.GroupIds = Groups.GroupIdsOf(entity);
@@ -229,8 +229,8 @@ namespace Fomoxa.Networking.Objects
             try
             {
                 objectId = isSceneObject
-                    ? Objects.SpawnScene(entity.SceneObjectId, ownerId, sceneId)
-                    : Objects.Spawn(entity.PrefabId, ownerId, sceneId);
+                    ? Objects.SpawnScene(entity.SceneObjectId, ownerId, scene)
+                    : Objects.Spawn(entity.PrefabId, ownerId, scene);
             }
             finally
             {

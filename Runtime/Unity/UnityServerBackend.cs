@@ -54,7 +54,7 @@ namespace Fomoxa.Unity
             throw new ArgumentException($"prefab id 0x{networkObject.PrefabId:X8} of {networkObject.name} is not registered", nameof(networkObject));
         }
 
-        public uint SceneIdOf(INetworkEntity entity) => scenes.SceneIdOf(((NetworkObject)entity).gameObject.scene);
+        public NetworkScene SceneOf(INetworkEntity entity) => scenes.SceneOf(((NetworkObject)entity).gameObject.scene);
 
         public void PrepareSpawn(INetworkEntity entity)
         {
@@ -79,8 +79,8 @@ namespace Fomoxa.Unity
     internal sealed class UnityServerSceneHost : IServerSceneHost
     {
         private readonly SceneRegistry registry;
-        private readonly Dictionary<uint, LoadedScene> scenes = new Dictionary<uint, LoadedScene>();
-        private readonly Dictionary<Scene, uint> idsByScene = new Dictionary<Scene, uint>();
+        private readonly Dictionary<NetworkScene, LoadedScene> scenes = new Dictionary<NetworkScene, LoadedScene>();
+        private readonly Dictionary<Scene, NetworkScene> instancesByScene = new Dictionary<Scene, NetworkScene>();
         private readonly HashSet<Scene> unloadingScenes = new HashSet<Scene>();
 
         public UnityServerSceneHost(SceneRegistry registry)
@@ -103,27 +103,27 @@ namespace Fomoxa.Unity
             }
         }
 
-        public bool TryLoad(uint sceneId, Func<bool> accept, Action loaded, Action<Exception> failed)
+        public bool TryLoad(NetworkScene networkScene, uint sceneId, ScenePhysics physics, Func<bool> accept, Action loaded, Action<Exception> failed)
         {
             if (!registry.TryGet(sceneId, out ISceneLoader loader))
             {
                 return false;
             }
 
-            loader.Load(scene => Arrive(sceneId, scene, loader, accept, loaded), failed);
+            loader.Load(scene => Arrive(networkScene, scene, loader, accept, loaded), failed);
             return true;
         }
 
-        public void Unload(uint sceneId, Action unloaded)
+        public void Unload(NetworkScene networkScene, Action unloaded)
         {
-            if (!scenes.Remove(sceneId, out LoadedScene loaded))
+            if (!scenes.Remove(networkScene, out LoadedScene loaded))
             {
                 unloaded();
                 return;
             }
 
             Scene scene = loaded.Scene;
-            idsByScene.Remove(scene);
+            instancesByScene.Remove(scene);
             unloadingScenes.Add(scene);
             loaded.Loader.Unload(scene, () =>
             {
@@ -132,9 +132,9 @@ namespace Fomoxa.Unity
             });
         }
 
-        public void SceneObjectsOf(uint sceneId, List<INetworkEntity> found)
+        public void SceneObjectsOf(NetworkScene networkScene, List<INetworkEntity> found)
         {
-            if (!scenes.TryGetValue(sceneId, out LoadedScene loaded))
+            if (!scenes.TryGetValue(networkScene, out LoadedScene loaded))
             {
                 return;
             }
@@ -144,15 +144,15 @@ namespace Fomoxa.Unity
             found.AddRange(objects);
         }
 
-        public bool Holds(uint sceneId, INetworkEntity entity)
+        public bool Holds(NetworkScene networkScene, INetworkEntity entity)
         {
             var networkObject = (NetworkObject)entity;
-            return networkObject == null || (scenes.TryGetValue(sceneId, out LoadedScene loaded) && networkObject.gameObject.scene == loaded.Scene);
+            return networkObject == null || (scenes.TryGetValue(networkScene, out LoadedScene loaded) && networkObject.gameObject.scene == loaded.Scene);
         }
 
-        public bool TryGetScene(uint sceneId, out Scene scene)
+        public bool TryGetScene(NetworkScene networkScene, out Scene scene)
         {
-            if (scenes.TryGetValue(sceneId, out LoadedScene loaded))
+            if (scenes.TryGetValue(networkScene, out LoadedScene loaded))
             {
                 scene = loaded.Scene;
                 return true;
@@ -162,12 +162,12 @@ namespace Fomoxa.Unity
             return false;
         }
 
-        public uint SceneIdOf(Scene scene) =>
-            scene.IsValid() && idsByScene.TryGetValue(scene, out uint sceneId) ? sceneId : 0;
+        public NetworkScene SceneOf(Scene scene) =>
+            scene.IsValid() && instancesByScene.TryGetValue(scene, out NetworkScene networkScene) ? networkScene : default;
 
         public bool IsUnloading(Scene scene) => unloadingScenes.Contains(scene);
 
-        private void Arrive(uint sceneId, Scene scene, ISceneLoader loader, Func<bool> accept, Action loaded)
+        private void Arrive(NetworkScene networkScene, Scene scene, ISceneLoader loader, Func<bool> accept, Action loaded)
         {
             if (!accept())
             {
@@ -175,8 +175,8 @@ namespace Fomoxa.Unity
                 return;
             }
 
-            scenes.Add(sceneId, new LoadedScene(scene, loader));
-            idsByScene[scene] = sceneId;
+            scenes.Add(networkScene, new LoadedScene(scene, loader));
+            instancesByScene[scene] = networkScene;
             loaded();
         }
 
