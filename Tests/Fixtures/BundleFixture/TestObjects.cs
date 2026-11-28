@@ -1,3 +1,5 @@
+using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using Fomoxa.Net;
 using Fomoxa.Networking;
@@ -28,7 +30,7 @@ namespace BundleFixture
 
         public static uint StateResyncId => StateResyncNetAdapter.Instance.MessageId;
 
-        public static uint TransformUpdateId => TransformUpdateNetAdapter.Instance.MessageId;
+        public static uint TransformFrameId => TransformFrameNetAdapter.Instance.MessageId;
 
         public static uint TransformSettleId => TransformSettleNetAdapter.Instance.MessageId;
 
@@ -70,7 +72,7 @@ namespace BundleFixture
                 new MessageSchema(Handshake.ObjectSceneMoveNetMessageId, Handshake.ObjectSceneMoveNetFingerprint, Handshake.ObjectSceneMoveNetPrefixes),
                 new MessageSchema(Handshake.StateDeltaNetMessageId, Handshake.StateDeltaNetFingerprint, Handshake.StateDeltaNetPrefixes),
                 new MessageSchema(Handshake.StateResyncNetMessageId, Handshake.StateResyncNetFingerprint, Handshake.StateResyncNetPrefixes),
-                new MessageSchema(Handshake.TransformUpdateNetMessageId, Handshake.TransformUpdateNetFingerprint, Handshake.TransformUpdateNetPrefixes),
+                new MessageSchema(Handshake.TransformFrameNetMessageId, Handshake.TransformFrameNetFingerprint, Handshake.TransformFrameNetPrefixes),
                 new MessageSchema(Handshake.TransformSettleNetMessageId, Handshake.TransformSettleNetFingerprint, Handshake.TransformSettleNetPrefixes),
                 new MessageSchema(Handshake.TransformAuthorityNetMessageId, Handshake.TransformAuthorityNetFingerprint, Handshake.TransformAuthorityNetPrefixes),
                 new MessageSchema(Handshake.AnimatorStateNetMessageId, Handshake.AnimatorStateNetFingerprint, Handshake.AnimatorStateNetPrefixes),
@@ -122,7 +124,7 @@ namespace BundleFixture
             registry.SetCodec(ObjectSceneMoveNetAdapter.Instance);
             registry.SetCodec(StateDeltaNetAdapter.Instance);
             registry.SetCodec(StateResyncNetAdapter.Instance);
-            registry.SetCodec(TransformUpdateNetAdapter.Instance);
+            registry.SetCodec(TransformFrameNetAdapter.Instance);
             registry.SetCodec(TransformSettleNetAdapter.Instance);
             registry.SetCodec(TransformAuthorityNetAdapter.Instance);
             registry.SetCodec(AnimatorStateNetAdapter.Instance);
@@ -223,7 +225,7 @@ namespace BundleFixture
             new SceneProtocol(SceneLoadNetAdapter.Instance, SceneUnloadNetAdapter.Instance, SceneLoadedNetAdapter.Instance, channels);
 
         public static TransformProtocol TransformProtocol(MessageChannels channels) =>
-            new TransformProtocol(TransformUpdateNetAdapter.Instance, TransformSettleNetAdapter.Instance, TransformAuthorityNetAdapter.Instance, channels);
+            new TransformProtocol(TransformFrameNetAdapter.Instance, TransformSettleNetAdapter.Instance, TransformAuthorityNetAdapter.Instance, channels);
 
         public static ClockProtocol ClockProtocol() =>
             new ClockProtocol(TickPingNetAdapter.Instance, TickPongNetAdapter.Instance);
@@ -253,5 +255,24 @@ namespace BundleFixture
 
         public static byte[] SceneMove(uint objectId, uint scene, uint tick) =>
             ObjectSceneMoveNetAdapter.Instance.Encode(new ObjectSceneMove { ObjectId = objectId, Scene = scene, Tick = tick }).ToArray();
+
+        public static byte[] TransformFrame(uint tick, uint objectId, byte behaviourIndex, byte generation, float x, float y, float z) =>
+            TransformFrame(tick, PositionItem(objectId, behaviourIndex, generation, x, y, z));
+
+        public static byte[] TransformFrame(uint tick, byte[] data) =>
+            TransformFrameNetAdapter.Instance.Encode(new TransformFrame { Tick = tick, Data = data }).ToArray();
+
+        public static byte[] PositionItem(uint objectId, byte behaviourIndex, byte generation, float x, float y, float z)
+        {
+            var item = new byte[13];
+            BinaryPrimitives.WriteUInt32LittleEndian(item, objectId);
+            item[4] = behaviourIndex;
+            item[5] = generation;
+            item[6] = SpawnTransform.PositionBit;
+            BinaryPrimitives.WriteInt16LittleEndian(item.AsSpan(7), checked((short)Math.Round(x * 100.0)));
+            BinaryPrimitives.WriteInt16LittleEndian(item.AsSpan(9), checked((short)Math.Round(y * 100.0)));
+            BinaryPrimitives.WriteInt16LittleEndian(item.AsSpan(11), checked((short)Math.Round(z * 100.0)));
+            return item;
+        }
     }
 }

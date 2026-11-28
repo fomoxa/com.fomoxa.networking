@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using BundleFixture;
 using Fomoxa.Networking.Objects;
+using Fomoxa.Networking.Sessions;
 using NUnit.Framework;
 
 namespace Fomoxa.Networking.Tests
@@ -116,6 +118,74 @@ namespace Fomoxa.Networking.Tests
 
             Assert.AreEqual(1, onServer.Sync.Generation);
             AssertSample(onClient.Received[onClient.Received.Count - 1], 2, SpawnTransform.PositionBit | SpawnTransform.RotationBit, new Vector3(50, 0, 0), true, 1);
+        }
+
+        [Test]
+        public void EveryMovedObjectOfATickArrivesWithTheTickOfItsFrame()
+        {
+            var world = new ClientEntitiesTest.World();
+            var clients = new List<Mover>();
+            world.Backend.CreateBehaviour = () =>
+            {
+                var mover = new Mover("client", world.ClientCalls);
+                clients.Add(mover);
+                return mover;
+            };
+            var servers = new List<Mover>();
+            for (int index = 0; index < 3; index++)
+            {
+                var onServer = new Mover("server", world.ServerCalls);
+                servers.Add(onServer);
+                world.Server.Spawn(world.Served(onServer), 0);
+            }
+
+            world.Run(10);
+            world.Server.SyncTransforms(1);
+            world.Run(5);
+            for (int index = 0; index < servers.Count; index++)
+            {
+                servers[index].Position = new Vector3(index + 0.25f, -2.5f, 1000.5f);
+            }
+
+            world.Server.SyncTransforms(2);
+            world.Run(5);
+
+            Assert.AreEqual(3, clients.Count);
+            for (int index = 0; index < clients.Count; index++)
+            {
+                AssertSample(clients[index].Received[clients[index].Received.Count - 1], 2, SpawnTransform.PositionBit, new Vector3(index + 0.25f, -2.5f, 1000.5f), false, 0);
+            }
+        }
+
+        [Test]
+        public void AFrameWithAMalformedItemIsDroppedBeforeAnyItemIsApplied()
+        {
+            var world = new ClientEntitiesTest.World();
+            var dropped = new List<ReceiveDroppedArgs>();
+            world.ClientSession.OnReceiveDropped += dropped.Add;
+            var onClient = new Mover("client", world.ClientCalls);
+            world.Backend.CreateBehaviour = () => onClient;
+            var onServer = new Mover("server", world.ServerCalls);
+            ClientEntitiesTest.FakeEntity entity = world.Served(onServer);
+            world.Server.Spawn(entity, 0);
+            world.Run(10);
+            world.Server.SyncTransforms(1);
+            world.Run(5);
+            int received = onClient.Received.Count;
+            uint objectId = entity.Record.ObjectId;
+            byte[] valid = TestObjects.PositionItem(objectId, 0, 0, 9f, 0f, 0f);
+            byte[] malformed = TestObjects.PositionItem(objectId, 0, 0, 8f, 0f, 0f);
+            malformed[6] |= 0x80;
+            var data = new byte[valid.Length + malformed.Length];
+            valid.CopyTo(data, 0);
+            malformed.CopyTo(data, valid.Length);
+
+            world.ServerSession.Send(world.ServerObjects.ObserversOf(objectId)[0], TestObjects.TransformFrameId, TestObjects.TransformFrame(50, data));
+            world.Run(5);
+
+            Assert.AreEqual(received, onClient.Received.Count);
+            Assert.AreEqual(1, dropped.Count);
+            Assert.AreEqual(8 + data.Length, dropped[0].FrameLength);
         }
 
         private static void AssertSample(TransformSample sample, uint tick, int mask, Vector3 position, bool settle, byte generation)

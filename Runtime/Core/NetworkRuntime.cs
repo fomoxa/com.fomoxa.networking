@@ -47,7 +47,7 @@ namespace Fomoxa.Networking
                 RequireCodec<ObjectSceneMove>(),
                 registry.Channels);
             var stateProtocol = new StateProtocol(RequireCodec<StateDelta>(), RequireCodec<StateResync>(), RequireCodec<AnimatorState>(), CollectionProtocol.From(registry), registry.Channels);
-            var transformProtocol = new TransformProtocol(RequireCodec<TransformUpdate>(), RequireCodec<TransformSettle>(), RequireCodec<TransformAuthority>(), registry.Channels);
+            var transformProtocol = new TransformProtocol(RequireCodec<TransformFrame>(), RequireCodec<TransformSettle>(), RequireCodec<TransformAuthority>(), registry.Channels);
             var sceneProtocol = new SceneProtocol(RequireCodec<SceneLoad>(), RequireCodec<SceneUnload>(), RequireCodec<SceneLoaded>(), registry.Channels);
             var clockProtocol = new ClockProtocol(RequireCodec<TickPing>(), RequireCodec<TickPong>());
             var inputProtocol = new InputProtocol(RequireCodec<InputFrames>(), RequireCodec<ReconcileState>());

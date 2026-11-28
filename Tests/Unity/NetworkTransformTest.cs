@@ -182,7 +182,7 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
-        public void OldTicksAreIgnoredAndAMaskThatDoesNotMatchItsValuesIsDropped()
+        public void OldTicksAreIgnoredAndAFrameWithReservedBitsIsDropped()
         {
             (NetworkManager client, ulong clientId) = Connect();
             var dropped = new List<ReceiveDroppedArgs>();
@@ -191,13 +191,13 @@ namespace Fomoxa.Unity.Tests
             NetworkTransform onClient = Remote(client, onServer);
             onServer.transform.localPosition = new Vector3(1, 0, 0);
             RunFrames(5);
-            var stale = new TransformUpdate { Tick = onClient.LastTick, Mask = SpawnTransform.PositionBit };
-            stale.Values.AddRange(new[] { 9f, 9f, 9f });
-            var invalid = new TransformUpdate { Tick = onClient.LastTick + 100, Mask = 8 };
+            byte[] stale = TestObjects.TransformFrame(onClient.LastTick, onServer.NetworkObject.ObjectId, onServer.BehaviourIndex, 0, 9f, 9f, 9f);
+            byte[] reserved = TestObjects.PositionItem(onServer.NetworkObject.ObjectId, onServer.BehaviourIndex, 0, 9f, 9f, 9f);
+            reserved[6] |= 0x40;
 
-            LogAssert.Expect(LogType.Warning, new Regex("dropped 15 received bytes"));
-            server.ServerManager.SendToObject(clientId, TestObjects.TransformUpdateId, onServer.NetworkObject.ObjectId, onServer.BehaviourIndex, TransformUpdateNetAdapter.Instance.Encode(stale).Span);
-            server.ServerManager.SendToObject(clientId, TestObjects.TransformUpdateId, onServer.NetworkObject.ObjectId, onServer.BehaviourIndex, TransformUpdateNetAdapter.Instance.Encode(invalid).Span);
+            LogAssert.Expect(LogType.Warning, new Regex("dropped 21 received bytes"));
+            server.ServerManager.Send(clientId, TestObjects.TransformFrameId, stale);
+            server.ServerManager.Send(clientId, TestObjects.TransformFrameId, TestObjects.TransformFrame(onClient.LastTick + 100, reserved));
             RunFrames(3);
             onClient.Advance(1);
 
@@ -281,10 +281,7 @@ namespace Fomoxa.Unity.Tests
             RunFrames(1);
             onServer.transform.localPosition = new Vector3(2, 0, 0);
             RunFrames(1);
-            var jumped = new TransformUpdate { Tick = onClient.LastTick + 1, Mask = SpawnTransform.PositionBit, Generation = 1 };
-            jumped.Values.AddRange(new[] { 40f, 0f, 0f });
-
-            SendToClient(clientId, TestObjects.TransformUpdateId, onServer, TransformUpdateNetAdapter.Instance.Encode(jumped).Span);
+            server.ServerManager.Send(clientId, TestObjects.TransformFrameId, TestObjects.TransformFrame(onClient.LastTick + 1, onServer.NetworkObject.ObjectId, onServer.BehaviourIndex, 1, 40f, 0f, 0f));
             RunFrames(1);
 
             Assert.AreEqual(new Vector3(40, 0, 0), onClient.transform.localPosition);

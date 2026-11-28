@@ -360,11 +360,7 @@ namespace Fomoxa.Networking.Tests
 
             public void SendUpdate(Side side, byte generation, uint ownerTick, Vector3 position)
             {
-                var update = new TransformUpdate { Tick = ownerTick, Mask = SpawnTransform.PositionBit, Generation = generation };
-                update.Values.Add(position.X);
-                update.Values.Add(position.Y);
-                update.Values.Add(position.Z);
-                side.Session.SendToObject(TestObjects.TransformUpdateId, Entity.Record.ObjectId, 0, TransformUpdateNetAdapter.Instance.Encode(update).Span);
+                side.Session.Send(TestObjects.TransformFrameId, TestObjects.TransformFrame(ownerTick, Entity.Record.ObjectId, 0, generation, position.X, position.Y, position.Z));
             }
 
             private void Run(int steps)
