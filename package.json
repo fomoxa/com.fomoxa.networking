@@ -1,6 +1,6 @@
 {
   "name": "com.fomoxa.networking",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "displayName": "Fomoxa Networking",
   "description": "Networking built on the Fomoxa protocol: a .NET core with Unity integration.",
   "unity": "6000.5",
@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "com.unity.modules.animation": "1.0.0",
+    "com.unity.modules.imgui": "1.0.0",
     "com.unity.modules.physics": "1.0.0",
     "com.unity.modules.physics2d": "1.0.0"
   }
