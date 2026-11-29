@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using Fomoxa.Net;
 using Fomoxa.Networking.Messaging;
@@ -13,6 +14,20 @@ namespace Fomoxa.Networking.Sessions
         private readonly BundleFormat bundle;
         private readonly BundleWriter writer;
         private readonly List<OutgoingEntry> entries = new List<OutgoingEntry>();
+        private readonly List<QueuedMessage> collected = new List<QueuedMessage>();
+        private readonly List<OutgoingEntry> wire = new List<OutgoingEntry>();
+        private readonly List<int> wireSource = new List<int>();
+        private readonly List<int> frameMembers = new List<int>();
+        private readonly List<int> frameMemberLengths = new List<int>();
+        private readonly List<bool> sent = new List<bool>();
+        private readonly List<bool> handled = new List<bool>();
+        private readonly List<int> groupOf = new List<int>();
+        private readonly List<FrameGroup> groups = new List<FrameGroup>();
+        private readonly Stack<FrameGroup> spareGroups = new Stack<FrameGroup>();
+        private readonly Dictionary<uint, int> reliableGroups = new Dictionary<uint, int>();
+        private readonly List<ulong> order = new List<ulong>();
+        private readonly ObjectFrame frame = new ObjectFrame();
+        private byte[] items = new byte[256];
         private readonly ReliableAck ack = new ReliableAck();
         private readonly FragmentStart fragmentStart = new FragmentStart();
         private readonly FragmentPart fragmentPart = new FragmentPart();
@@ -132,7 +147,7 @@ namespace Fomoxa.Networking.Sessions
 
             Span<byte> header = stackalloc byte[SeqHeader.Length + ObjectHeader.UnreliableLength];
             ObjectHeader.WriteUnreliable(header.Slice(seqLength), objectId, behaviourIndex);
-            return queue.Enqueue(messageId, header.Slice(0, seqLength + ObjectHeader.UnreliableLength), body);
+            return queue.EnqueueToObject(messageId, header.Slice(0, seqLength + ObjectHeader.UnreliableLength), body);
         }
 
         public int Flush(MessageSender sender, TimeSpan now, ulong peerId, Action<SendDroppedArgs> dropped)
@@ -162,6 +177,7 @@ namespace Fomoxa.Networking.Sessions
         private void Collect(TimeSpan now)
         {
             entries.Clear();
+            collected.Clear();
             if (reliable.AckPending)
             {
                 reliable.WriteAck(ack);
@@ -178,16 +194,23 @@ namespace Fomoxa.Networking.Sessions
             int tentative = 0;
             foreach (QueuedMessage message in active)
             {
+                int queueIndex = collected.Count;
+                collected.Add(message);
                 if (!protocol.Channels.IsReliable(message.MessageId))
                 {
-                    entries.Add(OutgoingEntry.Queued(message.MessageId, message.Payload));
+                    entries.Add(OutgoingEntry.Queued(message.MessageId, message.Payload, queueIndex));
                     continue;
                 }
 
                 if (NeedsSplit(message.Payload.Length))
                 {
-                    if (IsUnsplittable(message) || !CollectFragments(message, ref tentative))
+                    if (IsUnsplittable(message) || !CollectFragments(message, queueIndex, ref tentative))
                     {
+                        if (entries.Count == 0 || entries[entries.Count - 1].QueueIndex != queueIndex)
+                        {
+                            collected.RemoveAt(queueIndex);
+                        }
+
                         break;
                     }
 
@@ -196,16 +219,17 @@ namespace Fomoxa.Networking.Sessions
 
                 if (!reliable.CanSend(tentative))
                 {
+                    collected.RemoveAt(queueIndex);
                     break;
                 }
 
                 SeqHeader.Write(message.Payload, (ushort)(reliable.NextSendSeq + tentative));
                 tentative++;
-                entries.Add(OutgoingEntry.Queued(message.MessageId, message.Payload));
+                entries.Add(OutgoingEntry.Queued(message.MessageId, message.Payload, queueIndex));
             }
         }
 
-        private bool CollectFragments(QueuedMessage message, ref int tentative)
+        private bool CollectFragments(QueuedMessage message, int queueIndex, ref int tentative)
         {
             ReadOnlyMemory<byte> content = message.Payload.AsMemory(SeqHeader.Length);
             int offset = ReferenceEquals(message.Payload, splitting) ? splitOffset : 0;
@@ -245,7 +269,7 @@ namespace Fomoxa.Networking.Sessions
                 SeqHeader.Write(data, (ushort)(reliable.NextSendSeq + tentative));
                 encoded.Span.CopyTo(data.AsSpan(SeqHeader.Length));
                 tentative++;
-                entries.Add(OutgoingEntry.Fragment(fragmentId, data, end));
+                entries.Add(OutgoingEntry.Fragment(fragmentId, data, end, queueIndex));
                 offset = end;
             }
 
@@ -254,13 +278,36 @@ namespace Fomoxa.Networking.Sessions
 
         private FlushOutcome SendCollected(MessageSender sender, TimeSpan now, ulong peerId, Action<SendDroppedArgs> dropped, out int discarded)
         {
+            BuildWire();
+            FlushOutcome outcome = SendWire(sender, now, out discarded, out int tooLarge);
+            if (Finish(now, tooLarge))
+            {
+                QueuedMessage message = collected[entries[tooLarge].QueueIndex];
+                dropped?.Invoke(new SendDroppedArgs(peerId, message.MessageId, message.Payload.Length, SendStatus.TooLarge));
+            }
+            else if (tooLarge >= 0)
+            {
+                outcome = FlushOutcome.Stop;
+            }
+
+            if (outcome == FlushOutcome.Stop && discarded < 0)
+            {
+                discarded = Active?.Clear() ?? 0;
+            }
+
+            return outcome;
+        }
+
+        private FlushOutcome SendWire(MessageSender sender, TimeSpan now, out int discarded, out int tooLarge)
+        {
             discarded = 0;
+            tooLarge = -1;
             int start = 0;
             int maxEntries = int.MaxValue;
-            while (start < entries.Count)
+            while (start < wire.Count)
             {
-                int count = writer.Fit(entries, start, maxEntries);
-                ReadOnlyMemory<byte> written = writer.Write(entries, start, count);
+                int count = writer.Fit(wire, start, maxEntries);
+                ReadOnlyMemory<byte> written = writer.Write(wire, start, count);
                 SendStatus status = sender(writer.MessageId, written.Span);
                 switch (status)
                 {
@@ -274,7 +321,7 @@ namespace Fomoxa.Networking.Sessions
                         maxEntries = count / 2;
                         continue;
                     case SendStatus.TooLarge:
-                        switch (entries[start].Kind)
+                        switch (wire[start].Kind)
                         {
                             case OutgoingKind.Ack:
                                 reliable.AckSent();
@@ -283,14 +330,14 @@ namespace Fomoxa.Networking.Sessions
                                 continue;
                             case OutgoingKind.Retransmit:
                             case OutgoingKind.Fragment:
+                            case OutgoingKind.Frame:
                                 return FlushOutcome.Stop;
                             default:
-                                Active.TryDropNext(out uint messageId, out int payloadLength);
-                                dropped?.Invoke(new SendDroppedArgs(peerId, messageId, payloadLength, SendStatus.TooLarge));
+                                tooLarge = wireSource[start];
                                 return FlushOutcome.Rebuild;
                         }
                     case SendStatus.Closed:
-                        discarded = Active?.Clear() ?? 0;
+                        discarded = -1;
                         return FlushOutcome.Stop;
                     default:
                         return FlushOutcome.Stop;
@@ -316,47 +363,355 @@ namespace Fomoxa.Networking.Sessions
         {
             for (int index = start; index < start + count; index++)
             {
-                OutgoingEntry entry = entries[index];
-                Traffic?.Sent.Add(TrafficKindOf(entry.Kind), entry.MessageId, entry.Data.Length);
+                OutgoingEntry entry = wire[index];
                 switch (entry.Kind)
                 {
                     case OutgoingKind.Ack:
+                        Traffic?.Sent.Add(TrafficKind.Ack, entry.MessageId, entry.Data.Length);
                         reliable.AckSent();
                         break;
                     case OutgoingKind.Retransmit:
+                        Traffic?.Sent.Add(TrafficKind.Repeated, entry.MessageId, entry.Data.Length);
                         reliable.MarkResent(entry.InFlightIndex, now);
                         break;
-                    case OutgoingKind.Fragment:
-                        CommitFragment(entry, now);
-                        break;
-                    default:
-                        QueuedMessage sent = HeadOfQueue();
-                        Active.Dequeue(1);
-                        if (protocol.Channels.IsReliable(sent.MessageId))
+                    case OutgoingKind.Frame:
+                        Traffic?.Sent.Add(TrafficKind.New, entry.MessageId, ObjectFraming.FrameHeaderLength);
+                        for (int member = entry.MemberStart; member < entry.MemberStart + entry.MemberCount; member++)
                         {
-                            reliable.Track(sent.MessageId, sent.Payload, now);
+                            int source = frameMembers[member];
+                            Traffic?.Sent.Add(TrafficKind.New, entries[source].MessageId, frameMemberLengths[member]);
+                            sent[source] = true;
                         }
 
+                        break;
+                    default:
+                        Traffic?.Sent.Add(TrafficKindOf(entry.Kind), entry.MessageId, entry.Data.Length);
+                        sent[wireSource[index]] = true;
                         break;
                 }
             }
         }
 
-        private void CommitFragment(OutgoingEntry entry, TimeSpan now)
+        private bool Finish(TimeSpan now, int tooLarge)
         {
-            reliable.Track(entry.MessageId, entry.Data, now);
-            QueuedMessage head = HeadOfQueue();
-            if (entry.SplitEnd < head.Payload.Length - SeqHeader.Length)
+            int last = -1;
+            for (int index = 0; index < entries.Count; index++)
             {
-                splitting = head.Payload;
+                if (entries[index].QueueIndex >= 0 && sent[index])
+                {
+                    last = index;
+                }
+            }
+
+            bool dropsTooLarge = tooLarge >= 0 && (tooLarge > last || !protocol.Channels.IsReliable(entries[tooLarge].MessageId));
+            if (last < 0 && !dropsTooLarge)
+            {
+                return false;
+            }
+
+            handled.Clear();
+            for (int index = 0; index < collected.Count; index++)
+            {
+                handled.Add(false);
+            }
+
+            if (dropsTooLarge)
+            {
+                handled[entries[tooLarge].QueueIndex] = true;
+            }
+
+            for (int index = 0; index <= last; index++)
+            {
+                OutgoingEntry entry = entries[index];
+                if (entry.QueueIndex < 0 || (dropsTooLarge && index == tooLarge))
+                {
+                    continue;
+                }
+
+                bool isReliable = entry.Kind == OutgoingKind.Fragment || protocol.Channels.IsReliable(entry.MessageId);
+                if (isReliable)
+                {
+                    if (sent[index])
+                    {
+                        reliable.Track(entry.MessageId, entry.Data, now);
+                    }
+                    else
+                    {
+                        reliable.TrackUnsent(entry.MessageId, entry.Data, now);
+                    }
+                }
+
+                if (entry.Kind == OutgoingKind.Fragment)
+                {
+                    FinishFragment(entry);
+                    continue;
+                }
+
+                handled[entry.QueueIndex] = isReliable || sent[index];
+            }
+
+            Active.Remove(handled);
+            return dropsTooLarge;
+        }
+
+        private void FinishFragment(OutgoingEntry entry)
+        {
+            QueuedMessage message = collected[entry.QueueIndex];
+            if (entry.SplitEnd < message.Payload.Length - SeqHeader.Length)
+            {
+                splitting = message.Payload;
                 splitOffset = entry.SplitEnd;
                 return;
             }
 
-            Active.Dequeue(1);
+            handled[entry.QueueIndex] = true;
             splitting = null;
             splitOffset = 0;
-            Traffic?.Sent.Add(TrafficKind.Split, head.MessageId, head.Payload.Length - SeqHeader.Length);
+            Traffic?.Sent.Add(TrafficKind.Split, message.MessageId, message.Payload.Length - SeqHeader.Length);
+        }
+
+        private void BuildWire()
+        {
+            wire.Clear();
+            wireSource.Clear();
+            frameMembers.Clear();
+            frameMemberLengths.Clear();
+            sent.Clear();
+            for (int index = 0; index < entries.Count; index++)
+            {
+                sent.Add(false);
+            }
+
+            if (protocol.Objects == null)
+            {
+                for (int index = 0; index < entries.Count; index++)
+                {
+                    AddPlain(index);
+                }
+
+                return;
+            }
+
+            GroupEntries();
+            for (int index = 0; index < entries.Count; index++)
+            {
+                int group = groupOf[index];
+                if (group < 0 || groups[group].Members.Count < 2)
+                {
+                    AddPlain(index);
+                }
+                else if (groups[group].Members[0] == index)
+                {
+                    AddFrames(groups[group]);
+                }
+            }
+
+            ReleaseGroups();
+        }
+
+        private void GroupEntries()
+        {
+            groupOf.Clear();
+            int run = -1;
+            for (int index = 0; index < entries.Count; index++)
+            {
+                OutgoingEntry entry = entries[index];
+                int group = -1;
+                if (IsGroupable(entry))
+                {
+                    if (protocol.Channels.IsReliable(entry.MessageId))
+                    {
+                        if (!reliableGroups.TryGetValue(entry.MessageId, out group))
+                        {
+                            group = NewGroup(entry.MessageId, true);
+                            reliableGroups.Add(entry.MessageId, group);
+                        }
+                    }
+                    else
+                    {
+                        group = run >= 0 && groups[run].MessageId == entry.MessageId ? run : NewGroup(entry.MessageId, false);
+                    }
+
+                    groups[group].Members.Add(index);
+                }
+
+                run = group >= 0 && !groups[group].Reliable ? group : (entry.QueueIndex >= 0 ? -1 : run);
+                groupOf.Add(group);
+            }
+        }
+
+        private bool IsGroupable(OutgoingEntry entry)
+        {
+            if (entry.Kind != OutgoingKind.Queued || !collected[entry.QueueIndex].ToObject)
+            {
+                return false;
+            }
+
+            if (!TryBodyOf(entry, out ReadOnlySpan<byte> body) || body.Length >= ObjectFraming.VariableBodyLength)
+            {
+                return false;
+            }
+
+            int alone = ObjectFraming.ItemLength(protocol.Channels.IsReliable(entry.MessageId), 0, uint.MaxValue, 1, body.Length, true);
+            return alone <= FrameDataLimit;
+        }
+
+        private ReadOnlySpan<byte> BodyOf(OutgoingEntry entry)
+        {
+            TryBodyOf(entry, out ReadOnlySpan<byte> body);
+            return body;
+        }
+
+        private bool TryBodyOf(OutgoingEntry entry, out ReadOnlySpan<byte> body)
+        {
+            int headerLength = (protocol.Channels.IsReliable(entry.MessageId) ? SeqHeader.Length : 0) + ObjectHeader.UnreliableLength;
+            body = entry.Data.Span.Slice(headerLength);
+            if (entry.MessageId != protocol.Objects.RawBytesMessageId)
+            {
+                return true;
+            }
+
+            if (body.Length < ObjectFraming.BytesLengthPrefix
+                || BinaryPrimitives.ReadUInt32LittleEndian(body) != (uint)(body.Length - ObjectFraming.BytesLengthPrefix))
+            {
+                return false;
+            }
+
+            body = body.Slice(ObjectFraming.BytesLengthPrefix);
+            return true;
+        }
+
+        private int FrameDataLimit =>
+            bundle.PayloadBudget - BundleFormat.BundleOverhead - BundleFormat.EntryOverhead - ObjectFraming.FrameHeaderLength;
+
+        private void AddPlain(int index)
+        {
+            wire.Add(entries[index]);
+            wireSource.Add(index);
+        }
+
+        private void AddFrames(FrameGroup group)
+        {
+            order.Clear();
+            foreach (int member in group.Members)
+            {
+                order.Add(((ulong)ObjectIdOf(entries[member]) << 32) | (uint)member);
+            }
+
+            order.Sort();
+            bool variable = !SameBodyLengths(0, order.Count);
+            int chunkStart = 0;
+            int chunkLength = 0;
+            uint previousObjectId = 0;
+            for (int position = 0; position < order.Count; position++)
+            {
+                OutgoingEntry entry = entries[(int)(uint)order[position]];
+                int length = ItemLengthOf(entry, previousObjectId, variable);
+                if (position > chunkStart && chunkLength + length > FrameDataLimit)
+                {
+                    AddChunk(group, chunkStart, position);
+                    chunkStart = position;
+                    chunkLength = 0;
+                    previousObjectId = 0;
+                    length = ItemLengthOf(entry, previousObjectId, variable);
+                }
+
+                chunkLength += length;
+                previousObjectId = ObjectIdOf(entry);
+            }
+
+            AddChunk(group, chunkStart, order.Count);
+        }
+
+        private void AddChunk(FrameGroup group, int start, int end)
+        {
+            if (end - start < 2)
+            {
+                for (int position = start; position < end; position++)
+                {
+                    AddPlain((int)(uint)order[position]);
+                }
+
+                return;
+            }
+
+            bool variable = !SameBodyLengths(start, end);
+            int memberStart = frameMembers.Count;
+            int length = 0;
+            uint previousObjectId = 0;
+            for (int position = start; position < end; position++)
+            {
+                int index = (int)(uint)order[position];
+                OutgoingEntry entry = entries[index];
+                ReadOnlySpan<byte> body = BodyOf(entry);
+                int itemLength = ItemLengthOf(entry, previousObjectId, variable);
+                if (items.Length - length < itemLength)
+                {
+                    Array.Resize(ref items, Math.Max(items.Length * 2, length + itemLength));
+                }
+
+                bool isReliable = group.Reliable;
+                ushort seq = isReliable ? SeqHeader.Read(entry.Data.Span) : (ushort)0;
+                int headerAt = isReliable ? SeqHeader.Length : 0;
+                ReadOnlySpan<byte> header = entry.Data.Span.Slice(headerAt);
+                length += ObjectFraming.WriteItem(items.AsSpan(length), isReliable, seq, previousObjectId, ObjectHeader.ReadObjectId(header), ObjectHeader.ReadBehaviourIndex(header), body, variable);
+                frameMembers.Add(index);
+                frameMemberLengths.Add(itemLength);
+                previousObjectId = ObjectIdOf(entry);
+            }
+
+            frame.MessageId = group.MessageId;
+            frame.BodyLength = variable ? ObjectFraming.VariableBodyLength : (ushort)BodyOf(entries[(int)(uint)order[start]]).Length;
+            frame.Data = new ReadOnlyMemory<byte>(items, 0, length);
+            byte[] encoded = protocol.Objects.Codec.Encode(frame).ToArray();
+            frame.Data = default;
+            wire.Add(OutgoingEntry.Frame(protocol.Objects.Codec.MessageId, encoded, memberStart, end - start));
+            wireSource.Add(-1);
+        }
+
+        private bool SameBodyLengths(int start, int end)
+        {
+            int length = BodyOf(entries[(int)(uint)order[start]]).Length;
+            for (int position = start + 1; position < end; position++)
+            {
+                if (BodyOf(entries[(int)(uint)order[position]]).Length != length)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private int ItemLengthOf(OutgoingEntry entry, uint previousObjectId, bool variable)
+        {
+            bool isReliable = protocol.Channels.IsReliable(entry.MessageId);
+            ReadOnlySpan<byte> header = entry.Data.Span.Slice(isReliable ? SeqHeader.Length : 0);
+            return ObjectFraming.ItemLength(isReliable, previousObjectId, ObjectHeader.ReadObjectId(header), ObjectHeader.ReadBehaviourIndex(header), BodyOf(entry).Length, variable);
+        }
+
+        private uint ObjectIdOf(OutgoingEntry entry) =>
+            ObjectHeader.ReadObjectId(entry.Data.Span.Slice(protocol.Channels.IsReliable(entry.MessageId) ? SeqHeader.Length : 0));
+
+        private int NewGroup(uint messageId, bool isReliable)
+        {
+            FrameGroup group = spareGroups.Count > 0 ? spareGroups.Pop() : new FrameGroup();
+            group.MessageId = messageId;
+            group.Reliable = isReliable;
+            group.Members.Clear();
+            groups.Add(group);
+            return groups.Count - 1;
+        }
+
+        private void ReleaseGroups()
+        {
+            foreach (FrameGroup group in groups)
+            {
+                spareGroups.Push(group);
+            }
+
+            groups.Clear();
+            reliableGroups.Clear();
         }
 
         private static TrafficKind TrafficKindOf(OutgoingKind kind)
@@ -384,6 +739,15 @@ namespace Fomoxa.Networking.Sessions
             }
 
             throw new InvalidOperationException("the outgoing queue is empty");
+        }
+
+        private sealed class FrameGroup
+        {
+            public uint MessageId { get; set; }
+
+            public bool Reliable { get; set; }
+
+            public List<int> Members { get; } = new List<int>();
         }
 
         private enum FlushOutcome

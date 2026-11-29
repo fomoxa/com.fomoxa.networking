@@ -83,7 +83,10 @@ namespace Fomoxa.Networking
                 fragmentPartCodec,
                 closeCodec,
                 transferCodec,
-                registry.Channels);
+                registry.Channels)
+            {
+                Objects = new ObjectFraming(RequireCodec<ObjectFrame>(), stateProtocol.DeltaCodec.MessageId),
+            };
             var sessionConfig = new SessionConfig
             {
                 HandshakeTimeout = settings.HandshakeTimeout,

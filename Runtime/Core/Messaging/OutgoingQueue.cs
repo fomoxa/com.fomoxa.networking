@@ -19,12 +19,20 @@ namespace Fomoxa.Networking.Messaging
     public readonly struct QueuedMessage
     {
         public QueuedMessage(uint messageId, byte[] payload)
+            : this(messageId, payload, false)
+        {
+        }
+
+        public QueuedMessage(uint messageId, byte[] payload, bool toObject)
         {
             MessageId = messageId;
             Payload = payload;
+            ToObject = toObject;
         }
 
         public uint MessageId { get; }
+
+        public bool ToObject { get; }
 
         public byte[] Payload { get; }
     }
@@ -69,6 +77,9 @@ namespace Fomoxa.Networking.Messaging
         public EnqueueResult EnqueueUnbounded(uint messageId, ReadOnlySpan<byte> header, ReadOnlySpan<byte> payload) =>
             Enqueue(messageId, header, payload, false);
 
+        public EnqueueResult EnqueueToObject(uint messageId, ReadOnlySpan<byte> header, ReadOnlySpan<byte> body) =>
+            Enqueue(messageId, header, body, true, true);
+
         public void MoveAllTo(List<QueuedMessage> destination)
         {
             destination.AddRange(pending);
@@ -84,7 +95,7 @@ namespace Fomoxa.Networking.Messaging
             }
         }
 
-        private EnqueueResult Enqueue(uint messageId, ReadOnlySpan<byte> header, ReadOnlySpan<byte> payload, bool bounded)
+        private EnqueueResult Enqueue(uint messageId, ReadOnlySpan<byte> header, ReadOnlySpan<byte> payload, bool bounded, bool toObject = false)
         {
             if (payload.Length > BundleFormat.MaxEntryPayload - header.Length)
             {
@@ -113,7 +124,7 @@ namespace Fomoxa.Networking.Messaging
             var data = new byte[length];
             header.CopyTo(data);
             payload.CopyTo(data.AsSpan(header.Length));
-            pending.Enqueue(new QueuedMessage(messageId, data));
+            pending.Enqueue(new QueuedMessage(messageId, data, toObject));
             pendingBytes += length;
             return EnqueueResult.Queued;
         }
@@ -131,6 +142,36 @@ namespace Fomoxa.Networking.Messaging
             {
                 pendingBytes -= pending.Dequeue().Payload.Length;
             }
+        }
+
+        public void Remove(IReadOnlyList<bool> removed)
+        {
+            int prefix = 0;
+            while (prefix < removed.Count && removed[prefix])
+            {
+                prefix++;
+            }
+
+            if (prefix == removed.Count)
+            {
+                Dequeue(prefix);
+                return;
+            }
+
+            var kept = new List<QueuedMessage>(pending.Count);
+            int index = 0;
+            foreach (QueuedMessage message in pending)
+            {
+                if (index >= removed.Count || !removed[index])
+                {
+                    kept.Add(message);
+                }
+
+                index++;
+            }
+
+            Clear();
+            AppendAll(kept);
         }
 
         public bool TryDropNext(out uint messageId, out int payloadLength)

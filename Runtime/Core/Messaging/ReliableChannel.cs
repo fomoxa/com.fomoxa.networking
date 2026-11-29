@@ -64,6 +64,12 @@ namespace Fomoxa.Networking.Messaging
             nextSendSeq++;
         }
 
+        public void TrackUnsent(uint messageId, ReadOnlyMemory<byte> data, TimeSpan now)
+        {
+            inFlight.Add(new InFlight(nextSendSeq, messageId, data, now, now - MaxRto, true));
+            nextSendSeq++;
+        }
+
         public void CollectDue(TimeSpan now, List<OutgoingEntry> into)
         {
             for (int index = 0; index < inFlight.Count; index++)

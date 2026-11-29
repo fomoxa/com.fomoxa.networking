@@ -45,6 +45,8 @@ namespace Fomoxa.Networking.Messaging
 
         public MessageChannels Channels { get; }
 
+        public ObjectFraming Objects { get; set; }
+
         public bool IsFragment(uint messageId) =>
             messageId == FragmentStartCodec.MessageId || messageId == FragmentPartCodec.MessageId;
     }

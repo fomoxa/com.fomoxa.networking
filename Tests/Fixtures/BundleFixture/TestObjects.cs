@@ -73,6 +73,7 @@ namespace BundleFixture
                 new MessageSchema(Handshake.StateDeltaNetMessageId, Handshake.StateDeltaNetFingerprint, Handshake.StateDeltaNetPrefixes),
                 new MessageSchema(Handshake.StateResyncNetMessageId, Handshake.StateResyncNetFingerprint, Handshake.StateResyncNetPrefixes),
                 new MessageSchema(Handshake.TransformFrameNetMessageId, Handshake.TransformFrameNetFingerprint, Handshake.TransformFrameNetPrefixes),
+                new MessageSchema(Handshake.ObjectFrameNetMessageId, Handshake.ObjectFrameNetFingerprint, Handshake.ObjectFrameNetPrefixes),
                 new MessageSchema(Handshake.TransformSettleNetMessageId, Handshake.TransformSettleNetFingerprint, Handshake.TransformSettleNetPrefixes),
                 new MessageSchema(Handshake.TransformAuthorityNetMessageId, Handshake.TransformAuthorityNetFingerprint, Handshake.TransformAuthorityNetPrefixes),
                 new MessageSchema(Handshake.AnimatorStateNetMessageId, Handshake.AnimatorStateNetFingerprint, Handshake.AnimatorStateNetPrefixes),
@@ -125,6 +126,7 @@ namespace BundleFixture
             registry.SetCodec(StateDeltaNetAdapter.Instance);
             registry.SetCodec(StateResyncNetAdapter.Instance);
             registry.SetCodec(TransformFrameNetAdapter.Instance);
+            registry.SetCodec(ObjectFrameNetAdapter.Instance);
             registry.SetCodec(TransformSettleNetAdapter.Instance);
             registry.SetCodec(TransformAuthorityNetAdapter.Instance);
             registry.SetCodec(AnimatorStateNetAdapter.Instance);

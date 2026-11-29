@@ -25,7 +25,10 @@ namespace BundleFixture
                 FragmentPartNetAdapter.Instance,
                 SessionCloseNetAdapter.Instance,
                 PeerTransferNetAdapter.Instance,
-                channels);
+                channels)
+            {
+                Objects = new ObjectFraming(ObjectFrameNetAdapter.Instance, StateDeltaNetAdapter.Instance.MessageId),
+            };
         }
 
         public static uint MessageId => MessageBundleNetAdapter.Instance.MessageId;
@@ -43,5 +46,7 @@ namespace BundleFixture
         public static uint TransferId => PeerTransferNetAdapter.Instance.MessageId;
 
         public static uint LocalPeerId => LocalPeerNetAdapter.Instance.MessageId;
+
+        public static uint ObjectFrameId => ObjectFrameNetAdapter.Instance.MessageId;
     }
 }

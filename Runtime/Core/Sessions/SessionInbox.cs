@@ -1,4 +1,6 @@
 using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
 using Fomoxa.Networking.Messaging;
 
 namespace Fomoxa.Networking.Sessions
@@ -15,6 +17,11 @@ namespace Fomoxa.Networking.Sessions
         private FragmentPart fragmentPart = new FragmentPart();
         private SessionClose close = new SessionClose();
         private PeerTransfer transfer = new PeerTransfer();
+        private ObjectFrame objectFrame = new ObjectFrame();
+        private readonly List<ReceivedUnit> units = new List<ReceivedUnit>();
+        private readonly List<ObjectFrameItem> frameItems = new List<ObjectFrameItem>();
+        private byte[] rebuilt = new byte[256];
+        private int rebuiltLength;
         private bool leaving;
         private bool closed;
         private SessionCloseReason closeReason;
@@ -38,7 +45,7 @@ namespace Fomoxa.Networking.Sessions
             reader = new BundleReader(protocol.Bundle);
         }
 
-        public int Count => reader.Count;
+        public int Count => units.Count;
 
         public bool HasFailed => failure != null || violated || refused;
 
@@ -82,14 +89,49 @@ namespace Fomoxa.Networking.Sessions
                 }
             }
 
+            units.Clear();
+            rebuiltLength = 0;
+            for (int index = 0; index < reader.Count; index++)
+            {
+                uint entryId = reader.MessageIdAt(index);
+                ReadOnlyMemory<byte> entryData = reader.DataAt(index);
+                if (protocol.Objects != null && entryId == protocol.Objects.Codec.MessageId)
+                {
+                    if (!AddFrame(entryData, reliable))
+                    {
+                        units.Clear();
+                        reader.Release();
+                        return false;
+                    }
+
+                    continue;
+                }
+
+                units.Add(new ReceivedUnit(ReceivedKind.Entry, entryId, entryData, entryData.Length));
+            }
+
             Traffic?.Received.AddBundle(payload.Length);
             return true;
         }
 
         public void Deliver(int index, ulong peerId, ReliableChannel reliable, TimeSpan now)
         {
-            uint messageId = reader.MessageIdAt(index);
-            ReadOnlyMemory<byte> data = reader.DataAt(index);
+            ReceivedUnit unit = units[index];
+            uint messageId = unit.MessageId;
+            ReadOnlyMemory<byte> data = unit.Data;
+            int counted = unit.CountedLength;
+            if (unit.Kind == ReceivedKind.FrameHeader)
+            {
+                Traffic?.Received.Add(TrafficKind.New, messageId, counted);
+                return;
+            }
+
+            if (unit.Kind == ReceivedKind.DroppedFrame)
+            {
+                entryDropped(peerId, counted);
+                return;
+            }
+
             if (messageId == protocol.AckCodec.MessageId)
             {
                 Traffic?.Received.Add(TrafficKind.Ack, messageId, data.Length);
@@ -113,7 +155,7 @@ namespace Fomoxa.Networking.Sessions
 
             if (!protocol.Channels.IsReliable(messageId))
             {
-                Traffic?.Received.Add(TrafficKind.New, messageId, data.Length);
+                Traffic?.Received.Add(TrafficKind.New, messageId, counted);
                 Dispatch(peerId, messageId, data);
                 return;
             }
@@ -124,16 +166,16 @@ namespace Fomoxa.Networking.Sessions
             switch (reliable.Classify(seq))
             {
                 case ReliableVerdict.Deliver:
-                    Traffic?.Received.Add(ArrivalKindOf(messageId), messageId, data.Length);
+                    Traffic?.Received.Add(ArrivalKindOf(messageId), messageId, counted);
                     reliable.Advance();
                     DeliverReliable(peerId, messageId, afterSeq, reliable);
                     break;
                 case ReliableVerdict.Buffer:
-                    Traffic?.Received.Add(ArrivalKindOf(messageId), messageId, data.Length);
+                    Traffic?.Received.Add(ArrivalKindOf(messageId), messageId, counted);
                     reliable.Store(seq, messageId, afterSeq.Span);
                     break;
                 case ReliableVerdict.Duplicate:
-                    Traffic?.Received.Add(TrafficKind.Repeated, messageId, data.Length);
+                    Traffic?.Received.Add(TrafficKind.Repeated, messageId, counted);
                     break;
             }
         }
@@ -201,7 +243,100 @@ namespace Fomoxa.Networking.Sessions
 
         public void Release()
         {
+            units.Clear();
             reader.Release();
+        }
+
+        private bool AddFrame(ReadOnlyMemory<byte> data, ReliableChannel reliable)
+        {
+            if (!TryReadFrame(data, out bool isReliable))
+            {
+                units.Add(new ReceivedUnit(ReceivedKind.DroppedFrame, 0, default, data.Length));
+                return true;
+            }
+
+            if (isReliable)
+            {
+                foreach (ObjectFrameItem item in frameItems)
+                {
+                    if (reliable.Classify(item.Seq) == ReliableVerdict.OutOfWindow)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            uint messageId = objectFrame.MessageId;
+            bool raw = messageId == protocol.Objects.RawBytesMessageId;
+            ReadOnlySpan<byte> items = objectFrame.Data.Span;
+            units.Add(new ReceivedUnit(ReceivedKind.FrameHeader, protocol.Objects.Codec.MessageId, default, ObjectFraming.FrameHeaderLength));
+            foreach (ObjectFrameItem item in frameItems)
+            {
+                int length = (isReliable ? SeqHeader.Length : 0) + ObjectHeader.UnreliableLength + (raw ? ObjectFraming.BytesLengthPrefix : 0) + item.BodyLength;
+                if (rebuilt.Length - rebuiltLength < length)
+                {
+                    rebuilt = new byte[Math.Max(rebuilt.Length * 2, length)];
+                    rebuiltLength = 0;
+                }
+
+                Span<byte> target = rebuilt.AsSpan(rebuiltLength, length);
+                int position = 0;
+                if (isReliable)
+                {
+                    SeqHeader.Write(target, item.Seq);
+                    position += SeqHeader.Length;
+                }
+
+                ObjectHeader.WriteUnreliable(target.Slice(position), item.ObjectId, item.BehaviourIndex);
+                position += ObjectHeader.UnreliableLength;
+                if (raw)
+                {
+                    BinaryPrimitives.WriteUInt32LittleEndian(target.Slice(position), (uint)item.BodyLength);
+                    position += ObjectFraming.BytesLengthPrefix;
+                }
+
+                items.Slice(item.BodyOffset, item.BodyLength).CopyTo(target.Slice(position));
+                units.Add(new ReceivedUnit(ReceivedKind.Entry, messageId, new ReadOnlyMemory<byte>(rebuilt, rebuiltLength, length), item.Length));
+                rebuiltLength += length;
+            }
+
+            return true;
+        }
+
+        private bool TryReadFrame(ReadOnlyMemory<byte> data, out bool isReliable)
+        {
+            isReliable = false;
+            frameItems.Clear();
+            try
+            {
+                protocol.Objects.Codec.Decode(data, ref objectFrame);
+            }
+            catch (MessageDecodeException)
+            {
+                return false;
+            }
+
+            if (!dispatcher.IsObjectMessage(objectFrame.MessageId))
+            {
+                return false;
+            }
+
+            isReliable = protocol.Channels.IsReliable(objectFrame.MessageId);
+            ReadOnlySpan<byte> items = objectFrame.Data.Span;
+            int offset = 0;
+            uint previousObjectId = 0;
+            while (offset < items.Length)
+            {
+                if (!ObjectFraming.TryReadItem(items, ref offset, isReliable, objectFrame.BodyLength, ref previousObjectId, out ObjectFrameItem item))
+                {
+                    frameItems.Clear();
+                    return false;
+                }
+
+                frameItems.Add(item);
+            }
+
+            return frameItems.Count > 0;
         }
 
         private void DeliverReliable(ulong peerId, uint messageId, ReadOnlyMemory<byte> data, ReliableChannel reliable)
@@ -348,6 +483,32 @@ namespace Fomoxa.Networking.Sessions
                 failure = exception;
                 failureReported = decides;
             }
+        }
+
+        private enum ReceivedKind
+        {
+            Entry,
+            FrameHeader,
+            DroppedFrame,
+        }
+
+        private readonly struct ReceivedUnit
+        {
+            public ReceivedUnit(ReceivedKind kind, uint messageId, ReadOnlyMemory<byte> data, int countedLength)
+            {
+                Kind = kind;
+                MessageId = messageId;
+                Data = data;
+                CountedLength = countedLength;
+            }
+
+            public ReceivedKind Kind { get; }
+
+            public uint MessageId { get; }
+
+            public ReadOnlyMemory<byte> Data { get; }
+
+            public int CountedLength { get; }
         }
 
         private bool IsWellFormed(uint messageId, ReadOnlyMemory<byte> data, ReliableChannel reliable)
