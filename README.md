@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Version | 0.6.0 |
+| Version | 0.7.0 |
 | Unity | 6000.5 or later |
 | Code generation | Windows x64, Linux x64 and macOS Editors |
 | License | Apache-2.0 |
