@@ -10,6 +10,7 @@ namespace Fomoxa.Networking
     {
         private const float SameRotationDot = 1f - 0.000001f;
         private const float RadiansToDegrees = 360f / ((float)Math.PI * 2f);
+        private const uint PositionHoldTicks = 2;
 
         private EntityBehaviour behaviour;
         private Vector3 sentPosition;
@@ -19,6 +20,10 @@ namespace Fomoxa.Networking
         private Quaternion sampledRotation;
         private Vector3 sampledScale;
         private bool moving;
+        private byte heldPositionAxes;
+        private uint changedTickX;
+        private uint changedTickY;
+        private uint changedTickZ;
         private TransformSyncSettings syncSettings;
         private bool ownerAuthority;
         private int ownerInterpolationTicks = 1;
@@ -124,6 +129,14 @@ namespace Fomoxa.Networking
 
         internal byte DownstreamGeneration { get; set; }
 
+        internal bool HasDownstreamPosition { get; set; }
+
+        internal uint DownstreamPositionTick { get; set; }
+
+        internal byte DownstreamPositionGeneration { get; set; }
+
+        internal Vector3 DownstreamPosition { get; set; }
+
         internal bool Moving => moving;
 
         internal byte SelectedMask =>
@@ -207,9 +220,10 @@ namespace Fomoxa.Networking
             sentRotation = sampledRotation = localRotation;
             sentScale = sampledScale = localScale;
             moving = false;
+            heldPositionAxes = 0;
         }
 
-        internal TransformSend Sample(in Vector3 localPosition, in Quaternion localRotation, in Vector3 localScale, out byte mask)
+        internal TransformSend Sample(uint tick, in Vector3 localPosition, in Quaternion localRotation, in Vector3 localScale, out byte mask, out byte positionAxes)
         {
             TransformSyncSettings settings = Settings;
             bool changed = (settings.SyncPosition && !Same(localPosition, sampledPosition))
@@ -219,13 +233,17 @@ namespace Fomoxa.Networking
             sampledRotation = localRotation;
             sampledScale = localScale;
             mask = 0;
+            positionAxes = 0;
             if (changed)
             {
                 moving = true;
                 if (settings.SyncPosition && Distance(localPosition, sentPosition) > settings.PositionThreshold)
                 {
-                    mask |= SpawnTransform.PositionBit;
-                    sentPosition = localPosition;
+                    positionAxes = SendPositionAxes(tick, localPosition);
+                    if (positionAxes != 0)
+                    {
+                        mask |= SpawnTransform.PositionBit;
+                    }
                 }
 
                 if (settings.SyncRotation && Angle(localRotation, sentRotation) > settings.RotationThreshold)
@@ -250,7 +268,59 @@ namespace Fomoxa.Networking
 
             MarkSettled(localPosition, localRotation, localScale);
             mask = SelectedMask;
+            positionAxes = TransformItems.AllAxes;
             return TransformSend.Settle;
+        }
+
+        private byte SendPositionAxes(uint tick, in Vector3 localPosition)
+        {
+            byte changedAxes = 0;
+            if (!TransformItems.SameOnWire(localPosition.X, sentPosition.X))
+            {
+                changedAxes |= 1;
+                changedTickX = tick;
+            }
+
+            if (!TransformItems.SameOnWire(localPosition.Y, sentPosition.Y))
+            {
+                changedAxes |= 2;
+                changedTickY = tick;
+            }
+
+            if (!TransformItems.SameOnWire(localPosition.Z, sentPosition.Z))
+            {
+                changedAxes |= 4;
+                changedTickZ = tick;
+            }
+
+            if (changedAxes == 0)
+            {
+                return 0;
+            }
+
+            heldPositionAxes |= changedAxes;
+            byte axes = changedAxes;
+            axes |= Held(1, changedTickX, tick);
+            axes |= Held(2, changedTickY, tick);
+            axes |= Held(4, changedTickZ, tick);
+            sentPosition = TransformItems.WithAxes(axes, localPosition, sentPosition);
+            return axes;
+        }
+
+        private byte Held(byte axis, uint changedTick, uint tick)
+        {
+            if ((heldPositionAxes & axis) == 0)
+            {
+                return 0;
+            }
+
+            if (unchecked(tick - changedTick) <= PositionHoldTicks)
+            {
+                return axis;
+            }
+
+            heldPositionAxes &= (byte)~axis;
+            return 0;
         }
 
         internal static float Distance(in Vector3 a, in Vector3 b)

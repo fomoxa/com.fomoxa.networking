@@ -193,9 +193,9 @@ namespace Fomoxa.Unity.Tests
             RunFrames(5);
             byte[] stale = TestObjects.TransformFrame(onClient.LastTick, onServer.NetworkObject.ObjectId, onServer.BehaviourIndex, 0, 9f, 9f, 9f);
             byte[] reserved = TestObjects.PositionItem(onServer.NetworkObject.ObjectId, onServer.BehaviourIndex, 0, 9f, 9f, 9f);
-            reserved[6] |= 0x40;
+            reserved[5] |= 0x40;
 
-            LogAssert.Expect(LogType.Warning, new Regex("dropped 21 received bytes"));
+            LogAssert.Expect(LogType.Warning, new Regex("dropped 22 received bytes"));
             server.ServerManager.Send(clientId, TestObjects.TransformFrameId, stale);
             server.ServerManager.Send(clientId, TestObjects.TransformFrameId, TestObjects.TransformFrame(onClient.LastTick + 100, reserved));
             RunFrames(3);

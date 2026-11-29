@@ -659,10 +659,10 @@ namespace Fomoxa.Networking.Objects
                 }
                 else
                 {
-                    TransformSend send = sync.Sample(position, rotation, scale, out byte mask);
+                    TransformSend send = sync.Sample(tick, position, rotation, scale, out byte mask, out byte positionAxes);
                     if (send == TransformSend.Update)
                     {
-                        transformFrames.SetItem(record.ObjectId, (byte)index, sync.Generation, mask, position, rotation, scale);
+                        transformFrames.SetItem(record.ObjectId, (byte)index, sync.Generation, mask, positionAxes, position, rotation, scale);
                         AddToObserverFrames(record.ObjectId, forwardExcept);
                     }
                     else if (send == TransformSend.Settle)
@@ -1670,9 +1670,10 @@ namespace Fomoxa.Networking.Objects
             }
 
             int offset = 0;
-            while (TransformItems.TryRead(data, ref offset, out TransformItem item))
+            uint previousObjectId = 0;
+            while (TransformItems.TryRead(data, ref offset, ref previousObjectId, out TransformItem item))
             {
-                ReceiveOwnerTransform(peerId, item.ObjectId, item.BehaviourIndex, ownerFrame.Tick, item.Mask, item.Generation, item.Position, item.Rotation, item.Scale, false);
+                ReceiveOwnerTransform(peerId, item.ObjectId, item.BehaviourIndex, ownerFrame.Tick, item.Mask, item.PositionAxes, item.Generation, item.Position, item.Rotation, item.Scale, false);
             }
         }
 
@@ -1684,10 +1685,10 @@ namespace Fomoxa.Networking.Objects
                 throw new MessageDecodeException($"transform mask 0x{ownerSettle.Mask:X2} does not match its {ownerSettle.Values.Count} values", null);
             }
 
-            ReceiveOwnerTransform(peerId, objectId, behaviourIndex, ownerSettle.Tick, ownerSettle.Mask, ownerSettle.Generation, position, rotation, scale, true);
+            ReceiveOwnerTransform(peerId, objectId, behaviourIndex, ownerSettle.Tick, ownerSettle.Mask, TransformItems.AllAxes, ownerSettle.Generation, position, rotation, scale, true);
         }
 
-        private void ReceiveOwnerTransform(ulong peerId, uint objectId, byte behaviourIndex, uint tick, byte mask, byte generation, in Vector3 position, in Quaternion rotation, in Vector3 scale, bool settle)
+        private void ReceiveOwnerTransform(ulong peerId, uint objectId, byte behaviourIndex, uint tick, byte mask, byte positionAxes, byte generation, in Vector3 position, in Quaternion rotation, in Vector3 scale, bool settle)
         {
             if (!spawned.TryGetValue(objectId, out EntityRecord record))
             {
@@ -1737,7 +1738,7 @@ namespace Fomoxa.Networking.Objects
             var incoming = new TransformSample(
                 tick,
                 mask,
-                (mask & SpawnTransform.PositionBit) != 0 ? position : accepted.LocalPosition,
+                (mask & SpawnTransform.PositionBit) != 0 ? TransformItems.WithAxes(positionAxes, position, accepted.LocalPosition) : accepted.LocalPosition,
                 (mask & SpawnTransform.RotationBit) != 0 ? rotation : accepted.LocalRotation,
                 (mask & SpawnTransform.ScaleBit) != 0 ? scale : accepted.LocalScale,
                 settle,

@@ -149,6 +149,7 @@ namespace Fomoxa.Networking.Objects
                 if (behaviour.TransformSlot != null)
                 {
                     behaviour.TransformSlot.Record = record;
+                    behaviour.TransformSlot.Sync.HasDownstreamPosition = false;
                 }
             }
 
@@ -502,9 +503,10 @@ namespace Fomoxa.Networking.Objects
             }
 
             int offset = 0;
-            while (TransformItems.TryRead(data, ref offset, out TransformItem item))
+            uint previousObjectId = 0;
+            while (TransformItems.TryRead(data, ref offset, ref previousObjectId, out TransformItem item))
             {
-                DeliverTransform(item.ObjectId, item.BehaviourIndex, transformFrame.Tick, item.Mask, item.Generation, item.Position, item.Rotation, item.Scale, false);
+                DeliverTransform(item.ObjectId, item.BehaviourIndex, transformFrame.Tick, item.Mask, item.PositionAxes, item.Generation, item.Position, item.Rotation, item.Scale, false);
             }
         }
 
@@ -516,10 +518,10 @@ namespace Fomoxa.Networking.Objects
                 throw new MessageDecodeException($"transform mask 0x{transformSettle.Mask:X2} does not match its {transformSettle.Values.Count} values", null);
             }
 
-            DeliverTransform(objectId, behaviourIndex, transformSettle.Tick, transformSettle.Mask, transformSettle.Generation, position, rotation, scale, true);
+            DeliverTransform(objectId, behaviourIndex, transformSettle.Tick, transformSettle.Mask, TransformItems.AllAxes, transformSettle.Generation, position, rotation, scale, true);
         }
 
-        private void DeliverTransform(uint objectId, byte behaviourIndex, uint tick, byte mask, byte generation, in Vector3 position, in Quaternion rotation, in Vector3 scale, bool settle)
+        private void DeliverTransform(uint objectId, byte behaviourIndex, uint tick, byte mask, byte positionAxes, byte generation, in Vector3 position, in Quaternion rotation, in Vector3 scale, bool settle)
         {
             if (!spawned.TryGetValue(objectId, out EntityRecord record) || record.Server != null)
             {
@@ -544,15 +546,44 @@ namespace Fomoxa.Networking.Objects
                 return;
             }
 
+            Vector3 localPosition = position;
+            if ((mask & SpawnTransform.PositionBit) != 0)
+            {
+                localPosition = TransformItems.WithAxes(positionAxes, position, KeptPosition(slot, generation));
+                if (ReplacesDownstreamPosition(sync, tick, generation, settle))
+                {
+                    sync.HasDownstreamPosition = true;
+                    sync.DownstreamPositionTick = tick;
+                    sync.DownstreamPositionGeneration = generation;
+                    sync.DownstreamPosition = localPosition;
+                }
+            }
+
             sync.HasDownstream = true;
             sync.DownstreamGeneration = generation;
-            slot.Receiver.Receive(new TransformSample(tick, mask, position, rotation, scale, settle, generation));
+            slot.Receiver.Receive(new TransformSample(tick, mask, localPosition, rotation, scale, settle, generation));
             if (sync.OwnerSending)
             {
                 sync.OwnerGeneration++;
                 sync.OwnerSettlePending = true;
             }
         }
+
+        private static Vector3 KeptPosition(TransformSlot slot, byte generation)
+        {
+            if (slot.Sync.HasDownstreamPosition && generation == slot.Sync.DownstreamPositionGeneration)
+            {
+                return slot.Sync.DownstreamPosition;
+            }
+
+            slot.Source.ReadLocal(out Vector3 position, out _, out _);
+            return position;
+        }
+
+        private static bool ReplacesDownstreamPosition(TransformSync sync, uint tick, byte generation, bool settle) =>
+            !sync.HasDownstreamPosition
+            || tick > sync.DownstreamPositionTick
+            || (settle && generation == sync.DownstreamPositionGeneration);
 
         public void SyncOwnerTransforms()
         {
@@ -580,10 +611,10 @@ namespace Fomoxa.Networking.Objects
                     continue;
                 }
 
-                TransformSend sample = sync.Sample(position, rotation, scale, out byte mask);
+                TransformSend sample = sync.Sample(ownerTicks, position, rotation, scale, out byte mask, out byte positionAxes);
                 if (sample == TransformSend.Update)
                 {
-                    ownerFrames.SetItem(record.ObjectId, send.Index, sync.OwnerGeneration, mask, position, rotation, scale);
+                    ownerFrames.SetItem(record.ObjectId, send.Index, sync.OwnerGeneration, mask, positionAxes, position, rotation, scale);
                     ownerFrames.AddTo(0);
                 }
                 else if (sample == TransformSend.Settle)

@@ -264,14 +264,25 @@ namespace BundleFixture
 
         public static byte[] PositionItem(uint objectId, byte behaviourIndex, byte generation, float x, float y, float z)
         {
-            var item = new byte[13];
-            BinaryPrimitives.WriteUInt32LittleEndian(item, objectId);
-            item[4] = behaviourIndex;
-            item[5] = generation;
-            item[6] = SpawnTransform.PositionBit;
-            BinaryPrimitives.WriteInt16LittleEndian(item.AsSpan(7), checked((short)Math.Round(x * 100.0)));
-            BinaryPrimitives.WriteInt16LittleEndian(item.AsSpan(9), checked((short)Math.Round(y * 100.0)));
-            BinaryPrimitives.WriteInt16LittleEndian(item.AsSpan(11), checked((short)Math.Round(z * 100.0)));
+            int optional = (behaviourIndex != 0 ? 1 : 0) + (generation != 0 ? 1 : 0);
+            var item = new byte[13 + optional];
+            BinaryPrimitives.WriteUInt32LittleEndian(item.AsSpan(1), objectId);
+            item[5] = (byte)(SpawnTransform.PositionBit | (behaviourIndex != 0 ? 0x08 : 0) | (generation != 0 ? 0x10 : 0));
+            int length = 6;
+            if (behaviourIndex != 0)
+            {
+                item[length++] = behaviourIndex;
+            }
+
+            if (generation != 0)
+            {
+                item[length++] = generation;
+            }
+
+            item[length++] = 0x07;
+            BinaryPrimitives.WriteInt16LittleEndian(item.AsSpan(length), checked((short)Math.Round(x * 100.0)));
+            BinaryPrimitives.WriteInt16LittleEndian(item.AsSpan(length + 2), checked((short)Math.Round(y * 100.0)));
+            BinaryPrimitives.WriteInt16LittleEndian(item.AsSpan(length + 4), checked((short)Math.Round(z * 100.0)));
             return item;
         }
     }

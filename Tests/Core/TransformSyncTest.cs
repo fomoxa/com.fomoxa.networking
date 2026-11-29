@@ -18,11 +18,11 @@ namespace Fomoxa.Networking.Tests
             var sync = new TransformSync(Defaults);
             sync.CaptureSpawn(Vector3.Zero, Quaternion.Identity, Vector3.One);
 
-            Assert.AreEqual(TransformSend.None, sync.Sample(new Vector3(0.005f, 0, 0), Quaternion.Identity, Vector3.One, out byte moving));
+            Assert.AreEqual(TransformSend.None, sync.Sample(1, new Vector3(0.005f, 0, 0), Quaternion.Identity, Vector3.One, out byte moving, out _));
             Assert.AreEqual(0, moving);
-            Assert.AreEqual(TransformSend.Settle, sync.Sample(new Vector3(0.005f, 0, 0), Quaternion.Identity, Vector3.One, out byte settled));
+            Assert.AreEqual(TransformSend.Settle, sync.Sample(2, new Vector3(0.005f, 0, 0), Quaternion.Identity, Vector3.One, out byte settled, out _));
             Assert.AreEqual(SpawnTransform.PositionBit | SpawnTransform.RotationBit, settled);
-            Assert.AreEqual(TransformSend.None, sync.Sample(new Vector3(0.005f, 0, 0), Quaternion.Identity, Vector3.One, out _));
+            Assert.AreEqual(TransformSend.None, sync.Sample(3, new Vector3(0.005f, 0, 0), Quaternion.Identity, Vector3.One, out _, out _));
         }
 
         [Test]
@@ -31,7 +31,7 @@ namespace Fomoxa.Networking.Tests
             var sync = new TransformSync(Defaults);
             sync.CaptureSpawn(Vector3.Zero, Quaternion.Identity, Vector3.One);
 
-            Assert.AreEqual(TransformSend.Update, sync.Sample(new Vector3(1, 0, 0), Quaternion.Identity, Vector3.One, out byte mask));
+            Assert.AreEqual(TransformSend.Update, sync.Sample(1, new Vector3(1, 0, 0), Quaternion.Identity, Vector3.One, out byte mask, out _));
 
             Assert.AreEqual(SpawnTransform.PositionBit, mask);
         }
@@ -44,8 +44,8 @@ namespace Fomoxa.Networking.Tests
             var sync = new TransformSync(Defaults);
             sync.CaptureSpawn(Vector3.Zero, Quaternion.Identity, Vector3.One);
 
-            Assert.AreEqual(TransformSend.None, sync.Sample(Vector3.Zero, small, Vector3.One, out _));
-            Assert.AreEqual(TransformSend.Update, sync.Sample(Vector3.Zero, large, Vector3.One, out byte mask));
+            Assert.AreEqual(TransformSend.None, sync.Sample(1, Vector3.Zero, small, Vector3.One, out _, out _));
+            Assert.AreEqual(TransformSend.Update, sync.Sample(2, Vector3.Zero, large, Vector3.One, out byte mask, out _));
             Assert.AreEqual(SpawnTransform.RotationBit, mask);
             Assert.AreEqual(10f, TransformSync.Angle(Quaternion.Identity, Quaternion.CreateFromAxisAngle(Vector3.UnitY, 10f * MathF.PI / 180f)), 0.001f);
             Assert.AreEqual(0f, TransformSync.Angle(Quaternion.Identity, Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.01f * MathF.PI / 180f)));
@@ -58,7 +58,7 @@ namespace Fomoxa.Networking.Tests
             sync.CaptureSpawn(Vector3.Zero, Quaternion.Identity, Vector3.One);
             sync.Settings = new TransformSyncSettings(false, true, false, 0.01f, 0.1f, 0.01f);
 
-            Assert.AreEqual(TransformSend.None, sync.Sample(new Vector3(1, 0, 0), Quaternion.Identity, Vector3.One, out _));
+            Assert.AreEqual(TransformSend.None, sync.Sample(1, new Vector3(1, 0, 0), Quaternion.Identity, Vector3.One, out _, out _));
             Assert.AreEqual(SpawnTransform.RotationBit, sync.SelectedMask);
         }
 
@@ -71,6 +71,93 @@ namespace Fomoxa.Networking.Tests
 
             Assert.AreEqual(0, sync.Generation);
             Assert.IsFalse(sync.SettlePending);
+        }
+
+        [Test]
+        public void OnlyChangedPositionAxesAreSentAndEachIsHeldForTwoTicksAfterItsLastChange()
+        {
+            var sync = new TransformSync(Defaults);
+            sync.CaptureSpawn(Vector3.Zero, Quaternion.Identity, Vector3.One);
+
+            Assert.AreEqual(TransformSend.Update, sync.Sample(1, new Vector3(1, 0, 0), Quaternion.Identity, Vector3.One, out byte firstMask, out byte first));
+            Assert.AreEqual(TransformSend.Update, sync.Sample(2, new Vector3(1, 1, 0), Quaternion.Identity, Vector3.One, out _, out byte second));
+            Assert.AreEqual(TransformSend.Update, sync.Sample(3, new Vector3(1, 2, 0), Quaternion.Identity, Vector3.One, out _, out byte third));
+            Assert.AreEqual(TransformSend.Update, sync.Sample(4, new Vector3(1, 3, 0), Quaternion.Identity, Vector3.One, out _, out byte fourth));
+            Assert.AreEqual(TransformSend.Update, sync.Sample(5, new Vector3(1, 4, 0), Quaternion.Identity, Vector3.One, out _, out byte fifth));
+
+            Assert.AreEqual(SpawnTransform.PositionBit, firstMask);
+            Assert.AreEqual(1, first);
+            Assert.AreEqual(3, second);
+            Assert.AreEqual(3, third);
+            Assert.AreEqual(2, fourth);
+            Assert.AreEqual(2, fifth);
+        }
+
+        [Test]
+        public void AnAxisIsChangedOnlyWhenItsValueOnTheWireDiffersFromTheLastWrittenOne()
+        {
+            var sync = new TransformSync(Defaults);
+            sync.CaptureSpawn(Vector3.Zero, Quaternion.Identity, Vector3.One);
+
+            Assert.AreEqual(TransformSend.Update, sync.Sample(1, new Vector3(0.004f, 0.02f, 0), Quaternion.Identity, Vector3.One, out _, out byte first));
+            Assert.AreEqual(TransformSend.None, sync.Sample(10, new Vector3(0.008f, 0.02f, 0), Quaternion.Identity, Vector3.One, out _, out _));
+            Assert.AreEqual(TransformSend.Update, sync.Sample(11, new Vector3(0.012f, 0.02f, 0), Quaternion.Identity, Vector3.One, out _, out byte second));
+
+            Assert.AreEqual(2, first);
+            Assert.AreEqual(1, second);
+        }
+
+        [Test]
+        public void AMoveAboveTheThresholdWithNoAxisChangedOnTheWireSendsNoPosition()
+        {
+            var sync = new TransformSync(new TransformSyncSettings(true, false, false, 0.001f, 0.1f, 0.01f));
+            sync.CaptureSpawn(Vector3.Zero, Quaternion.Identity, Vector3.One);
+
+            Assert.AreEqual(TransformSend.None, sync.Sample(1, new Vector3(0.004f, 0.004f, 0.004f), Quaternion.Identity, Vector3.One, out byte mask, out byte axes));
+            Assert.AreEqual(0, mask);
+            Assert.AreEqual(0, axes);
+        }
+
+        [Test]
+        public void ASettleForgetsTheHeldAxes()
+        {
+            var sync = new TransformSync(Defaults);
+            sync.CaptureSpawn(Vector3.Zero, Quaternion.Identity, Vector3.One);
+            sync.Sample(1, new Vector3(1, 0, 0), Quaternion.Identity, Vector3.One, out _, out _);
+
+            Assert.AreEqual(TransformSend.Settle, sync.Sample(2, new Vector3(1, 0, 0), Quaternion.Identity, Vector3.One, out _, out _));
+            Assert.AreEqual(TransformSend.Update, sync.Sample(3, new Vector3(1, 1, 0), Quaternion.Identity, Vector3.One, out _, out byte axes));
+            Assert.AreEqual(2, axes);
+        }
+
+        [Test]
+        public void AnAbsentAxisKeepsTheValueTheClientLastReceived()
+        {
+            var world = new ClientEntitiesTest.World();
+            var onClient = new Mover("client", world.ClientCalls);
+            world.Backend.CreateBehaviour = () => onClient;
+            var onServer = new Mover("server", world.ServerCalls) { Position = new Vector3(1, 2, 3) };
+            world.Server.Spawn(world.Served(onServer), 0);
+            world.Run(10);
+            world.Server.SyncTransforms(1);
+            world.Run(5);
+
+            onServer.Position = new Vector3(4, 2, 3);
+            world.Server.SyncTransforms(2);
+            world.Run(5);
+            for (uint tick = 3; tick <= 6; tick++)
+            {
+                onServer.Position = new Vector3(4, tick, 3);
+                world.Server.SyncTransforms(tick);
+                world.Run(5);
+            }
+
+            Assert.AreEqual(6, onClient.Received.Count);
+            AssertSample(onClient.Received[1], 2, SpawnTransform.PositionBit, new Vector3(4, 2, 3), false, 0);
+            for (int index = 2; index < 6; index++)
+            {
+                AssertSample(onClient.Received[index], (uint)(index + 1), SpawnTransform.PositionBit, new Vector3(4, index + 1, 3), false, 0);
+            }
         }
 
         [Test]
@@ -175,7 +262,7 @@ namespace Fomoxa.Networking.Tests
             uint objectId = entity.Record.ObjectId;
             byte[] valid = TestObjects.PositionItem(objectId, 0, 0, 9f, 0f, 0f);
             byte[] malformed = TestObjects.PositionItem(objectId, 0, 0, 8f, 0f, 0f);
-            malformed[6] |= 0x80;
+            malformed[5] |= 0x80;
             var data = new byte[valid.Length + malformed.Length];
             valid.CopyTo(data, 0);
             malformed.CopyTo(data, valid.Length);
