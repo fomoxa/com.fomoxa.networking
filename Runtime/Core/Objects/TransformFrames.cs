@@ -111,9 +111,9 @@ namespace Fomoxa.Networking.Objects
         private void Send(PeerFrame peer)
         {
             frame.Tick = tick;
-            frame.Data = new ReadOnlyMemory<byte>(peer.Buffer, 0, peer.Length);
+            frame.Items = new ReadOnlyMemory<byte>(peer.Buffer, 0, peer.Length);
             send(peer.PeerId, codec.Encode(frame).Span);
-            frame.Data = default;
+            frame.Items = default;
             peer.Length = 0;
         }
 

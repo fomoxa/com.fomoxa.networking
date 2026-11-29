@@ -496,7 +496,7 @@ namespace Fomoxa.Networking.Objects
         private void DeliverFrame(ReadOnlyMemory<byte> payload)
         {
             transformProtocol.FrameCodec.Decode(payload, ref transformFrame);
-            ReadOnlySpan<byte> data = transformFrame.Data.Span;
+            ReadOnlySpan<byte> data = transformFrame.Items.Span;
             if (!TransformItems.IsWellFormed(data))
             {
                 throw new MessageDecodeException("a transform frame has a malformed item", null);

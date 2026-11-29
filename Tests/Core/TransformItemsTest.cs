@@ -223,7 +223,7 @@ namespace Fomoxa.Networking.Tests
                 var frame = new TransformFrame();
                 TransformFrameNetAdapter.Instance.Decode(payload, ref frame);
                 Assert.AreEqual(7u, frame.Tick);
-                Assert.AreEqual(0, frame.Data.Span[0]);
+                Assert.AreEqual(0, frame.Items.Span[0]);
                 if (peerId == 1)
                 {
                     framesOfPeer1++;
@@ -238,13 +238,13 @@ namespace Fomoxa.Networking.Tests
 
                 int offset = 0;
                 uint previousObjectId = 0;
-                while (TransformItems.TryRead(frame.Data.Span, ref offset, ref previousObjectId, out TransformItem item))
+                while (TransformItems.TryRead(frame.Items.Span, ref offset, ref previousObjectId, out TransformItem item))
                 {
                     objectIds.Add(item.ObjectId);
                     Assert.AreEqual(new Vector3(item.ObjectId - 1000, 0f, 0f), item.Position);
                 }
 
-                Assert.AreEqual(frame.Data.Length, offset);
+                Assert.AreEqual(frame.Items.Length, offset);
             }
 
             var ascending = new uint[] { 1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009 };

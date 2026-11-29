@@ -13,6 +13,6 @@ namespace Fomoxa.Networking.Messaging
 
         [Network("bytes")]
         [Codec("net")]
-        public ReadOnlyMemory<byte> Data { get; set; }
+        public ReadOnlyMemory<byte> Items { get; set; }
     }
 }

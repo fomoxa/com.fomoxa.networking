@@ -1663,7 +1663,7 @@ namespace Fomoxa.Networking.Objects
         private void ReceiveOwnerFrame(ulong peerId, ReadOnlyMemory<byte> payload)
         {
             transformProtocol.FrameCodec.Decode(payload, ref ownerFrame);
-            ReadOnlySpan<byte> data = ownerFrame.Data.Span;
+            ReadOnlySpan<byte> data = ownerFrame.Items.Span;
             if (!TransformItems.IsWellFormed(data))
             {
                 throw new MessageDecodeException("a transform frame has a malformed item", null);

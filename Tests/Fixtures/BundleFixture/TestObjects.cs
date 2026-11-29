@@ -262,7 +262,7 @@ namespace BundleFixture
             TransformFrame(tick, PositionItem(objectId, behaviourIndex, generation, x, y, z));
 
         public static byte[] TransformFrame(uint tick, byte[] data) =>
-            TransformFrameNetAdapter.Instance.Encode(new TransformFrame { Tick = tick, Data = data }).ToArray();
+            TransformFrameNetAdapter.Instance.Encode(new TransformFrame { Tick = tick, Items = data }).ToArray();
 
         public static byte[] PositionItem(uint objectId, byte behaviourIndex, byte generation, float x, float y, float z)
         {

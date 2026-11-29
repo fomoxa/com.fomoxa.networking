@@ -15,6 +15,17 @@ namespace Fomoxa.Networking.Tests
         private const uint GreetingId = 0x2000_0001;
         private const uint ObjectCallId = 0x2000_0002;
 
+        private const ulong ZeroSixTransformFrameFingerprint = 0xAD0672BE55487046;
+        private static readonly ulong[] ZeroSixTransformFramePrefixes = { 0x6A87D5501CAE4AE8, 0xAD0672BE55487046 };
+
+        private static Schema HostSchemaWith(ulong transformFrameFingerprint, ulong[] transformFramePrefixes) =>
+            new Schema(0xCAFE ^ transformFrameFingerprint, new[]
+            {
+                new MessageSchema(GreetingId, 0xF00D, new ulong[] { 0xF00D }),
+                new MessageSchema(ObjectCallId, 0xF00E, new ulong[] { 0xF00E }),
+                new MessageSchema(Handshake.TransformFrameNetMessageId, transformFrameFingerprint, transformFramePrefixes),
+            });
+
         private static Schema HostSchema() =>
             new Schema(0xCAFE, new[]
             {
@@ -65,7 +76,7 @@ namespace Fomoxa.Networking.Tests
             public readonly ClientSession Client;
             public TimeSpan Now = TimeSpan.Zero;
 
-            public Host(Schema clientSchema = null, SessionLimits clientLimits = null)
+            public Host(Schema clientSchema = null, SessionLimits clientLimits = null, Schema serverSchema = null)
             {
                 var serverDispatcher = new MessageDispatcher(HostSchema());
                 var clientDispatcher = new MessageDispatcher(HostSchema());
@@ -73,7 +84,7 @@ namespace Fomoxa.Networking.Tests
                 clientDispatcher.Register(GreetingId, (peerId, payload) => ClientReceived.Add(payload.ToArray()));
                 serverDispatcher.RegisterObject(ObjectCallId, (peerId, objectId, behaviourIndex, body) => ServerObjectCalls.Add((peerId, objectId, behaviourIndex, body.ToArray())));
                 clientDispatcher.RegisterObject(ObjectCallId, (peerId, objectId, behaviourIndex, body) => ClientObjectCalls.Add((objectId, behaviourIndex, body.ToArray())));
-                Server = new ServerSession(HostSchema(), new SessionConfig(), new SessionLimits(), serverDispatcher, TestBundles.Protocol()).SendingLocalPeer();
+                Server = new ServerSession(serverSchema ?? HostSchema(), new SessionConfig(), new SessionLimits(), serverDispatcher, TestBundles.Protocol()).SendingLocalPeer();
                 Client = new ClientSession(clientSchema ?? HostSchema(), new SessionConfig(), clientLimits ?? new SessionLimits(), clientDispatcher, TestBundles.Protocol()).AcceptingLocalPeer();
                 Server.OnServerConnectionState += ServerStates.Add;
                 Server.OnRemoteConnectionState += PeerStates.Add;
@@ -287,6 +298,22 @@ namespace Fomoxa.Networking.Tests
             Assert.AreEqual(StopReason.HandshakeFailed, stopped.Reason);
             Assert.AreEqual(HandshakeFailure.SchemaConflict, stopped.Failure);
             Assert.AreEqual(ConnectionState.Stopped, host.PeerStates[host.PeerStates.Count - 1].State);
+        }
+
+        [Test]
+        public void ATransformFrameWhoseBytesAreStillNamedDataFailsTheHandshake()
+        {
+            var host = new Host(
+                clientSchema: HostSchemaWith(ZeroSixTransformFrameFingerprint, ZeroSixTransformFramePrefixes),
+                serverSchema: HostSchemaWith(Handshake.TransformFrameNetFingerprint, Handshake.TransformFrameNetPrefixes));
+            host.ConnectClient();
+
+            host.Step(20);
+
+            ConnectionStateArgs stopped = host.ClientStates[host.ClientStates.Count - 1];
+            Assert.AreEqual(StopReason.HandshakeFailed, stopped.Reason);
+            Assert.AreEqual(HandshakeFailure.SchemaConflict, stopped.Failure);
+            Assert.AreEqual(0, host.Server.PeerCount);
         }
 
         [Test]
