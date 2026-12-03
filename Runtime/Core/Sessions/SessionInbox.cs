@@ -20,6 +20,13 @@ namespace Fomoxa.Networking.Sessions
         private ObjectFrame objectFrame = new ObjectFrame();
         private readonly List<ReceivedUnit> units = new List<ReceivedUnit>();
         private readonly List<ObjectFrameItem> frameItems = new List<ObjectFrameItem>();
+        private ReliableObjectFrame reliableFrame = new ReliableObjectFrame();
+        private ReliableObjectFrame countedFrame = new ReliableObjectFrame();
+        private readonly List<ObjectFrameItem> pendingItems = new List<ObjectFrameItem>();
+        private readonly List<ObjectFrameItem> countedItems = new List<ObjectFrameItem>();
+        private ReadOnlyMemory<byte> pendingData;
+        private uint pendingMessageId;
+        private int pendingNext;
         private byte[] rebuilt = new byte[256];
         private int rebuiltLength;
         private bool leaving;
@@ -75,6 +82,7 @@ namespace Fomoxa.Networking.Sessions
         public bool TryRead(uint messageId, ReadOnlyMemory<byte> payload, ReliableChannel reliable)
         {
             leaving = false;
+            ClearPending();
             if (!reader.TryRead(messageId, payload))
             {
                 return false;
@@ -166,12 +174,12 @@ namespace Fomoxa.Networking.Sessions
             switch (reliable.Classify(seq))
             {
                 case ReliableVerdict.Deliver:
-                    Traffic?.Received.Add(ArrivalKindOf(messageId), messageId, counted);
+                    CountArrival(messageId, afterSeq, counted);
                     reliable.Advance();
                     DeliverReliable(peerId, messageId, afterSeq, reliable);
                     break;
                 case ReliableVerdict.Buffer:
-                    Traffic?.Received.Add(ArrivalKindOf(messageId), messageId, counted);
+                    CountArrival(messageId, afterSeq, counted);
                     reliable.Store(seq, messageId, afterSeq.Span);
                     break;
                 case ReliableVerdict.Duplicate:
@@ -182,6 +190,12 @@ namespace Fomoxa.Networking.Sessions
 
         public bool DeliverNextBuffered(ulong peerId, ReliableChannel reliable)
         {
+            if (pendingNext < pendingItems.Count)
+            {
+                DeliverPendingItem(peerId);
+                return true;
+            }
+
             if (!reliable.TryTakeNext(out uint messageId, out byte[] data))
             {
                 return false;
@@ -243,6 +257,7 @@ namespace Fomoxa.Networking.Sessions
 
         public void Release()
         {
+            ClearPending();
             units.Clear();
             reader.Release();
         }
@@ -268,7 +283,7 @@ namespace Fomoxa.Networking.Sessions
 
             uint messageId = objectFrame.MessageId;
             bool raw = messageId == protocol.Objects.RawBytesMessageId;
-            ReadOnlySpan<byte> items = objectFrame.Data.Span;
+            ReadOnlySpan<byte> items = objectFrame.Items.Span;
             units.Add(new ReceivedUnit(ReceivedKind.FrameHeader, protocol.Objects.Codec.MessageId, default, ObjectFraming.FrameHeaderLength));
             foreach (ObjectFrameItem item in frameItems)
             {
@@ -322,7 +337,7 @@ namespace Fomoxa.Networking.Sessions
             }
 
             isReliable = protocol.Channels.IsReliable(objectFrame.MessageId);
-            ReadOnlySpan<byte> items = objectFrame.Data.Span;
+            ReadOnlySpan<byte> items = objectFrame.Items.Span;
             int offset = 0;
             uint previousObjectId = 0;
             while (offset < items.Length)
@@ -355,6 +370,12 @@ namespace Fomoxa.Networking.Sessions
                 return;
             }
 
+            if (protocol.Objects != null && messageId == protocol.Objects.ReliableCodec.MessageId)
+            {
+                BeginReliableFrame(peerId, data);
+                return;
+            }
+
             if (!protocol.IsFragment(messageId))
             {
                 Dispatch(peerId, messageId, data);
@@ -380,6 +401,118 @@ namespace Fomoxa.Networking.Sessions
 
             Traffic?.Received.Add(TrafficKind.Split, assembledId, assembled.Length);
             Dispatch(peerId, assembledId, assembled);
+        }
+
+        private void BeginReliableFrame(ulong peerId, ReadOnlyMemory<byte> data)
+        {
+            ClearPending();
+            if (!TryReadReliableFrame(data, ref reliableFrame, pendingItems))
+            {
+                pendingItems.Clear();
+                entryDropped(peerId, data.Length + SeqHeader.Length);
+                return;
+            }
+
+            pendingMessageId = reliableFrame.MessageId;
+            pendingData = reliableFrame.Items;
+        }
+
+        private void DeliverPendingItem(ulong peerId)
+        {
+            ObjectFrameItem item = pendingItems[pendingNext++];
+            bool raw = pendingMessageId == protocol.Objects.RawBytesMessageId;
+            int length = ObjectHeader.UnreliableLength + (raw ? ObjectFraming.BytesLengthPrefix : 0) + item.BodyLength;
+            if (rebuilt.Length - rebuiltLength < length)
+            {
+                rebuilt = new byte[Math.Max(rebuilt.Length * 2, length)];
+                rebuiltLength = 0;
+            }
+
+            Span<byte> target = rebuilt.AsSpan(rebuiltLength, length);
+            ObjectHeader.WriteUnreliable(target, item.ObjectId, item.BehaviourIndex);
+            int position = ObjectHeader.UnreliableLength;
+            if (raw)
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(target.Slice(position), (uint)item.BodyLength);
+                position += ObjectFraming.BytesLengthPrefix;
+            }
+
+            pendingData.Span.Slice(item.BodyOffset, item.BodyLength).CopyTo(target.Slice(position));
+            var rebuiltData = new ReadOnlyMemory<byte>(rebuilt, rebuiltLength, length);
+            rebuiltLength += length;
+            uint messageId = pendingMessageId;
+            if (pendingNext == pendingItems.Count)
+            {
+                ClearPending();
+            }
+
+            Dispatch(peerId, messageId, rebuiltData);
+        }
+
+        private void ClearPending()
+        {
+            pendingItems.Clear();
+            pendingNext = 0;
+            pendingData = default;
+            pendingMessageId = 0;
+        }
+
+        private bool TryReadReliableFrame(ReadOnlyMemory<byte> data, ref ReliableObjectFrame target, List<ObjectFrameItem> into)
+        {
+            into.Clear();
+            try
+            {
+                protocol.Objects.ReliableCodec.Decode(data, ref target);
+            }
+            catch (MessageDecodeException)
+            {
+                return false;
+            }
+
+            if (!dispatcher.IsObjectMessage(target.MessageId) || !protocol.Channels.IsReliable(target.MessageId))
+            {
+                return false;
+            }
+
+            ReadOnlySpan<byte> frameItemsData = target.Items.Span;
+            int offset = 0;
+            uint previousObjectId = 0;
+            while (offset < frameItemsData.Length)
+            {
+                if (!ObjectFraming.TryReadItem(frameItemsData, ref offset, false, target.BodyLength, ref previousObjectId, out ObjectFrameItem item))
+                {
+                    into.Clear();
+                    return false;
+                }
+
+                into.Add(item);
+            }
+
+            return into.Count > 0;
+        }
+
+        private void CountArrival(uint messageId, ReadOnlyMemory<byte> afterSeq, int counted)
+        {
+            if (Traffic == null)
+            {
+                return;
+            }
+
+            if (protocol.Objects == null || messageId != protocol.Objects.ReliableCodec.MessageId
+                || !TryReadReliableFrame(afterSeq, ref countedFrame, countedItems))
+            {
+                Traffic.Received.Add(ArrivalKindOf(messageId), messageId, counted);
+                return;
+            }
+
+            Traffic.Received.Add(TrafficKind.New, messageId, SeqHeader.Length + ObjectFraming.FrameHeaderLength);
+            foreach (ObjectFrameItem item in countedItems)
+            {
+                Traffic.Received.Add(TrafficKind.New, countedFrame.MessageId, item.Length);
+            }
+
+            countedFrame.Items = default;
+            countedItems.Clear();
         }
 
         private TrafficKind ArrivalKindOf(uint messageId) =>

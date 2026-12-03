@@ -127,6 +127,7 @@ namespace BundleFixture
             registry.SetCodec(StateResyncNetAdapter.Instance);
             registry.SetCodec(TransformFrameNetAdapter.Instance);
             registry.SetCodec(ObjectFrameNetAdapter.Instance);
+            registry.SetCodec(ReliableObjectFrameNetAdapter.Instance);
             registry.SetCodec(TransformSettleNetAdapter.Instance);
             registry.SetCodec(TransformAuthorityNetAdapter.Instance);
             registry.SetCodec(AnimatorStateNetAdapter.Instance);
@@ -168,6 +169,7 @@ namespace BundleFixture
             registry.Channels.Set(TestBundles.FragmentPartId, Channel.ReliableOrdered);
             registry.Channels.Set(TestBundles.CloseId, Channel.ReliableOrdered);
             registry.Channels.Set(TestBundles.TransferId, Channel.ReliableOrdered);
+            registry.Channels.Set(TestBundles.ReliableObjectFrameId, Channel.ReliableOrdered);
             registry.Channels.Set(SpawnId, Channel.ReliableOrdered);
             registry.Channels.Set(SceneSpawnId, Channel.ReliableOrdered);
             registry.Channels.Set(DespawnId, Channel.ReliableOrdered);

@@ -74,6 +74,7 @@ namespace Fomoxa.Unity.Editor
             "StateResync",
             "TransformFrame",
             "ObjectFrame",
+            "ReliableObjectFrame",
             "TransformSettle",
             "TransformAuthority",
             "AnimatorState",

@@ -17,6 +17,7 @@ namespace BundleFixture
             channels.Set(CloseId, Channel.ReliableOrdered);
             channels.Set(TransferId, Channel.ReliableOrdered);
             channels.Set(LocalPeerId, Channel.ReliableOrdered);
+            channels.Set(ReliableObjectFrameId, Channel.ReliableOrdered);
             return new SessionProtocol(
                 Format(frameBudget),
                 ReliableAckNetAdapter.Instance,
@@ -27,7 +28,7 @@ namespace BundleFixture
                 PeerTransferNetAdapter.Instance,
                 channels)
             {
-                Objects = new ObjectFraming(ObjectFrameNetAdapter.Instance, StateDeltaNetAdapter.Instance.MessageId),
+                Objects = new ObjectFraming(ObjectFrameNetAdapter.Instance, ReliableObjectFrameNetAdapter.Instance, StateDeltaNetAdapter.Instance.MessageId),
             };
         }
 
@@ -48,5 +49,7 @@ namespace BundleFixture
         public static uint LocalPeerId => LocalPeerNetAdapter.Instance.MessageId;
 
         public static uint ObjectFrameId => ObjectFrameNetAdapter.Instance.MessageId;
+
+        public static uint ReliableObjectFrameId => ReliableObjectFrameNetAdapter.Instance.MessageId;
     }
 }

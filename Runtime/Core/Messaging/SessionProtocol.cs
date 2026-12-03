@@ -5,6 +5,8 @@ namespace Fomoxa.Networking.Messaging
 {
     public sealed class SessionProtocol
     {
+        private ObjectFraming objects;
+
         public SessionProtocol(
             BundleFormat bundle,
             IMessageCodec<ReliableAck> ackCodec,
@@ -45,7 +47,19 @@ namespace Fomoxa.Networking.Messaging
 
         public MessageChannels Channels { get; }
 
-        public ObjectFraming Objects { get; set; }
+        public ObjectFraming Objects
+        {
+            get => objects;
+            set
+            {
+                if (value != null)
+                {
+                    ObjectProtocol.EnsureReliable(Channels, value.ReliableCodec.MessageId, nameof(ReliableObjectFrame));
+                }
+
+                objects = value;
+            }
+        }
 
         public bool IsFragment(uint messageId) =>
             messageId == FragmentStartCodec.MessageId || messageId == FragmentPartCodec.MessageId;

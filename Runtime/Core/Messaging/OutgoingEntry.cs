@@ -9,6 +9,7 @@ namespace Fomoxa.Networking.Messaging
         Retransmit,
         Fragment,
         Frame,
+        ReliableFrame,
     }
 
     public readonly struct OutgoingEntry
@@ -58,5 +59,8 @@ namespace Fomoxa.Networking.Messaging
 
         public static OutgoingEntry Frame(uint messageId, ReadOnlyMemory<byte> data, int memberStart, int memberCount) =>
             new OutgoingEntry(OutgoingKind.Frame, messageId, data, -1, 0, -1, memberStart, memberCount);
+
+        public static OutgoingEntry ReliableFrame(uint messageId, ReadOnlyMemory<byte> data, int memberStart, int memberCount) =>
+            new OutgoingEntry(OutgoingKind.ReliableFrame, messageId, data, -1, 0, -1, memberStart, memberCount);
     }
 }

@@ -85,7 +85,7 @@ namespace Fomoxa.Networking
                 transferCodec,
                 registry.Channels)
             {
-                Objects = new ObjectFraming(RequireCodec<ObjectFrame>(), stateProtocol.DeltaCodec.MessageId),
+                Objects = new ObjectFraming(RequireCodec<ObjectFrame>(), RequireCodec<ReliableObjectFrame>(), stateProtocol.DeltaCodec.MessageId),
             };
             var sessionConfig = new SessionConfig
             {

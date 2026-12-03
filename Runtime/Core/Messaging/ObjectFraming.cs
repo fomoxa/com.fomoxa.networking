@@ -13,13 +13,16 @@ namespace Fomoxa.Networking.Messaging
         private const byte BehaviourIndexBit = 0x01;
         private const byte ReservedFlags = 0xFE;
 
-        public ObjectFraming(IMessageCodec<ObjectFrame> codec, uint rawBytesMessageId)
+        public ObjectFraming(IMessageCodec<ObjectFrame> codec, IMessageCodec<ReliableObjectFrame> reliableCodec, uint rawBytesMessageId)
         {
             Codec = codec ?? throw new ArgumentNullException(nameof(codec));
+            ReliableCodec = reliableCodec ?? throw new ArgumentNullException(nameof(reliableCodec));
             RawBytesMessageId = rawBytesMessageId;
         }
 
         public IMessageCodec<ObjectFrame> Codec { get; }
+
+        public IMessageCodec<ReliableObjectFrame> ReliableCodec { get; }
 
         public uint RawBytesMessageId { get; }
 
@@ -30,6 +33,9 @@ namespace Fomoxa.Networking.Messaging
             + (behaviourIndex != 0 ? 1 : 0)
             + (variable ? sizeof(ushort) : 0)
             + bodyLength;
+
+        internal static int MaxItemLength(int bodyLength) =>
+            1 + sizeof(uint) + 1 + 1 + sizeof(ushort) + bodyLength;
 
         internal static int WriteItem(Span<byte> destination, bool reliable, ushort seq, uint previousObjectId, uint objectId, byte behaviourIndex, ReadOnlySpan<byte> body, bool variable)
         {
