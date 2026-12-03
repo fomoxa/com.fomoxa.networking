@@ -84,7 +84,15 @@ namespace Fomoxa.Unity
 
         public void PrepareSpawn(INetworkEntity entity)
         {
-            ((NetworkObject)entity).CollectBehaviours();
+            var networkObject = (NetworkObject)entity;
+            if (networkObject.TakenFromPool)
+            {
+                networkObject.TakenFromPool = false;
+                networkObject.gameObject.SetActive(true);
+                networkObject.SettleBodies();
+            }
+
+            networkObject.CollectBehaviours();
         }
 
         public void Activate(INetworkEntity entity) => ((NetworkObject)entity).gameObject.SetActive(true);
@@ -95,6 +103,12 @@ namespace Fomoxa.Unity
             if (isSceneObject)
             {
                 networkObject.gameObject.SetActive(false);
+                return;
+            }
+
+            if (prefabs.TryGet(networkObject.PrefabId, out PrefabEntry entry) && entry.Pooled)
+            {
+                prefabs.ServerPool.Put(entry, networkObject);
                 return;
             }
 

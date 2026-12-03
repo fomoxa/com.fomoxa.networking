@@ -65,7 +65,7 @@ namespace Fomoxa.Unity
         public INetworkEntity Create(in SpawnedObject spawned)
         {
             prefabs.TryGet(spawned.PrefabId, out PrefabEntry entry);
-            NetworkObject instance = Create(entry, spawned);
+            NetworkObject instance = entry.Pooled ? TakePooled(entry, spawned) : Create(entry, spawned);
             if (spawned.Scene != default && clientScenes.TryGetValue(spawned.Scene, out Scene scene))
             {
                 SceneManager.MoveGameObjectToScene(instance.gameObject, scene);
@@ -203,7 +203,33 @@ namespace Fomoxa.Unity
             }
         }
 
-        private static NetworkObject Create(PrefabEntry entry, in SpawnedObject spawnedObject)
+        private NetworkObject TakePooled(PrefabEntry entry, in SpawnedObject spawnedObject)
+        {
+            NetworkObject instance = prefabs.ClientPool.Take(entry);
+            try
+            {
+                instance.transform.SetParent(null, false);
+                Scene activeScene = SceneManager.GetActiveScene();
+                if (instance.gameObject.scene != activeScene)
+                {
+                    SceneManager.MoveGameObjectToScene(instance.gameObject, activeScene);
+                }
+
+                instance.PrepareReuse(spawnedObject.Position.ToUnity(), spawnedObject.Rotation.ToUnity(), spawnedObject.Scale.ToUnity());
+                instance.CollectBehaviours();
+                instance.gameObject.SetActive(true);
+                instance.SettleBodies();
+            }
+            catch
+            {
+                Release(entry, instance);
+                throw;
+            }
+
+            return instance;
+        }
+
+        private NetworkObject Create(PrefabEntry entry, in SpawnedObject spawnedObject)
         {
             Vector3 position = spawnedObject.Position.ToUnity();
             Quaternion rotation = spawnedObject.Rotation.ToUnity();
@@ -241,8 +267,14 @@ namespace Fomoxa.Unity
             return instance;
         }
 
-        private static void Release(PrefabEntry entry, NetworkObject instance)
+        private void Release(PrefabEntry entry, NetworkObject instance)
         {
+            if (entry.Pooled)
+            {
+                prefabs.ClientPool.Put(entry, instance);
+                return;
+            }
+
             if (entry.Release != null)
             {
                 entry.Release(instance);

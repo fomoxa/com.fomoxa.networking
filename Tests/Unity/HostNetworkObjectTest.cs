@@ -65,6 +65,25 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void TheHostReturnsTheSharedInstanceToTheServerPoolOnce()
+        {
+            NetworkObject pooled = TestPrefabs.CreatePooled("Pooled", 0xD4, 0);
+            host.Prefabs.Register(pooled);
+            NetworkObject instance = host.Prefabs.Take(pooled, Vector3.zero, Quaternion.identity);
+            host.ServerManager.Spawn(instance);
+            RunFrames(3);
+
+            host.ServerManager.Despawn(instance);
+            RunFrames(3);
+
+            Assert.AreEqual(new[] { "1 StartServer", "1 StartClient", "1 StopClient", "1 StopServer" }, RecordingBehaviour.Log);
+            Assert.IsFalse(instance == null);
+            Assert.AreEqual(1, host.Prefabs.ServerPool.CountOf(0xD4));
+            Assert.AreEqual(0, host.Prefabs.ClientPool.CountOf(0xD4));
+            Assert.AreEqual(0, host.ClientManager.Spawned.Count);
+        }
+
+        [Test]
         public void TheHostSeesOneManagerOnBothSides()
         {
             NetworkObject instance = UnityEngine.Object.Instantiate(prefab);

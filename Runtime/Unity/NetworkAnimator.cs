@@ -51,6 +51,17 @@ namespace Fomoxa.Unity
             }
         }
 
+        internal override void OnResetForReuse()
+        {
+            State.Speed = 0f;
+            Clear(State.Floats, 0f);
+            Clear(State.Ints, 0);
+            Clear(State.Bools, false);
+            Clear(State.Triggers, (byte)0);
+            Clear(State.LayerStates, 0);
+            Clear(State.LayerWeights, 0f);
+        }
+
         internal override void PrepareState()
         {
             Animator target = Animator;
@@ -222,6 +233,14 @@ namespace Fomoxa.Unity
 
             layout = PrefabHash.Fnv1a(description.ToString());
             State.Layout = layout;
+        }
+
+        private static void Clear<T>(List<T> values, T value)
+        {
+            for (int index = 0; index < values.Count; index++)
+            {
+                values[index] = value;
+            }
         }
 
         private float Round(float value) => floatStep > 0 ? Mathf.Round(value / floatStep) * floatStep : value;

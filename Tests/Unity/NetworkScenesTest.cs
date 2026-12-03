@@ -497,6 +497,54 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void APooledInstanceTakenIntoANetworkSceneOutlivesTheSceneInThePool()
+        {
+            NetworkManager client = Connect();
+            NetworkObject pooled = TestPrefabs.CreatePooled("Pooled", 0xB5, 0);
+            server.Prefabs.Register(pooled);
+            client.Prefabs.Register(pooled);
+            NetworkScene arena = server.ServerManager.Scenes.LoadGlobal(new[] { Arena })[0];
+            RunFrames(5);
+            server.ServerManager.Scenes.TryGetScene(arena, out Scene serverScene);
+
+            NetworkObject instance = server.Prefabs.Take(pooled, new Vector3(3, 0, 0), Quaternion.identity, arena);
+            server.ServerManager.Spawn(instance);
+            RunFrames(3);
+
+            Assert.AreEqual(serverScene, instance.gameObject.scene);
+            var remote = (NetworkObject)client.ClientManager.Spawned[instance.ObjectId];
+            Assert.AreEqual(loaders[client].Scenes.Single(), remote.gameObject.scene);
+            server.ServerManager.Scenes.UnloadGlobal(new[] { arena });
+            RunFrames(5);
+            Assert.IsFalse(instance == null);
+            Assert.IsFalse(remote == null);
+            Assert.AreSame(server.transform, instance.transform.parent.parent);
+            Assert.AreSame(client.transform, remote.transform.parent.parent);
+            Assert.AreEqual(1, server.Prefabs.ServerPool.CountOf(0xB5));
+            Assert.AreEqual(1, client.Prefabs.ClientPool.CountOf(0xB5));
+        }
+
+        [Test]
+        public void TakeRefusesANetworkSceneThatIsStillLoading()
+        {
+            Connect();
+            NetworkObject pooled = TestPrefabs.CreatePooled("Pooled", 0xB5, 0);
+            server.Prefabs.Register(pooled);
+            loaders[server].HoldUnloads = true;
+            server.ServerManager.Scenes.LoadGlobal(new[] { Arena });
+            RunFrames(5);
+            NetworkScene fresh = server.ServerManager.Scenes.LoadGlobal(new[] { Arena }, replace: true)[0];
+            RunFrames(5);
+
+            Assert.Throws<InvalidOperationException>(() => server.Prefabs.Take(pooled, Vector3.zero, Quaternion.identity, fresh));
+            Assert.AreEqual(0, server.Prefabs.ServerPool.CountOf(0xB5));
+            loaders[server].FinishUnloads();
+            RunFrames(5);
+            server.ServerManager.Scenes.TryGetScene(fresh, out Scene freshScene);
+            Assert.AreEqual(freshScene, server.Prefabs.Take(pooled, Vector3.zero, Quaternion.identity, fresh).gameObject.scene);
+        }
+
+        [Test]
         public void AMoveRefusesAnObjectThatIsNotSpawnedASceneObjectAndAnInstanceThatIsStillLoading()
         {
             Connect();

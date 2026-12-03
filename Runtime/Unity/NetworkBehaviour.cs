@@ -145,6 +145,16 @@ namespace Fomoxa.Unity
         {
         }
 
+        internal void ResetForReuse()
+        {
+            Core.ResetPrediction();
+            OnResetForReuse();
+        }
+
+        internal virtual void OnResetForReuse()
+        {
+        }
+
         internal void Register(RpcMessageIds rpcIds, MessageChannels channels, StateProtocol stateProtocol, InputRules inputRules) =>
             Core.Register(rpcIds, channels, stateProtocol, inputRules);
 

@@ -20,6 +20,7 @@ namespace Fomoxa.Unity.Tests
         private const uint EarlyPrefabId = 0xBB;
         private const uint TwicePrefabId = 0xBC;
         private const uint BarePrefabId = 0xBD;
+        private const uint PooledPrefabId = 0xBE;
         private const double FrameSeconds = 1.0 / 60;
 
         private readonly List<GameObject> created = new List<GameObject>();
@@ -30,6 +31,7 @@ namespace Fomoxa.Unity.Tests
         private NetworkObject lenientPrefab;
         private NetworkObject movingPrefab;
         private NetworkObject barePrefab;
+        private NetworkObject pooledPrefab;
         private TimeSpan now;
 
         [SetUp]
@@ -52,6 +54,9 @@ namespace Fomoxa.Unity.Tests
             barePrefab = Prefab("Bare", BarePrefabId);
             barePrefab.gameObject.AddComponent<NetworkTransform>();
             barePrefab.gameObject.AddComponent<ReconcileBehaviour>().MoveTransform = true;
+            pooledPrefab = TestPrefabs.CreatePooled("Pooled", PooledPrefabId, 0);
+            pooledPrefab.gameObject.AddComponent<ReconcileBehaviour>();
+            prefabs.Add(pooledPrefab);
         }
 
         [TearDown]
@@ -90,6 +95,33 @@ namespace Fomoxa.Unity.Tests
             Assert.AreEqual(0, onServer.ReplayedApplies);
             AssertAgrees(onServer, onClient, onClient.ReconciledTicks[0]);
             Assert.Greater(onClient.PositionAt.Keys.Max(), onServer.PositionAt.Keys.Max());
+        }
+
+        [Test]
+        public void AnInstanceReusedFromThePoolStartsItsPredictionAgain()
+        {
+            NetworkManager server = StartServer();
+            (NetworkManager client, ulong clientId) = Connect(server);
+            NetworkObject first = server.Prefabs.Take(pooledPrefab, Vector3.zero, Quaternion.identity);
+            server.ServerManager.Spawn(first, clientId);
+            RunFrames(3);
+            ReconcileBehaviour onClient = Remote<ReconcileBehaviour>(client, first.GetComponent<ReconcileBehaviour>());
+            RunFrames(60);
+            Assert.IsTrue(onClient.IsPredicting);
+            Assert.AreEqual(1, onClient.ReconcileCount);
+            server.ServerManager.Despawn(first);
+            RunFrames(3);
+
+            NetworkObject second = server.Prefabs.Take(pooledPrefab, Vector3.zero, Quaternion.identity);
+            server.ServerManager.Spawn(second, clientId);
+            RunFrames(3);
+            ReconcileBehaviour reused = Remote<ReconcileBehaviour>(client, second.GetComponent<ReconcileBehaviour>());
+            RunFrames(60);
+
+            Assert.AreSame(first, second);
+            Assert.AreSame(onClient, reused);
+            Assert.IsTrue(reused.IsPredicting);
+            Assert.AreEqual(1, reused.ReconcileCount);
         }
 
         [Test]

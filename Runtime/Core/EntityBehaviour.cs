@@ -224,6 +224,16 @@ namespace Fomoxa.Networking
             BehaviourIndex = behaviourIndex;
         }
 
+        internal void ResetPrediction()
+        {
+            ReconcileCount = 0;
+            if (InputSlot != null)
+            {
+                InputSlot.ClearHistory();
+                InputSlot.Predicting = false;
+            }
+        }
+
         internal void Register(RpcMessageIds rpcIds, MessageChannels channels, StateProtocol stateProtocol, InputRules inputRules)
         {
             if (registered)

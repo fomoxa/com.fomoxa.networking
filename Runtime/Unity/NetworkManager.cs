@@ -185,6 +185,9 @@ namespace Fomoxa.Unity
                 ClientManager.Authenticator = authenticator;
             }
             ServerManager.Entities.OnUnspawning += EndHostShare;
+            Prefabs.Attach(this, serverScenes);
+            ServerManager.OnServerConnectionState += RunServerPool;
+            ClientManager.OnClientConnectionState += RunClientPool;
             serverBackend.Physics = physics;
             clientBackend.Physics = physics;
             predictionBackend.Physics = physics;
@@ -298,6 +301,30 @@ namespace Fomoxa.Unity
                 {
                     Prefabs.Register(prefab);
                 }
+            }
+        }
+
+        private void RunServerPool(ServerConnectionStateArgs args)
+        {
+            if (args.State == ServerState.Started)
+            {
+                Prefabs.ServerPool.Start(Prefabs.Entries);
+            }
+            else if (args.State == ServerState.Stopped)
+            {
+                Prefabs.ServerPool.Stop();
+            }
+        }
+
+        private void RunClientPool(ConnectionStateArgs args)
+        {
+            if (args.State == ConnectionState.Started)
+            {
+                Prefabs.ClientPool.Start(Prefabs.Entries);
+            }
+            else if (args.State == ConnectionState.Stopped)
+            {
+                Prefabs.ClientPool.Stop();
             }
         }
 

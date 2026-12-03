@@ -23,6 +23,16 @@ namespace Fomoxa.Unity.Tests
             serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        public static NetworkObject CreatePooled(string name, uint prefabId, int warmupCount)
+        {
+            NetworkObject networkObject = Create(name, prefabId);
+            var serialized = new SerializedObject(networkObject);
+            serialized.FindProperty("pooled").boolValue = true;
+            serialized.FindProperty("warmupCount").intValue = warmupCount;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            return networkObject;
+        }
+
         public static NetworkObject CreateSceneObject(string name, ulong sceneObjectId, uint prefabId = 0)
         {
             NetworkObject networkObject = Create(name, prefabId);

@@ -16,6 +16,8 @@ namespace Fomoxa.Unity
         [SerializeField] private ulong sceneObjectId;
         [SerializeField] private bool despawnWithOwner = true;
         [SerializeField] private NetworkVisibility visibility = NetworkVisibility.Rule;
+        [SerializeField] private bool pooled;
+        [SerializeField, Min(0)] private int warmupCount;
 
         private readonly List<Renderer> hiddenRenderers = new List<Renderer>();
         private NetworkBehaviour[] behaviours = Array.Empty<NetworkBehaviour>();
@@ -66,6 +68,10 @@ namespace Fomoxa.Unity
             get => visibility;
             set => visibility = value;
         }
+
+        public bool Pooled => pooled;
+
+        public int WarmupCount => warmupCount;
 
         public IReadOnlyList<NetworkBehaviour> Behaviours => behaviours;
 
@@ -179,6 +185,45 @@ namespace Fomoxa.Unity
 
             hiddenRenderers.Clear();
             return true;
+        }
+
+        internal bool TakenFromPool { get; set; }
+
+        internal void PrepareReuse(Vector3 position, Quaternion rotation, Vector3 scale)
+        {
+            transform.SetPositionAndRotation(position, rotation);
+            transform.localScale = scale;
+            foreach (NetworkBehaviour behaviour in GetComponentsInChildren<NetworkBehaviour>(true))
+            {
+                behaviour.ResetForReuse();
+            }
+        }
+
+        internal void SettleBodies()
+        {
+            foreach (Rigidbody body in GetComponentsInChildren<Rigidbody>(true))
+            {
+                if (!body.isKinematic)
+                {
+                    body.linearVelocity = Vector3.zero;
+                    body.angularVelocity = Vector3.zero;
+                }
+
+                body.position = body.transform.position;
+                body.rotation = body.transform.rotation;
+            }
+
+            foreach (Rigidbody2D body in GetComponentsInChildren<Rigidbody2D>(true))
+            {
+                if (body.bodyType != RigidbodyType2D.Static)
+                {
+                    body.linearVelocity = Vector2.zero;
+                    body.angularVelocity = 0f;
+                }
+
+                body.position = body.transform.position;
+                body.rotation = body.transform.eulerAngles.z;
+            }
         }
 
         internal void DestroyGameObject()

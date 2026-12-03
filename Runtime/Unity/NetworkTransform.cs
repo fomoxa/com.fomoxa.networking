@@ -214,6 +214,20 @@ namespace Fomoxa.Unity
                 sample.Generation,
                 NetworkObject.Client.TickRate);
 
+        internal override void OnResetForReuse()
+        {
+            ResetReceive();
+            if (visual != null && smoothingLeft > 0f)
+            {
+                visual.localPosition = visualRestPosition;
+                visual.localRotation = visualRestRotation;
+            }
+
+            smoothingLeft = 0f;
+            LastCorrection = null;
+            drawnCorrections.Clear();
+        }
+
         internal void ResetReceive()
         {
             received = false;
