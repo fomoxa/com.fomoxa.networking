@@ -12,6 +12,8 @@ namespace Fomoxa.Networking.Objects
 
         void MoveToScene(INetworkEntity entity, NetworkScene scene);
 
+        void SetParent(INetworkEntity entity, INetworkEntity parent);
+
         void HideOnHost(INetworkEntity entity);
 
         void ShowOnHost(INetworkEntity entity);

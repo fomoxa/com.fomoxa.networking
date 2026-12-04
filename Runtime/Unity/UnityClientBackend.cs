@@ -131,14 +131,21 @@ namespace Fomoxa.Unity
                 throw new InvalidOperationException($"{scene} is not loaded on this client");
             }
 
-            if (networkObject.gameObject.scene == target)
+            if (networkObject.transform.parent == null)
             {
-                return;
+                if (networkObject.gameObject.scene == target)
+                {
+                    return;
+                }
+
+                SceneManager.MoveGameObjectToScene(networkObject.gameObject, target);
             }
 
-            SceneManager.MoveGameObjectToScene(networkObject.gameObject, target);
             Physics?.MoveBodies(networkObject);
         }
+
+        public void SetParent(INetworkEntity entity, INetworkEntity parent) =>
+            ((NetworkObject)entity).transform.SetParent(parent != null ? ((NetworkObject)parent).transform : null, true);
 
         public void HideOnHost(INetworkEntity entity) => ((NetworkObject)entity).HideOnHost();
 

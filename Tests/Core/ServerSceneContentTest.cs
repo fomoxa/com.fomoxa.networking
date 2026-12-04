@@ -358,6 +358,12 @@ namespace Fomoxa.Networking.Tests
             {
             }
 
+            public bool HasDynamicBody(INetworkEntity entity) => false;
+
+            public void SetParent(INetworkEntity entity, INetworkEntity parent, bool worldPositionStays)
+            {
+            }
+
             public void PrepareSpawn(INetworkEntity entity)
             {
             }

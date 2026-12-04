@@ -6,7 +6,9 @@ namespace Fomoxa.Networking
 {
     internal interface IEntityPoseTarget
     {
-        void WriteRootPose(in Vector3 worldPosition, in Quaternion worldRotation, in Vector3 localScale);
+        void ReadLocalPose(out Vector3 localPosition, out Quaternion localRotation, out Vector3 localScale);
+
+        void WriteLocalPose(in Vector3 localPosition, in Quaternion localRotation, in Vector3 localScale);
 
         void WriteChildPose(ChildBody body, in Vector3 localPosition, in Quaternion localRotation);
 

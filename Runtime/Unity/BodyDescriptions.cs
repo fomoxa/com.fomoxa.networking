@@ -180,10 +180,11 @@ namespace Fomoxa.Unity
             root.TryGetComponent(out Rigidbody rigidbody);
             BodyKind kind = rigidbody == null ? BodyKind.Static : rigidbody.isKinematic ? BodyKind.Kinematic : BodyKind.Dynamic;
             Transform space = root.transform;
+            NetworkObject owner = root.GetComponentInParent<NetworkObject>(true);
             var colliders = new List<ColliderDesc>();
             foreach (Collider collider in root.GetComponentsInChildren<Collider>())
             {
-                if (collider.enabled && collider.attachedRigidbody == rigidbody)
+                if (collider.enabled && collider.attachedRigidbody == rigidbody && collider.GetComponentInParent<NetworkObject>(true) == owner)
                 {
                     Append(collider, space.position, Quaternion.Inverse(space.rotation), kind == BodyKind.Static, colliders);
                     while (sources != null && sources.Count < colliders.Count)
@@ -215,10 +216,11 @@ namespace Fomoxa.Unity
             root.TryGetComponent(out Rigidbody2D rigidbody);
             BodyKind kind = KindOf(rigidbody);
             Transform space = root.transform;
+            NetworkObject owner = root.GetComponentInParent<NetworkObject>(true);
             var colliders = new List<ColliderDesc2D>();
             foreach (Collider2D collider in root.GetComponentsInChildren<Collider2D>())
             {
-                if (collider.enabled && collider.attachedRigidbody == rigidbody)
+                if (collider.enabled && collider.attachedRigidbody == rigidbody && collider.GetComponentInParent<NetworkObject>(true) == owner)
                 {
                     Append2D(collider, space.position, Quaternion.Inverse(space.rotation), kind == BodyKind.Static, colliders);
                     while (sources != null && sources.Count < colliders.Count)

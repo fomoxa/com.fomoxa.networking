@@ -15,6 +15,8 @@ namespace Fomoxa.Networking
 
         internal uint ReconcileFrom { get; set; }
 
+        internal EntityRecord ServerParent { get; set; }
+
         public INetworkEntity Representation { get; }
 
         public ulong OwnerId

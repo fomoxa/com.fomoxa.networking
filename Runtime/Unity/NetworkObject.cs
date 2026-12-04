@@ -103,7 +103,7 @@ namespace Fomoxa.Unity
 
         internal void CollectBehaviours()
         {
-            NetworkBehaviour[] found = GetComponentsInChildren<NetworkBehaviour>(true);
+            NetworkBehaviour[] found = OwnComponents<NetworkBehaviour>().ToArray();
             if (found.Length > PrefabHash.MaxBehaviours)
             {
                 throw new InvalidOperationException($"{name}: {found.Length} NetworkBehaviours exceed the limit of {PrefabHash.MaxBehaviours}");
@@ -145,7 +145,7 @@ namespace Fomoxa.Unity
             }
 
             HiddenOnHost = true;
-            foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
+            foreach (Renderer renderer in OwnComponents<Renderer>())
             {
                 if (renderer.enabled)
                 {
@@ -193,7 +193,7 @@ namespace Fomoxa.Unity
         {
             transform.SetPositionAndRotation(position, rotation);
             transform.localScale = scale;
-            foreach (NetworkBehaviour behaviour in GetComponentsInChildren<NetworkBehaviour>(true))
+            foreach (NetworkBehaviour behaviour in OwnComponents<NetworkBehaviour>())
             {
                 behaviour.ResetForReuse();
             }
@@ -201,7 +201,7 @@ namespace Fomoxa.Unity
 
         internal void SettleBodies()
         {
-            foreach (Rigidbody body in GetComponentsInChildren<Rigidbody>(true))
+            foreach (Rigidbody body in OwnComponents<Rigidbody>())
             {
                 if (!body.isKinematic)
                 {
@@ -213,7 +213,7 @@ namespace Fomoxa.Unity
                 body.rotation = body.transform.rotation;
             }
 
-            foreach (Rigidbody2D body in GetComponentsInChildren<Rigidbody2D>(true))
+            foreach (Rigidbody2D body in OwnComponents<Rigidbody2D>())
             {
                 if (body.bodyType != RigidbodyType2D.Static)
                 {
@@ -225,6 +225,16 @@ namespace Fomoxa.Unity
                 body.rotation = body.transform.eulerAngles.z;
             }
         }
+
+        internal List<T> OwnComponents<T>() where T : Component
+        {
+            var found = new List<T>();
+            GetComponentsInChildren(true, found);
+            found.RemoveAll(component => !Owns(component));
+            return found;
+        }
+
+        internal bool Owns(Component component) => component.GetComponentInParent<NetworkObject>(true) == this;
 
         internal void DestroyGameObject()
         {
@@ -300,7 +310,7 @@ namespace Fomoxa.Unity
             Transform root = transform;
             worldPosition = root.position.ToNumerics();
             worldRotation = root.rotation.ToNumerics();
-            localScale = root.localScale.ToNumerics();
+            localScale = (root.parent == null ? root.localScale : root.lossyScale).ToNumerics();
         }
 
         void INetworkEntity.Bind(EntityRecord bound) => record = bound;

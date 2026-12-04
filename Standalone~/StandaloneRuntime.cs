@@ -60,6 +60,11 @@ namespace Fomoxa.Networking.Standalone
             if (physics != null)
             {
                 runtime.Physics = physics;
+                runtime.BeforeStep = () =>
+                {
+                    serverEntities.FollowParents();
+                    clientEntities.FollowParents();
+                };
             }
 
             return runtime;

@@ -474,7 +474,7 @@ namespace Fomoxa.Unity
             networkObject.GetComponentsInChildren(true, treeBodies);
             foreach (Rigidbody rigidbody in treeBodies)
             {
-                if (ActiveInTree(rigidbody.transform, root))
+                if (ActiveInTree(rigidbody.transform, root) && networkObject.Owns(rigidbody))
                 {
                     UnityPhysicsWorld world = Of(scene);
                     set.Rigidbodies.Add(rigidbody);
@@ -485,7 +485,7 @@ namespace Fomoxa.Unity
             networkObject.GetComponentsInChildren(true, treeBodies2D);
             foreach (Rigidbody2D rigidbody in treeBodies2D)
             {
-                if (rigidbody.simulated && ActiveInTree(rigidbody.transform, root))
+                if (rigidbody.simulated && ActiveInTree(rigidbody.transform, root) && networkObject.Owns(rigidbody))
                 {
                     UnityPhysicsWorld2D world = Of2D(scene);
                     set.Rigidbodies2D.Add(rigidbody);

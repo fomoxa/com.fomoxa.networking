@@ -130,6 +130,127 @@ namespace Fomoxa.Networking.Tests
             CollectionAssert.IsEmpty(world.Backend.Ended);
         }
 
+        [Test]
+        public void SetParentParentsTheRepresentationsOnBothSides()
+        {
+            var world = new World();
+            FakeEntity parent = world.Served();
+            FakeEntity child = world.Served();
+            world.Server.Spawn(parent, 0);
+            world.Server.Spawn(child, 0);
+            world.Run(10);
+
+            Assert.IsTrue(world.Server.SetParent(child, parent, false));
+            world.Run(10);
+            Assert.IsTrue(world.Server.SetParent(child, null, true));
+            world.Run(10);
+
+            Assert.AreSame(child, world.ServerBackend.Parents[0].Entity);
+            Assert.AreSame(parent, world.ServerBackend.Parents[0].Parent);
+            Assert.IsFalse(world.ServerBackend.Parents[0].WorldPositionStays);
+            Assert.AreSame(child, world.ServerBackend.Parents[1].Entity);
+            Assert.IsNull(world.ServerBackend.Parents[1].Parent);
+            Assert.IsTrue(world.ServerBackend.Parents[1].WorldPositionStays);
+            Assert.AreSame(world.Backend.Created[1], world.Backend.Parents[0].Entity);
+            Assert.AreSame(world.Backend.Created[0], world.Backend.Parents[0].Parent);
+            Assert.AreSame(world.Backend.Created[1], world.Backend.Parents[1].Entity);
+            Assert.IsNull(world.Backend.Parents[1].Parent);
+            Assert.AreEqual(2, world.Backend.Parents.Count);
+        }
+
+        [Test]
+        public void SetParentRefusesAChildWithADynamicBodyAndObjectsNotSpawnedHere()
+        {
+            var world = new World();
+            FakeEntity parent = world.Served();
+            FakeEntity child = world.Served();
+            world.Server.Spawn(parent, 0);
+            world.Server.Spawn(child, 0);
+            world.ServerBackend.DynamicBody = entity => entity == child;
+
+            Assert.Throws<InvalidOperationException>(() => world.Server.SetParent(child, parent, true));
+            Assert.IsTrue(world.Server.SetParent(child, null, true));
+            Assert.IsFalse(world.Server.SetParent(world.Served(), parent, true));
+            Assert.Throws<ArgumentException>(() => world.Server.SetParent(parent, world.Served(), true));
+            Assert.Throws<ArgumentNullException>(() => world.Server.SetParent(null, parent, true));
+            Assert.AreEqual(0, world.ServerBackend.Parents.Count);
+            Assert.IsTrue(world.ServerObjects.TryGet(child.Record.ObjectId, out ObjectRow row));
+            Assert.AreEqual(0u, row.ParentId);
+        }
+
+        [Test]
+        public void DespawningAParentStopsAndEndsItsChildrenFirstOnBothSides()
+        {
+            var world = new World();
+            int created = 0;
+            world.Backend.CreateBehaviour = () => new RecordingBehaviour(created++ == 0 ? "parent" : "child", world.ClientCalls);
+            FakeEntity parent = world.Served(new RecordingBehaviour("parent", world.ServerCalls));
+            FakeEntity child = world.Served(new RecordingBehaviour("child", world.ServerCalls));
+            world.Server.Spawn(parent, 0);
+            world.Server.Spawn(child, 0);
+            world.Server.SetParent(child, parent, true);
+            world.Run(10);
+
+            Assert.IsTrue(world.Server.Despawn(parent));
+            world.Run(10);
+
+            CollectionAssert.AreEqual(new[] { "child stop server", "parent stop server" }, world.ServerCalls);
+            CollectionAssert.AreEqual(new[] { "parent start client", "child start client", "child stop client", "parent stop client" }, world.ClientCalls);
+            Assert.IsNull(child.Record);
+            Assert.AreEqual(0, world.ServerObjects.Count);
+        }
+
+        [Test]
+        public void StoppingTheServerStopsChildrenBeforeTheirParentWhateverTheSpawnOrder()
+        {
+            var world = new World();
+            FakeEntity child = world.Served(new RecordingBehaviour("child", world.ServerCalls));
+            FakeEntity parent = world.Served(new RecordingBehaviour("parent", world.ServerCalls));
+            FakeEntity other = world.Served(new RecordingBehaviour("other", world.ServerCalls));
+            world.Server.Spawn(child, 0);
+            world.Server.Spawn(parent, 0);
+            world.Server.Spawn(other, 0);
+            world.Server.SetParent(child, parent, true);
+
+            world.ServerSession.Stop();
+
+            CollectionAssert.AreEqual(new[] { "other stop server", "child stop server", "parent stop server" }, world.ServerCalls);
+            Assert.IsNull(child.Record);
+            Assert.IsNull(parent.Record);
+        }
+
+        [Test]
+        public void AParentChangeStopsPredictionFromItsTickAndASpawnUnderAParentIsParentedAfterCreate()
+        {
+            var world = new World();
+            FakeEntity parent = world.Served();
+            FakeEntity child = world.Served();
+            world.Server.Spawn(parent, 0);
+            world.Server.Spawn(child, 0);
+            world.Run(10);
+            uint childId = child.Record.ObjectId;
+            ulong peerId = world.ClientObjects.LocalPeerId;
+            bool hidden = false;
+            world.ServerObjects.Observes = (objectId, observer) => objectId != childId || !hidden;
+
+            world.Server.SetParent(child, parent, true);
+            world.Run(10);
+
+            Assert.AreEqual(1u, world.Backend.Created[1].Record.ReconcileFrom);
+
+            hidden = true;
+            world.ServerObjects.RebuildObservers(childId);
+            world.Run(10);
+            hidden = false;
+            world.ServerObjects.RebuildObservers(childId);
+            world.Run(10);
+
+            Assert.AreEqual(3, world.Backend.Created.Count);
+            Assert.AreSame(world.Backend.Created[2], world.Backend.Parents[1].Entity);
+            Assert.AreSame(world.Backend.Created[0], world.Backend.Parents[1].Parent);
+            Assert.IsTrue(world.ServerObjects.IsObserver(childId, peerId));
+        }
+
         internal sealed class World
         {
             public readonly List<string> ServerCalls = new List<string>();
@@ -143,6 +264,7 @@ namespace Fomoxa.Networking.Tests
             public readonly ClientEntities Client;
             public readonly MessageDispatcher ClientDispatcher;
             public readonly ServerObjects ServerObjects;
+            public readonly FakeServerBackend ServerBackend = new FakeServerBackend();
             private TimeSpan now;
 
             public World(bool scenes = false)
@@ -154,7 +276,7 @@ namespace Fomoxa.Networking.Tests
                 ServerObjects = serverObjects;
                 var clock = new ServerClock(ServerSession, TestObjects.ClockProtocol());
                 var inputs = new ServerInputs(ServerSession, serverObjects, TestObjects.InputProtocol(), clock);
-                Server = new ServerEntities(this, ServerSession, serverObjects, inputs, serverDispatcher, TestObjects.Channels(), TestObjects.StateProtocol(TestObjects.Channels()), TestObjects.InputProtocol(), TestObjects.TransformProtocol(TestObjects.Channels()), new RpcMessageIds(), new FakeServerBackend(), log);
+                Server = new ServerEntities(this, ServerSession, serverObjects, inputs, serverDispatcher, TestObjects.Channels(), TestObjects.StateProtocol(TestObjects.Channels()), TestObjects.InputProtocol(), TestObjects.TransformProtocol(TestObjects.Channels()), new RpcMessageIds(), ServerBackend, log);
                 var listener = new LoopbackListener(8);
                 ServerSession.Start(listener);
 
@@ -214,6 +336,14 @@ namespace Fomoxa.Networking.Tests
             {
             }
 
+            public Func<INetworkEntity, bool> DynamicBody { get; set; }
+
+            public List<(INetworkEntity Entity, INetworkEntity Parent, bool WorldPositionStays)> Parents { get; } = new List<(INetworkEntity, INetworkEntity, bool)>();
+
+            public bool HasDynamicBody(INetworkEntity entity) => DynamicBody?.Invoke(entity) ?? false;
+
+            public void SetParent(INetworkEntity entity, INetworkEntity parent, bool worldPositionStays) => Parents.Add((entity, parent, worldPositionStays));
+
             public void PrepareSpawn(INetworkEntity entity)
             {
             }
@@ -270,6 +400,10 @@ namespace Fomoxa.Networking.Tests
             public void MoveToScene(INetworkEntity entity, NetworkScene scene)
             {
             }
+
+            public List<(INetworkEntity Entity, INetworkEntity Parent)> Parents { get; } = new List<(INetworkEntity, INetworkEntity)>();
+
+            public void SetParent(INetworkEntity entity, INetworkEntity parent) => Parents.Add((entity, parent));
 
             public void HideOnHost(INetworkEntity entity)
             {
@@ -372,6 +506,8 @@ namespace Fomoxa.Networking.Tests
             public override void OnStartClient() => calls.Add($"{name} start client");
 
             public override void OnStopClient() => calls.Add($"{name} stop client");
+
+            public override void OnStopServer() => calls.Add($"{name} stop server");
 
             public override void OnOwnerChangedClient(ulong previousOwnerId) => calls.Add($"{name} owner was {previousOwnerId}");
         }

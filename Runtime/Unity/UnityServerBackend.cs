@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using Fomoxa.Networking;
 using Fomoxa.Networking.Objects;
+using Fomoxa.Networking.Simulation;
+using UnityEngine;
 using UnityEngine.SceneManagement;
 
 namespace Fomoxa.Unity
@@ -73,14 +75,64 @@ namespace Fomoxa.Unity
                 throw new InvalidOperationException($"{scene} is still loading; move {networkObject.name} into it once it has loaded");
             }
 
-            if (networkObject.gameObject.scene == target)
+            if (networkObject.transform.parent == null)
             {
-                return;
+                if (networkObject.gameObject.scene == target)
+                {
+                    return;
+                }
+
+                SceneManager.MoveGameObjectToScene(networkObject.gameObject, target);
             }
 
-            SceneManager.MoveGameObjectToScene(networkObject.gameObject, target);
             Physics?.MoveBodies(networkObject);
         }
+
+        public bool HasDynamicBody(INetworkEntity entity)
+        {
+            var networkObject = (NetworkObject)entity;
+            foreach (Rigidbody body in networkObject.OwnComponents<Rigidbody>())
+            {
+                if (!body.isKinematic)
+                {
+                    return true;
+                }
+            }
+
+            foreach (Rigidbody2D body in networkObject.OwnComponents<Rigidbody2D>())
+            {
+                if (body.simulated && body.bodyType == RigidbodyType2D.Dynamic)
+                {
+                    return true;
+                }
+            }
+
+            if (Physics == null || Physics.Backend == PhysicsBackend.Rigidbody)
+            {
+                return false;
+            }
+
+            foreach (PhysicsBody body in Physics.BodiesOf(networkObject))
+            {
+                if (body.IsValid && body.Kind == BodyKind.Dynamic)
+                {
+                    return true;
+                }
+            }
+
+            foreach (PhysicsBody2D body in Physics.Bodies2DOf(networkObject))
+            {
+                if (body.IsValid && body.Kind == BodyKind.Dynamic)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public void SetParent(INetworkEntity entity, INetworkEntity parent, bool worldPositionStays) =>
+            ((NetworkObject)entity).transform.SetParent(parent != null ? ((NetworkObject)parent).transform : null, worldPositionStays);
 
         public void PrepareSpawn(INetworkEntity entity)
         {

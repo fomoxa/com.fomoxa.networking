@@ -14,6 +14,7 @@ namespace Fomoxa.Networking.Standalone
         private readonly Dictionary<NetworkScene, List<StandaloneEntity>> scenes = new Dictionary<NetworkScene, List<StandaloneEntity>>();
 
         private readonly IPhysicsScenes physics;
+        private readonly HashSet<StandaloneEntity> parented = new HashSet<StandaloneEntity>();
 
         public StandaloneClientEntityBackend(StandalonePrefabs prefabs, IPhysicsScenes physics)
         {
@@ -68,9 +69,37 @@ namespace Fomoxa.Networking.Standalone
 
         public void End(INetworkEntity entity)
         {
+            var standalone = (StandaloneEntity)entity;
+            if (parented.Remove(standalone))
+            {
+                standalone.SetParent(null);
+            }
+
             if (physics != null)
             {
                 ((StandaloneEntity)entity).DetachBodies(physics);
+            }
+        }
+
+        public void SetParent(INetworkEntity entity, INetworkEntity parent)
+        {
+            var standalone = (StandaloneEntity)entity;
+            standalone.SetParent((StandaloneEntity)parent);
+            if (parent != null)
+            {
+                parented.Add(standalone);
+            }
+            else
+            {
+                parented.Remove(standalone);
+            }
+        }
+
+        public void FollowParents()
+        {
+            foreach (StandaloneEntity entity in parented)
+            {
+                entity.FollowParent();
             }
         }
 

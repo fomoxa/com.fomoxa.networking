@@ -22,6 +22,8 @@ namespace Fomoxa.Networking.Standalone.Tests
         private const uint TrackedBallFingerprint = 0x0000_0BA2;
         private const uint RagdollPrefabId = 0x0000_0B03;
         private const uint RagdollFingerprint = 0x0000_0BA3;
+        private const uint CratePrefabId = 0x0000_0B04;
+        private const uint CrateFingerprint = 0x0000_0BA4;
         private const uint ArenaSceneId = 0x00A1_E7A0;
         private const ulong CrateId = ((ulong)ArenaSceneId << 32) | 21;
         private const double FrameSeconds = 1.0 / 30;
@@ -630,6 +632,96 @@ namespace Fomoxa.Networking.Standalone.Tests
             CollectionAssert.DoesNotContain(physics.Calls, $"proxy2D {ragdoll.Bodies2D[0].Handle.Value}");
         }
 
+        [Test]
+        public void AChildKeepsItsWorldPoseOrItsLocalPoseAndItsBodyFollowsTheParent()
+        {
+            var physics = new FakePhysicsScenes();
+            var parent = new KinematicCrate(BodyKind.Kinematic)
+            {
+                Position = new Vector3(1f, 0f, 0f),
+                Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f),
+                Scale = new Vector3(2f, 2f, 2f),
+            };
+            var child = new KinematicCrate(BodyKind.Kinematic) { Position = new Vector3(1f, 2f, 0f) };
+            child.AttachBodies(physics);
+
+            child.SetParent(parent);
+
+            Assert.AreSame(parent, child.Parent);
+            AssertNear(new Vector3(1f, 0f, 0f), child.LocalPosition);
+            AssertNear(new Vector3(1f, 2f, 0f), child.Position);
+            AssertNear(new Vector3(0.5f, 0.5f, 0.5f), child.Scale);
+            Assert.AreEqual(1f, MathF.Abs(Quaternion.Dot(Quaternion.Identity, child.Rotation)), 1e-5f);
+
+            parent.Position = new Vector3(5f, 0f, 0f);
+
+            AssertNear(new Vector3(5f, 2f, 0f), child.Position);
+            AssertNear(new Vector3(1f, 2f, 0f), child.Body.Position);
+            child.FollowParent();
+            AssertNear(new Vector3(5f, 2f, 0f), child.Body.Position);
+
+            child.LocalPosition = new Vector3(0f, 1f, 0f);
+
+            AssertNear(new Vector3(3f, 0f, 0f), child.Position);
+            AssertNear(new Vector3(3f, 0f, 0f), child.Body.Position);
+
+            child.SetParent(null);
+
+            Assert.IsNull(child.Parent);
+            AssertNear(new Vector3(3f, 0f, 0f), child.Position);
+            AssertNear(new Vector3(1f, 1f, 1f), child.Scale);
+
+            child.SetParent(parent, false);
+
+            AssertNear(new Vector3(3f, 0f, 0f), child.LocalPosition);
+            AssertNear(new Vector3(5f, 6f, 0f), child.Position);
+            AssertNear(new Vector3(5f, 6f, 0f), child.Body.Position);
+            Assert.Throws<ArgumentException>(() => parent.SetParent(child));
+            Assert.Throws<ArgumentException>(() => child.SetParent(child));
+            Assert.IsFalse(child.HasDynamicBody());
+        }
+
+        [Test]
+        public void ParentedKinematicBodiesFollowTheirParentBeforeEachStepAndADynamicChildIsRefused()
+        {
+            var onClient = new List<KinematicCrate>();
+            prefabs.Register(CratePrefabId, CrateFingerprint, () =>
+            {
+                var created = new KinematicCrate(BodyKind.Kinematic);
+                onClient.Add(created);
+                return created;
+            });
+            Connect();
+            var parent = new KinematicCrate(BodyKind.Kinematic) { Position = new Vector3(1f, 0f, 0f) };
+            var child = new KinematicCrate(BodyKind.Kinematic) { Position = new Vector3(3f, 0f, 0f) };
+            var loose = new KinematicCrate(BodyKind.Dynamic);
+            server.ServerManager.Spawn(parent);
+            server.ServerManager.Spawn(child);
+            server.ServerManager.Spawn(loose);
+            Run(5);
+
+            Assert.IsTrue(server.ServerManager.SetParent(child, parent));
+            Assert.Throws<InvalidOperationException>(() => server.ServerManager.SetParent(loose, parent));
+            Run(5);
+
+            Assert.AreSame(onClient[0], onClient[1].Parent);
+            Assert.IsNull(onClient[2].Parent);
+            AssertNear(new Vector3(2f, 0f, 0f), onClient[1].LocalPosition);
+            AssertNear(new Vector3(3f, 0f, 0f), onClient[1].Body.Position);
+
+            parent.Position = new Vector3(5f, 0f, 0f);
+            Run(1);
+
+            AssertNear(new Vector3(7f, 0f, 0f), child.Body.Position);
+
+            server.ServerManager.Despawn(parent);
+            Run(5);
+
+            Assert.IsNull(child.Record);
+            Assert.IsNull(child.Parent);
+            Assert.AreEqual(1, client.ClientManager.Spawned.Count);
+        }
+
         private static void AssertNear(Vector3 expected, Vector3 actual)
         {
             Assert.AreEqual(expected.X, actual.X, 1e-5f);
@@ -698,6 +790,23 @@ namespace Fomoxa.Networking.Standalone.Tests
             public override bool TryGetBody(out BodyDesc body)
             {
                 body = new BodyDesc(BodyKind.Dynamic, BodyShape.Sphere(0.5f), Vector3.Zero, Quaternion.Identity, 1f);
+                return true;
+            }
+        }
+
+        private sealed class KinematicCrate : StandaloneEntity
+        {
+            private readonly BodyKind kind;
+
+            public KinematicCrate(BodyKind kind)
+                : base(CratePrefabId, Array.Empty<EntityBehaviour>())
+            {
+                this.kind = kind;
+            }
+
+            public override bool TryGetBody(out BodyDesc body)
+            {
+                body = new BodyDesc(kind, BodyShape.Sphere(0.5f), Vector3.Zero, Quaternion.Identity, 1f);
                 return true;
             }
         }

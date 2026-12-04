@@ -11,6 +11,7 @@ namespace Fomoxa.Networking.Standalone
         private readonly StandalonePrefabs prefabs;
 
         private readonly IPhysicsScenes physics;
+        private readonly HashSet<StandaloneEntity> parented = new HashSet<StandaloneEntity>();
 
         public StandaloneServerEntityBackend(StandalonePrefabs prefabs, IPhysicsScenes physics)
         {
@@ -58,6 +59,30 @@ namespace Fomoxa.Networking.Standalone
             ((StandaloneEntity)entity).MoveTo(scene, physics);
         }
 
+        public bool HasDynamicBody(INetworkEntity entity) => ((StandaloneEntity)entity).HasDynamicBody();
+
+        public void SetParent(INetworkEntity entity, INetworkEntity parent, bool worldPositionStays)
+        {
+            var standalone = (StandaloneEntity)entity;
+            standalone.SetParent((StandaloneEntity)parent, worldPositionStays);
+            if (parent != null)
+            {
+                parented.Add(standalone);
+            }
+            else
+            {
+                parented.Remove(standalone);
+            }
+        }
+
+        public void FollowParents()
+        {
+            foreach (StandaloneEntity entity in parented)
+            {
+                entity.FollowParent();
+            }
+        }
+
         public void PrepareSpawn(INetworkEntity entity)
         {
             var standalone = (StandaloneEntity)entity;
@@ -73,6 +98,12 @@ namespace Fomoxa.Networking.Standalone
 
         public void End(INetworkEntity entity, bool isSceneObject)
         {
+            var standalone = (StandaloneEntity)entity;
+            if (parented.Remove(standalone))
+            {
+                standalone.SetParent(null);
+            }
+
             if (physics != null)
             {
                 ((StandaloneEntity)entity).DetachBodies(physics);

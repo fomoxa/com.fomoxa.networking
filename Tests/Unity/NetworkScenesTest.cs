@@ -475,6 +475,55 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void MovingAParentMovesItsChildAndTheChildBodyIntoTheOtherRoomOnBothSides()
+        {
+            NetworkManager member = Connect();
+            NetworkScene redRoom = server.ServerManager.Scenes.Load(Room, new[] { PeerIdOf(member) }, ScenePhysics.Own);
+            NetworkScene blueRoom = server.ServerManager.Scenes.Load(Room, new[] { PeerIdOf(member) }, ScenePhysics.Own);
+            RunFrames(5);
+            server.ServerManager.Scenes.TryGetScene(redRoom, out Scene redScene);
+            server.ServerManager.Scenes.TryGetScene(blueRoom, out Scene blueScene);
+            NetworkObject parent = UnityEngine.Object.Instantiate(prefab);
+            NetworkObject child = UnityEngine.Object.Instantiate(prefab);
+            child.gameObject.AddComponent<Rigidbody>().isKinematic = true;
+            SceneManager.MoveGameObjectToScene(parent.gameObject, redScene);
+            SceneManager.MoveGameObjectToScene(child.gameObject, redScene);
+            server.ServerManager.Spawn(parent);
+            server.ServerManager.Spawn(child);
+            Assert.IsTrue(server.ServerManager.SetParent(child, parent));
+            RunFrames(3);
+            var physics = server.GetComponent<RigidbodyPhysics>();
+            PhysicsBody before = physics.BodyOf(child);
+            Assert.IsTrue(before.IsValid);
+            RecordingBehaviour.Clear();
+
+            Assert.Throws<ArgumentException>(() => server.ServerManager.MoveToScene(child, blueRoom));
+            Assert.IsTrue(server.ServerManager.MoveToScene(parent, blueRoom));
+
+            Assert.AreEqual(blueScene, child.gameObject.scene);
+            Assert.AreSame(parent.transform, child.transform.parent);
+            Assert.IsFalse(before.IsValid);
+            Assert.IsTrue(physics.BodyOf(child).IsValid);
+
+            RunFrames(3);
+
+            var parentOnClient = (NetworkObject)member.ClientManager.Spawned[parent.ObjectId];
+            var childOnClient = (NetworkObject)member.ClientManager.Spawned[child.ObjectId];
+            Assert.IsTrue(member.ClientManager.Scenes.TryGetScene(blueRoom, out Scene clientBlue));
+            Assert.AreEqual(clientBlue, childOnClient.gameObject.scene);
+            Assert.AreSame(parentOnClient.transform, childOnClient.transform.parent);
+            CollectionAssert.AreEqual(
+                new[]
+                {
+                    $"{parent.ObjectId} SceneChangedServer {redRoom.Id} {blueRoom.Id}",
+                    $"{child.ObjectId} SceneChangedServer {redRoom.Id} {blueRoom.Id}",
+                    $"{parent.ObjectId} SceneChangedClient {redRoom.Id} {blueRoom.Id}",
+                    $"{child.ObjectId} SceneChangedClient {redRoom.Id} {blueRoom.Id}",
+                },
+                RecordingBehaviour.Log);
+        }
+
+        [Test]
         public void MovingToTheDefaultSceneMovesIntoTheActiveSceneAndShowsTheObjectOutsideTheRoom()
         {
             NetworkManager member = Connect();

@@ -12,6 +12,10 @@ namespace Fomoxa.Networking.Objects
 
         void MoveToScene(INetworkEntity entity, NetworkScene scene);
 
+        bool HasDynamicBody(INetworkEntity entity);
+
+        void SetParent(INetworkEntity entity, INetworkEntity parent, bool worldPositionStays);
+
         void PrepareSpawn(INetworkEntity entity);
 
         void Activate(INetworkEntity entity);

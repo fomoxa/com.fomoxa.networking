@@ -16,12 +16,18 @@ namespace Fomoxa.Networking.Objects
         }
 
         public ObjectRow(uint objectId, uint prefabId, ulong sceneObjectId, ulong ownerId, NetworkScene scene)
+            : this(objectId, prefabId, sceneObjectId, ownerId, scene, 0)
+        {
+        }
+
+        public ObjectRow(uint objectId, uint prefabId, ulong sceneObjectId, ulong ownerId, NetworkScene scene, uint parentId)
         {
             ObjectId = objectId;
             PrefabId = prefabId;
             SceneObjectId = sceneObjectId;
             OwnerId = ownerId;
             Scene = scene;
+            ParentId = parentId;
         }
 
         public uint ObjectId { get; }
@@ -33,12 +39,15 @@ namespace Fomoxa.Networking.Objects
         public ulong OwnerId { get; }
 
         public NetworkScene Scene { get; }
+
+        public uint ParentId { get; }
     }
 
     public sealed class ObjectTable
     {
         private readonly Dictionary<uint, LinkedListNode<ObjectRow>> index = new Dictionary<uint, LinkedListNode<ObjectRow>>();
         private readonly LinkedList<ObjectRow> spawnOrder = new LinkedList<ObjectRow>();
+        private readonly Dictionary<uint, List<uint>> children = new Dictionary<uint, List<uint>>();
 
         public int Count => index.Count;
 
@@ -65,6 +74,7 @@ namespace Fomoxa.Networking.Objects
             }
 
             spawnOrder.AddLast(node);
+            AddChild(row.ParentId, row.ObjectId);
             return true;
         }
 
@@ -84,7 +94,48 @@ namespace Fomoxa.Networking.Objects
             }
 
             spawnOrder.Remove(node);
+            RemoveChild(node.Value.ParentId, objectId);
             return true;
+        }
+
+        public IReadOnlyList<uint> ChildrenOf(uint objectId) =>
+            children.TryGetValue(objectId, out List<uint> found) ? found : (IReadOnlyList<uint>)Array.Empty<uint>();
+
+        public bool SetParent(uint objectId, uint parentId, out uint previousParentId)
+        {
+            if (!index.TryGetValue(objectId, out LinkedListNode<ObjectRow> node))
+            {
+                previousParentId = 0;
+                return false;
+            }
+
+            ObjectRow row = node.Value;
+            previousParentId = row.ParentId;
+            if (previousParentId == parentId)
+            {
+                return true;
+            }
+
+            RemoveChild(previousParentId, objectId);
+            node.Value = new ObjectRow(row.ObjectId, row.PrefabId, row.SceneObjectId, row.OwnerId, row.Scene, parentId);
+            AddChild(parentId, objectId);
+            return true;
+        }
+
+        public bool IsInSubtree(uint objectId, uint rootId)
+        {
+            uint current = objectId;
+            for (int depth = 0; current != 0 && depth <= index.Count; depth++)
+            {
+                if (current == rootId)
+                {
+                    return true;
+                }
+
+                current = index.TryGetValue(current, out LinkedListNode<ObjectRow> node) ? node.Value.ParentId : 0;
+            }
+
+            return false;
         }
 
         public bool SetOwner(uint objectId, ulong ownerId, out ulong previousOwnerId)
@@ -97,7 +148,7 @@ namespace Fomoxa.Networking.Objects
 
             ObjectRow row = node.Value;
             previousOwnerId = row.OwnerId;
-            node.Value = new ObjectRow(row.ObjectId, row.PrefabId, row.SceneObjectId, ownerId, row.Scene);
+            node.Value = new ObjectRow(row.ObjectId, row.PrefabId, row.SceneObjectId, ownerId, row.Scene, row.ParentId);
             return true;
         }
 
@@ -111,7 +162,7 @@ namespace Fomoxa.Networking.Objects
 
             ObjectRow row = node.Value;
             previousScene = row.Scene;
-            node.Value = new ObjectRow(row.ObjectId, row.PrefabId, row.SceneObjectId, row.OwnerId, scene);
+            node.Value = new ObjectRow(row.ObjectId, row.PrefabId, row.SceneObjectId, row.OwnerId, scene, row.ParentId);
             return true;
         }
 
@@ -119,6 +170,7 @@ namespace Fomoxa.Networking.Objects
         {
             index.Clear();
             spawnOrder.Clear();
+            children.Clear();
         }
 
         public void CopyIdsTo(List<uint> objectIds)
@@ -130,5 +182,35 @@ namespace Fomoxa.Networking.Objects
         }
 
         public LinkedList<ObjectRow>.Enumerator GetEnumerator() => spawnOrder.GetEnumerator();
+
+        private void AddChild(uint parentId, uint objectId)
+        {
+            if (parentId == 0)
+            {
+                return;
+            }
+
+            if (!children.TryGetValue(parentId, out List<uint> found))
+            {
+                found = new List<uint>();
+                children.Add(parentId, found);
+            }
+
+            found.Add(objectId);
+        }
+
+        private void RemoveChild(uint parentId, uint objectId)
+        {
+            if (parentId == 0 || !children.TryGetValue(parentId, out List<uint> found))
+            {
+                return;
+            }
+
+            found.Remove(objectId);
+            if (found.Count == 0)
+            {
+                children.Remove(parentId);
+            }
+        }
     }
 }

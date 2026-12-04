@@ -45,6 +45,7 @@ namespace Fomoxa.Networking
                 RequireCodec<ObjectDespawn>(),
                 RequireCodec<ObjectOwnerChange>(),
                 RequireCodec<ObjectSceneMove>(),
+                RequireCodec<ObjectParentChange>(),
                 registry.Channels);
             var stateProtocol = new StateProtocol(RequireCodec<StateDelta>(), RequireCodec<StateResync>(), RequireCodec<AnimatorState>(), CollectionProtocol.From(registry), registry.Channels);
             var transformProtocol = new TransformProtocol(RequireCodec<TransformFrame>(), RequireCodec<TransformSettle>(), RequireCodec<TransformAuthority>(), registry.Channels);
@@ -268,8 +269,11 @@ namespace Fomoxa.Networking
             }
         }
 
+        internal Action BeforeStep { get; set; }
+
         private void StepWorlds(IPhysicsWorlds worlds, float seconds, uint tick, bool record, int capacity)
         {
+            BeforeStep?.Invoke();
             stepping.Clear();
             queried.Clear();
             worlds.WorldsToStep(stepping);

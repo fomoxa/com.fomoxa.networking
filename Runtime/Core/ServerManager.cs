@@ -305,6 +305,16 @@ namespace Fomoxa.Networking
             return Entities.MoveToScene(networkObject, scene);
         }
 
+        public bool SetParent(INetworkEntity networkObject, INetworkEntity parent, bool worldPositionStays = true)
+        {
+            if (networkObject == null)
+            {
+                throw new ArgumentNullException(nameof(networkObject));
+            }
+
+            return Entities.SetParent(networkObject, parent, worldPositionStays);
+        }
+
         public bool IsObserver(INetworkEntity networkObject, ulong peerId)
         {
             if (networkObject == null)

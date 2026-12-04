@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using BundleFixture;
 using Fomoxa.Networking.Objects;
@@ -205,6 +206,33 @@ namespace Fomoxa.Networking.Tests
 
             Assert.AreEqual(1, onServer.Sync.Generation);
             AssertSample(onClient.Received[onClient.Received.Count - 1], 2, SpawnTransform.PositionBit | SpawnTransform.RotationBit, new Vector3(50, 0, 0), true, 1);
+        }
+
+        [Test]
+        public void SetParentSendsASettleOfTheNextGenerationAfterTheParentChange()
+        {
+            var world = new ClientEntitiesTest.World();
+            var onClient = new Mover("client", world.ClientCalls);
+            int created = 0;
+            world.Backend.CreateBehaviour = () => created++ == 0 ? new ClientEntitiesTest.RecordingBehaviour("parent", world.ClientCalls) : onClient;
+            ClientEntitiesTest.FakeEntity parent = world.Served();
+            var onServer = new Mover("server", world.ServerCalls) { Position = new Vector3(3, 0, 0) };
+            ClientEntitiesTest.FakeEntity child = world.Served(onServer);
+            world.Server.Spawn(parent, 0);
+            world.Server.Spawn(child, 0);
+            world.Run(10);
+            world.Server.SyncTransforms(1);
+            world.Run(5);
+
+            onServer.Position = new Vector3(1, 0, 0);
+            Assert.IsTrue(world.Server.SetParent(child, parent, true));
+            world.Server.SyncTransforms(2);
+            world.Run(5);
+
+            Assert.AreEqual(1, onServer.Sync.Generation);
+            AssertSample(onClient.Received[onClient.Received.Count - 1], 2, SpawnTransform.PositionBit | SpawnTransform.RotationBit, new Vector3(1, 0, 0), true, 1);
+            Assert.AreSame(world.Backend.Created[0], world.Backend.Parents.Single().Parent);
+            Assert.AreSame(world.Backend.Created[1], world.Backend.Parents.Single().Entity);
         }
 
         [Test]

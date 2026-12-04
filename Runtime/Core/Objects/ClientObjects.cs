@@ -21,6 +21,8 @@ namespace Fomoxa.Networking.Objects
         private ObjectDespawn despawn = new ObjectDespawn();
         private ObjectOwnerChange ownerChange = new ObjectOwnerChange();
         private ObjectSceneMove sceneMove = new ObjectSceneMove();
+        private ObjectParentChange parentChange = new ObjectParentChange();
+        private readonly HashSet<uint> cleared = new HashSet<uint>();
         private readonly SceneProtocol sceneProtocol;
         private readonly ISceneHost sceneHost;
         private readonly Dictionary<NetworkScene, SceneRef> loadedScenes = new Dictionary<NetworkScene, SceneRef>();
@@ -56,6 +58,7 @@ namespace Fomoxa.Networking.Objects
             dispatcher.Register(protocol.DespawnCodec.MessageId, OnDespawn);
             dispatcher.Register(protocol.OwnerChangeCodec.MessageId, OnOwnerChange);
             dispatcher.Register(protocol.SceneMoveCodec.MessageId, OnSceneMove);
+            dispatcher.Register(protocol.ParentChangeCodec.MessageId, OnParentChange);
             if (sceneProtocol != null)
             {
                 dispatcher.Register(sceneProtocol.LoadCodec.MessageId, OnSceneLoad);
@@ -70,6 +73,8 @@ namespace Fomoxa.Networking.Objects
         public event Action<ObjectOwnerChangedArgs> OnOwnerChanged;
 
         public event Action<ObjectSceneMovedArgs> OnSceneMoved;
+
+        public event Action<ObjectParentChangedArgs> OnParentChanged;
 
         public event Action<ulong> OnLocalPeerAssigned;
 
@@ -90,6 +95,8 @@ namespace Fomoxa.Networking.Objects
         public int Count => table.Count;
 
         public bool TryGet(uint objectId, out ObjectRow row) => table.TryGet(objectId, out row);
+
+        public IReadOnlyList<uint> ChildrenOf(uint objectId) => table.ChildrenOf(objectId);
 
         public IReadOnlyCollection<NetworkScene> LoadedScenes => loadedScenes.Keys;
 
@@ -155,7 +162,7 @@ namespace Fomoxa.Networking.Objects
                 return;
             }
 
-            Spawn(spawn.ObjectId, spawn.PrefabId, 0, spawn.PrefabFingerprint, spawn.OwnerId, spawn.Mask, spawn.Values, spawn.States, spawn.Collections, scene);
+            Spawn(spawn.ObjectId, spawn.PrefabId, 0, spawn.PrefabFingerprint, spawn.OwnerId, spawn.Mask, spawn.Values, spawn.States, spawn.Collections, scene, spawn.ParentId);
         }
 
         private void OnSceneSpawn(ulong peerId, ReadOnlyMemory<byte> payload)
@@ -178,10 +185,10 @@ namespace Fomoxa.Networking.Objects
                 return;
             }
 
-            Spawn(sceneSpawn.ObjectId, 0, sceneSpawn.SceneObjectId, sceneSpawn.Fingerprint, sceneSpawn.OwnerId, sceneSpawn.Mask, sceneSpawn.Values, sceneSpawn.States, sceneSpawn.Collections, scene);
+            Spawn(sceneSpawn.ObjectId, 0, sceneSpawn.SceneObjectId, sceneSpawn.Fingerprint, sceneSpawn.OwnerId, sceneSpawn.Mask, sceneSpawn.Values, sceneSpawn.States, sceneSpawn.Collections, scene, sceneSpawn.ParentId);
         }
 
-        private void Spawn(uint objectId, uint prefabId, ulong sceneObjectId, uint fingerprint, ulong ownerId, byte mask, List<float> values, List<ReadOnlyMemory<byte>> states, List<ReadOnlyMemory<byte>> collections, NetworkScene scene)
+        private void Spawn(uint objectId, uint prefabId, ulong sceneObjectId, uint fingerprint, ulong ownerId, byte mask, List<float> values, List<ReadOnlyMemory<byte>> states, List<ReadOnlyMemory<byte>> collections, NetworkScene scene, uint parentId)
         {
             if (objectId == 0 || !SpawnTransform.TryUnpack(mask, values, out Vector3 position, out Quaternion rotation, out Vector3 scale))
             {
@@ -189,7 +196,22 @@ namespace Fomoxa.Networking.Objects
                 return;
             }
 
-            if ((sceneObjectId != 0 && sceneObjectIds.Contains((scene, sceneObjectId))) || !table.TryAdd(new ObjectRow(objectId, prefabId, sceneObjectId, ownerId, scene)))
+            if (parentId != 0)
+            {
+                if (!table.TryGet(parentId, out ObjectRow parent))
+                {
+                    Mismatch(ObjectMismatchKind.UnknownObject, parentId, 0, 0);
+                    return;
+                }
+
+                if (sceneObjectId != 0 || parent.Scene != scene || parentId == objectId)
+                {
+                    Mismatch(ObjectMismatchKind.InvalidSpawn, objectId, prefabId, sceneObjectId);
+                    return;
+                }
+            }
+
+            if ((sceneObjectId != 0 && sceneObjectIds.Contains((scene, sceneObjectId))) || !table.TryAdd(new ObjectRow(objectId, prefabId, sceneObjectId, ownerId, scene, parentId)))
             {
                 Mismatch(ObjectMismatchKind.DuplicateObject, objectId, prefabId, sceneObjectId);
                 return;
@@ -203,7 +225,7 @@ namespace Fomoxa.Networking.Objects
             SpawnResult result;
             try
             {
-                result = spawner.Spawn(new SpawnedObject(objectId, prefabId, sceneObjectId, fingerprint, ownerId, position, rotation, scale, states, scene, collections));
+                result = spawner.Spawn(new SpawnedObject(objectId, prefabId, sceneObjectId, fingerprint, ownerId, position, rotation, scale, states, scene, collections, parentId));
             }
             catch
             {
@@ -234,6 +256,24 @@ namespace Fomoxa.Networking.Objects
                 return;
             }
 
+            DespawnTree(objectId, row);
+        }
+
+        private void DespawnTree(uint objectId, ObjectRow row)
+        {
+            IReadOnlyList<uint> children = table.ChildrenOf(objectId);
+            if (children.Count > 0)
+            {
+                var copy = new List<uint>(children);
+                for (int index = copy.Count - 1; index >= 0; index--)
+                {
+                    if (table.TryGet(copy[index], out ObjectRow child))
+                    {
+                        DespawnTree(copy[index], child);
+                    }
+                }
+            }
+
             try
             {
                 spawner.Despawn(objectId);
@@ -242,6 +282,45 @@ namespace Fomoxa.Networking.Objects
             {
                 Forget(objectId, row.Scene, row.SceneObjectId);
             }
+        }
+
+        private void OnParentChange(ulong peerId, ReadOnlyMemory<byte> payload)
+        {
+            if (!TryDecode(protocol.ParentChangeCodec, payload, ref parentChange))
+            {
+                return;
+            }
+
+            uint objectId = parentChange.ObjectId;
+            uint parentId = parentChange.ParentId;
+            if (!table.TryGet(objectId, out ObjectRow row))
+            {
+                Mismatch(ObjectMismatchKind.UnknownObject, objectId, 0, 0);
+                return;
+            }
+
+            if (parentId != 0)
+            {
+                if (!table.TryGet(parentId, out ObjectRow parent))
+                {
+                    Mismatch(ObjectMismatchKind.UnknownObject, parentId, 0, 0);
+                    return;
+                }
+
+                if (row.SceneObjectId != 0 || parent.Scene != row.Scene || table.IsInSubtree(parentId, objectId))
+                {
+                    Mismatch(ObjectMismatchKind.InvalidSpawn, objectId, row.PrefabId, row.SceneObjectId);
+                    return;
+                }
+            }
+
+            if (row.ParentId == parentId)
+            {
+                return;
+            }
+
+            table.SetParent(objectId, parentId, out uint previousParentId);
+            OnParentChanged?.Invoke(new ObjectParentChangedArgs(objectId, previousParentId, parentId, parentChange.Tick));
         }
 
         private void OnOwnerChange(ulong peerId, ReadOnlyMemory<byte> payload)
@@ -498,6 +577,16 @@ namespace Fomoxa.Networking.Objects
         {
             clearing.Clear();
             table.CopyIdsTo(clearing);
+            int spawnedCount = clearing.Count;
+            cleared.Clear();
+            for (int index = spawnedCount - 1; index >= 0; index--)
+            {
+                AddLeafFirst(clearing[index]);
+            }
+
+            clearing.RemoveRange(0, spawnedCount);
+            clearing.Reverse();
+            cleared.Clear();
             table.Clear();
             sceneObjectIds.Clear();
             sceneSteps.Clear();
@@ -507,6 +596,23 @@ namespace Fomoxa.Networking.Objects
             {
                 spawner.Despawn(clearing[index]);
             }
+        }
+
+        private void AddLeafFirst(uint objectId)
+        {
+            if (cleared.Contains(objectId))
+            {
+                return;
+            }
+
+            IReadOnlyList<uint> children = table.ChildrenOf(objectId);
+            for (int index = children.Count - 1; index >= 0; index--)
+            {
+                AddLeafFirst(children[index]);
+            }
+
+            cleared.Add(objectId);
+            clearing.Add(objectId);
         }
 
         private readonly struct SceneStep

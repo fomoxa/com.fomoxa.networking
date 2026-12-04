@@ -29,6 +29,9 @@ namespace Fomoxa.Networking.Standalone
         private float? fileAngle;
         private bool attached;
         private readonly bool signalsPose;
+        private StandaloneEntity parent;
+        private Vector3 placedPosition;
+        private Quaternion placedRotation = Quaternion.Identity;
 
         public StandaloneEntity(uint prefabId, IReadOnlyList<EntityBehaviour> behaviours)
             : this(prefabId, 0, 0, behaviours)
@@ -77,10 +80,53 @@ namespace Fomoxa.Networking.Standalone
 
         public IReadOnlyList<PhysicsBody2D> Bodies2D => bodies2D;
 
+        public StandaloneEntity Parent => parent;
+
+        public Vector3 LocalPosition
+        {
+            get => parent == null ? Position : position;
+            set
+            {
+                if (parent == null)
+                {
+                    Position = value;
+                    return;
+                }
+
+                position = value;
+                FollowParent();
+                SignalPose();
+            }
+        }
+
+        public Quaternion LocalRotation
+        {
+            get => parent == null ? Rotation : rotation;
+            set
+            {
+                if (parent == null)
+                {
+                    Rotation = value;
+                    return;
+                }
+
+                rotation = value;
+                fileAngle = null;
+                FollowParent();
+                SignalPose();
+            }
+        }
+
         public virtual Vector3 Position
         {
             get
             {
+                if (parent != null)
+                {
+                    ComposeWorld(out Vector3 worldPosition, out _);
+                    return worldPosition;
+                }
+
                 if (Body.IsValid)
                 {
                     return Body.Position;
@@ -97,6 +143,14 @@ namespace Fomoxa.Networking.Standalone
 
             set
             {
+                if (parent != null)
+                {
+                    position = Vector3.Transform(value - parent.Position, Quaternion.Inverse(parent.Rotation)) / parent.LossyScale;
+                    FollowParent();
+                    SignalPose();
+                    return;
+                }
+
                 position = value;
                 if (Body.IsValid)
                 {
@@ -117,6 +171,12 @@ namespace Fomoxa.Networking.Standalone
         {
             get
             {
+                if (parent != null)
+                {
+                    ComposeWorld(out _, out Quaternion worldRotation);
+                    return worldRotation;
+                }
+
                 if (Body.IsValid)
                 {
                     return Body.Rotation;
@@ -132,8 +192,16 @@ namespace Fomoxa.Networking.Standalone
 
             set
             {
-                rotation = value;
                 fileAngle = null;
+                if (parent != null)
+                {
+                    rotation = Quaternion.Normalize(Quaternion.Inverse(parent.Rotation) * value);
+                    FollowParent();
+                    SignalPose();
+                    return;
+                }
+
+                rotation = value;
                 if (Body.IsValid)
                 {
                     PhysicsBody body = Body;
@@ -160,6 +228,156 @@ namespace Fomoxa.Networking.Standalone
         }
 
         internal uint SceneFingerprint { get; }
+
+        private Vector3 LossyScale => parent == null ? Scale : parent.LossyScale * Scale;
+
+        public void SetParent(StandaloneEntity newParent, bool worldPositionStays = true)
+        {
+            for (StandaloneEntity ancestor = newParent; ancestor != null; ancestor = ancestor.parent)
+            {
+                if (ancestor == this)
+                {
+                    throw new ArgumentException($"{GetType().FullName} cannot be a parent of itself or of its own parent", nameof(newParent));
+                }
+            }
+
+            if (newParent == parent)
+            {
+                return;
+            }
+
+            Vector3 worldPosition = Position;
+            Quaternion worldRotation = Rotation;
+            Vector3 worldScale = LossyScale;
+            Vector3 localPosition = LocalPosition;
+            Quaternion localRotation = LocalRotation;
+            placedPosition = worldPosition;
+            placedRotation = worldRotation;
+            parent = newParent;
+            if (worldPositionStays)
+            {
+                if (parent == null)
+                {
+                    position = worldPosition;
+                    rotation = worldRotation;
+                    scale = worldScale;
+                }
+                else
+                {
+                    Quaternion inverse = Quaternion.Inverse(parent.Rotation);
+                    Vector3 parentScale = parent.LossyScale;
+                    position = Vector3.Transform(worldPosition - parent.Position, inverse) / parentScale;
+                    rotation = Quaternion.Normalize(inverse * worldRotation);
+                    scale = worldScale / parentScale;
+                }
+            }
+            else
+            {
+                position = localPosition;
+                rotation = localRotation;
+            }
+
+            if (parent == null)
+            {
+                if (!worldPositionStays)
+                {
+                    MoveBodiesTo(localPosition, localRotation);
+                }
+            }
+            else
+            {
+                FollowParent();
+            }
+
+            SignalPose();
+        }
+
+        internal void FollowParent()
+        {
+            if (parent == null || !attached)
+            {
+                return;
+            }
+
+            ComposeWorld(out Vector3 worldPosition, out Quaternion worldRotation);
+            MoveBodiesTo(worldPosition, worldRotation);
+        }
+
+        internal bool HasDynamicBody()
+        {
+            foreach (PhysicsBody body in bodies)
+            {
+                if (body.IsValid && body.Kind == BodyKind.Dynamic)
+                {
+                    return true;
+                }
+            }
+
+            foreach (PhysicsBody2D body in bodies2D)
+            {
+                if (body.IsValid && body.Kind == BodyKind.Dynamic)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void ComposeWorld(out Vector3 worldPosition, out Quaternion worldRotation)
+        {
+            Quaternion parentRotation = parent.Rotation;
+            worldPosition = parent.Position + Vector3.Transform(position * parent.LossyScale, parentRotation);
+            worldRotation = Quaternion.Normalize(parentRotation * rotation);
+        }
+
+        private void MoveBodiesTo(Vector3 worldPosition, Quaternion worldRotation)
+        {
+            if (!attached)
+            {
+                return;
+            }
+
+            Quaternion turn = Quaternion.Normalize(worldRotation * Quaternion.Inverse(placedRotation));
+            float turnAngle = AngleOf(turn);
+            foreach (PhysicsBody child in childBodies)
+            {
+                if (child.IsValid)
+                {
+                    PhysicsBody moved = child;
+                    moved.Position = worldPosition + Vector3.Transform(child.Position - placedPosition, turn);
+                    moved.Rotation = Quaternion.Normalize(turn * child.Rotation);
+                }
+            }
+
+            foreach (PhysicsBody2D child in childBodies2D)
+            {
+                if (child.IsValid)
+                {
+                    PhysicsBody2D moved = child;
+                    Vector2 offset = child.Position - new Vector2(placedPosition.X, placedPosition.Y);
+                    moved.Position = new Vector2(worldPosition.X, worldPosition.Y) + Rotate(offset, turnAngle);
+                    moved.Rotation = child.Rotation + turnAngle;
+                }
+            }
+
+            if (Body.IsValid)
+            {
+                PhysicsBody body = Body;
+                body.Position = worldPosition;
+                body.Rotation = worldRotation;
+            }
+
+            if (Body2D.IsValid)
+            {
+                PhysicsBody2D body = Body2D;
+                body.Position = new Vector2(worldPosition.X, worldPosition.Y);
+                body.Rotation = AngleOf(worldRotation);
+            }
+
+            placedPosition = worldPosition;
+            placedRotation = worldRotation;
+        }
 
         bool IPoseSignals.SignalsPose => signalsPose;
 
@@ -235,6 +453,8 @@ namespace Fomoxa.Networking.Standalone
                 bodies2D.Add(created);
             }
 
+            placedPosition = at;
+            placedRotation = facing;
             attached = true;
         }
 
@@ -245,8 +465,12 @@ namespace Fomoxa.Networking.Standalone
                 return;
             }
 
-            position = Position;
-            rotation = Rotation;
+            if (parent == null)
+            {
+                position = Position;
+                rotation = Rotation;
+            }
+
             physics.RemoveBodies(this);
             Body = default;
             Body2D = default;
@@ -379,10 +603,17 @@ namespace Fomoxa.Networking.Standalone
             localRotation = childDescs[body.Index].LocalRotation;
         }
 
-        void IEntityPoseTarget.WriteRootPose(in Vector3 worldPosition, in Quaternion worldRotation, in Vector3 localScale)
+        void IEntityPoseTarget.ReadLocalPose(out Vector3 localPosition, out Quaternion localRotation, out Vector3 localScale)
         {
-            Position = worldPosition;
-            Rotation = worldRotation;
+            localPosition = LocalPosition;
+            localRotation = LocalRotation;
+            localScale = Scale;
+        }
+
+        void IEntityPoseTarget.WriteLocalPose(in Vector3 localPosition, in Quaternion localRotation, in Vector3 localScale)
+        {
+            LocalPosition = localPosition;
+            LocalRotation = localRotation;
             Scale = localScale;
         }
 
@@ -530,7 +761,7 @@ namespace Fomoxa.Networking.Standalone
         {
             worldPosition = Position;
             worldRotation = Rotation;
-            localScale = Scale;
+            localScale = LossyScale;
         }
 
         void INetworkEntity.Bind(EntityRecord record) => Record = record;

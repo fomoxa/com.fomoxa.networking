@@ -87,6 +87,7 @@ namespace Fomoxa.Networking.Objects
             Objects = objects;
             objects.OnOwnerChanged += RaiseOwnerChanged;
             objects.OnSceneMoved += RaiseSceneMoved;
+            objects.OnParentChanged += RaiseParentChanged;
         }
 
         public SpawnResult Spawn(in SpawnedObject spawnedObject)
@@ -136,6 +137,10 @@ namespace Fomoxa.Networking.Objects
                 else
                 {
                     entity = backend.Create(spawnedObject);
+                    if (spawnedObject.ParentId != 0 && spawned.TryGetValue(spawnedObject.ParentId, out EntityRecord parent))
+                    {
+                        backend.SetParent(entity, parent.Representation);
+                    }
                 }
 
                 record = new EntityRecord(entity, spawnedObject.PrefabFingerprint) { ObjectId = objectId };
@@ -802,6 +807,22 @@ namespace Fomoxa.Networking.Objects
             }
         }
 
+        private void RaiseParentChanged(ObjectParentChangedArgs args)
+        {
+            if (!spawned.TryGetValue(args.ObjectId, out EntityRecord record))
+            {
+                return;
+            }
+
+            if (!ConnectedLocally)
+            {
+                INetworkEntity parent = args.ParentId != 0 && spawned.TryGetValue(args.ParentId, out EntityRecord parentRecord) ? parentRecord.Representation : null;
+                backend.SetParent(record.Representation, parent);
+            }
+
+            StopPredicting(record, args.Tick);
+        }
+
         private void RaiseSceneMoved(ObjectSceneMovedArgs args)
         {
             if (!spawned.TryGetValue(args.ObjectId, out EntityRecord record))
@@ -815,7 +836,17 @@ namespace Fomoxa.Networking.Objects
                 backend.MoveToScene(record.Representation, args.Scene);
             }
 
-            record.ReconcileFrom = args.Tick;
+            StopPredicting(record, args.Tick);
+            foreach (EntityBehaviour behaviour in behaviours)
+            {
+                behaviour.OnSceneChangedClient(args.PreviousScene, args.Scene);
+            }
+        }
+
+        private void StopPredicting(EntityRecord record, uint tick)
+        {
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            record.ReconcileFrom = tick;
             bool wasPredicting = IsPredicting(behaviours);
             foreach (EntityBehaviour behaviour in behaviours)
             {
@@ -830,11 +861,6 @@ namespace Fomoxa.Networking.Objects
             if (wasPredicting)
             {
                 ResetReceive(behaviours);
-            }
-
-            foreach (EntityBehaviour behaviour in behaviours)
-            {
-                behaviour.OnSceneChangedClient(args.PreviousScene, args.Scene);
             }
         }
 

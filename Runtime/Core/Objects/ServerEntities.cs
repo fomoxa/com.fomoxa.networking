@@ -352,11 +352,17 @@ namespace Fomoxa.Networking.Objects
                 return true;
             }
 
-            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
-            ReleaseHeldBodies(behaviours);
+            var tree = new List<EntityRecord>();
+            AddTree(record, tree);
+            heldSlots.Clear();
+            foreach (EntityRecord member in tree)
+            {
+                ReleaseHeldBodies(member.Representation.EntityBehaviours);
+            }
+
             try
             {
-                backend.MoveToScene(entity, scene);
+                MoveTree(tree, scene);
                 anchorGeneration++;
                 try
                 {
@@ -364,7 +370,7 @@ namespace Fomoxa.Networking.Objects
                 }
                 catch
                 {
-                    backend.MoveToScene(entity, previousScene);
+                    MoveTree(tree, previousScene);
                     throw;
                 }
             }
@@ -373,17 +379,103 @@ namespace Fomoxa.Networking.Objects
                 HoldReleasedBodies();
             }
 
-            foreach (EntityBehaviour behaviour in behaviours)
+            foreach (EntityRecord member in tree)
             {
-                behaviour.OnSceneChangedServer(previousScene, scene);
+                foreach (EntityBehaviour behaviour in member.Representation.EntityBehaviours)
+                {
+                    behaviour.OnSceneChangedServer(previousScene, scene);
+                }
             }
 
             return true;
         }
 
+        public bool SetParent(INetworkEntity entity, INetworkEntity parent, bool worldPositionStays)
+        {
+            if (entity == null)
+            {
+                throw new ArgumentNullException(nameof(entity));
+            }
+
+            EntityRecord record = entity.Record;
+            if (record == null || record.Server != this)
+            {
+                return false;
+            }
+
+            uint parentId = 0;
+            EntityRecord parentRecord = null;
+            if (parent != null)
+            {
+                parentRecord = parent.Record;
+                if (parentRecord == null || parentRecord.Server != this)
+                {
+                    throw new ArgumentException($"{backend.NameOf(parent)} is not spawned on this server", nameof(parent));
+                }
+
+                parentId = parentRecord.ObjectId;
+            }
+
+            if (!Objects.CanSetParent(record.ObjectId, parentId, out uint previousParentId))
+            {
+                return false;
+            }
+
+            if (previousParentId == parentId)
+            {
+                return true;
+            }
+
+            if (parentId != 0 && backend.HasDynamicBody(entity))
+            {
+                throw new InvalidOperationException($"{backend.NameOf(entity)} has a dynamic body; make its bodies kinematic before giving it a parent");
+            }
+
+            INetworkEntity previousParent = previousParentId != 0 && spawned.TryGetValue(previousParentId, out EntityRecord previousRecord) ? previousRecord.Representation : null;
+            backend.SetParent(entity, parent, worldPositionStays);
+            anchorGeneration++;
+            try
+            {
+                Objects.SetParent(record.ObjectId, parentId, sentReconcileTick + 1);
+            }
+            catch
+            {
+                backend.SetParent(entity, previousParent, worldPositionStays);
+                throw;
+            }
+
+            record.ServerParent = parentRecord;
+
+            foreach (EntityBehaviour behaviour in entity.EntityBehaviours)
+            {
+                behaviour.TransformSlot?.Sync.Teleport();
+            }
+
+            return true;
+        }
+
+        private void AddTree(EntityRecord record, List<EntityRecord> tree)
+        {
+            tree.Add(record);
+            foreach (uint childId in Objects.ChildrenOf(record.ObjectId))
+            {
+                if (spawned.TryGetValue(childId, out EntityRecord child))
+                {
+                    AddTree(child, tree);
+                }
+            }
+        }
+
+        private void MoveTree(List<EntityRecord> tree, NetworkScene scene)
+        {
+            foreach (EntityRecord member in tree)
+            {
+                backend.MoveToScene(member.Representation, scene);
+            }
+        }
+
         private void ReleaseHeldBodies(IReadOnlyList<EntityBehaviour> behaviours)
         {
-            heldSlots.Clear();
             foreach (EntityBehaviour behaviour in behaviours)
             {
                 TransformSlot slot = behaviour.TransformSlot;
@@ -1026,10 +1118,18 @@ namespace Fomoxa.Networking.Objects
 
         private bool Unspawn(EntityRecord record, bool destroy)
         {
-            if (record == null || record.Server != this || !spawned.Remove(record.ObjectId))
+            if (record == null || record.Server != this || !spawned.ContainsKey(record.ObjectId))
             {
                 return false;
             }
+
+            UnspawnChildren(record.ObjectId, destroy);
+            if (!spawned.Remove(record.ObjectId))
+            {
+                return false;
+            }
+
+            record.ServerParent = null;
 
             uint objectId = record.ObjectId;
             INetworkEntity entity = record.Representation;
@@ -1084,6 +1184,82 @@ namespace Fomoxa.Networking.Objects
             }
 
             return true;
+        }
+
+        private List<EntityRecord> LeafFirst()
+        {
+            var children = new Dictionary<EntityRecord, List<EntityRecord>>();
+            foreach (EntityRecord record in spawnOrder)
+            {
+                EntityRecord parent = record.ServerParent;
+                if (parent == null)
+                {
+                    continue;
+                }
+
+                if (!children.TryGetValue(parent, out List<EntityRecord> found))
+                {
+                    found = new List<EntityRecord>();
+                    children.Add(parent, found);
+                }
+
+                found.Add(record);
+            }
+
+            var order = new List<EntityRecord>(spawnOrder.Count);
+            var placed = new HashSet<EntityRecord>();
+            for (LinkedListNode<EntityRecord> node = spawnOrder.Last; node != null; node = node.Previous)
+            {
+                AddLeafFirst(node.Value, children, order, placed);
+            }
+
+            return order;
+        }
+
+        private static void AddLeafFirst(EntityRecord record, Dictionary<EntityRecord, List<EntityRecord>> children, List<EntityRecord> order, HashSet<EntityRecord> placed)
+        {
+            if (placed.Contains(record))
+            {
+                return;
+            }
+
+            if (children.TryGetValue(record, out List<EntityRecord> found))
+            {
+                for (int index = found.Count - 1; index >= 0; index--)
+                {
+                    AddLeafFirst(found[index], children, order, placed);
+                }
+            }
+
+            placed.Add(record);
+            order.Add(record);
+        }
+
+        private void UnspawnChildren(uint objectId, bool destroy)
+        {
+            IReadOnlyList<uint> children = Objects.ChildrenOf(objectId);
+            if (children.Count == 0)
+            {
+                return;
+            }
+
+            var copy = new List<uint>(children);
+            for (int index = copy.Count - 1; index >= 0; index--)
+            {
+                if (!spawned.TryGetValue(copy[index], out EntityRecord child))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    Unspawn(child, destroy);
+                }
+                catch (Exception exception)
+                {
+                    log.Exception(exception);
+                }
+            }
         }
 
         private void CaptureStates(IReadOnlyList<EntityBehaviour> behaviours, bool everySlot)
@@ -1325,6 +1501,18 @@ namespace Fomoxa.Networking.Objects
             if (args.State != ServerState.Stopped)
             {
                 return;
+            }
+
+            foreach (EntityRecord record in LeafFirst())
+            {
+                try
+                {
+                    Unspawn(record, true);
+                }
+                catch (Exception exception)
+                {
+                    log.Exception(exception);
+                }
             }
 
             while (spawnOrder.Last != null)

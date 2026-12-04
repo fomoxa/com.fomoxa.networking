@@ -845,6 +845,40 @@ namespace Fomoxa.Networking.Standalone.Tests
         }
 
         [Test]
+        public void AChildEntitySendsItsLocalPoseAndTheClientComposesItUnderTheParent()
+        {
+            List<PoseGlider> onClient = RegisterPoseGliders();
+            Connect();
+            var parent = new StandaloneEntity(PlayerPrefabId, new EntityBehaviour[] { new PoseGlider() }) { Position = new Vector3(10, 0, 0) };
+            var glider = new PoseGlider();
+            var child = new StandaloneEntity(PlayerPrefabId, new EntityBehaviour[] { glider }) { Position = new Vector3(12, 0, 0) };
+            server.ServerManager.Spawn(parent);
+            server.ServerManager.Spawn(child);
+            Run(5);
+
+            Assert.IsTrue(server.ServerManager.SetParent(child, parent));
+            Run(5);
+
+            var parentOnClient = (StandaloneEntity)client.ClientManager.Spawned[parent.Record.ObjectId];
+            var childOnClient = (StandaloneEntity)client.ClientManager.Spawned[child.Record.ObjectId];
+            Assert.AreSame(parentOnClient, childOnClient.Parent);
+            Assert.AreEqual(1, glider.Sync.Generation);
+            TransformSample last = onClient[1].Received.Last();
+            Assert.IsTrue(last.Settle);
+            Assert.AreEqual(1, last.Generation);
+            Assert.AreEqual(new Vector3(2, 0, 0), last.LocalPosition);
+            Assert.AreEqual(new Vector3(2, 0, 0), child.LocalPosition);
+            Assert.AreEqual(new Vector3(12, 0, 0), childOnClient.Position);
+
+            int received = onClient[1].Received.Count;
+            parent.Position = new Vector3(20, 0, 0);
+            Run(5);
+
+            Assert.AreEqual(new Vector3(22, 0, 0), child.Position);
+            Assert.AreEqual(received, onClient[1].Received.Count);
+        }
+
+        [Test]
         public void AnEntityThatOverridesAPoseGetterIsReadEveryTick()
         {
             List<PoseGlider> onClient = RegisterPoseGliders(syncScale: true);

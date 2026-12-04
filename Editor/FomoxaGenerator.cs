@@ -70,6 +70,7 @@ namespace Fomoxa.Unity.Editor
             "ObjectDespawn",
             "ObjectOwnerChange",
             "ObjectSceneMove",
+            "ObjectParentChange",
             "StateDelta",
             "StateResync",
             "TransformFrame",
