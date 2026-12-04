@@ -16,6 +16,8 @@ namespace Fomoxa.Networking.Simulation
 
         public BodyHandle Handle => handle;
 
+        internal IPhysicsWorld World => world;
+
         public bool IsValid => world != null && handle.IsValid && world.Contains(handle);
 
         public Vector3 Position

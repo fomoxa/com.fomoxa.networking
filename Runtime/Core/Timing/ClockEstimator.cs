@@ -128,6 +128,8 @@ namespace Fomoxa.Networking.Timing
             TickScale = 1 + Math.Max(-settings.MaxSpeedAdjust, Math.Min(settings.MaxSpeedAdjust, SpeedAdjustPerTick * error));
         }
 
+        public double ViewTickAt(TimeSpan now) => Math.Max(0, ServerTickAt(now) - smoothedRttSeconds / 2 * TickRate);
+
         public static uint ClientTimeOf(TimeSpan now) => unchecked((uint)(long)now.TotalMilliseconds);
 
         private double ServerTickAt(TimeSpan now) => TicksAt(now) + offsetTicks;

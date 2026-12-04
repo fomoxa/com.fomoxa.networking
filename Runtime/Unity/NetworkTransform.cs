@@ -138,6 +138,7 @@ namespace Fomoxa.Unity
             sync = new TransformSync(CurrentSettings())
             {
                 OwnerInterpolationTicks = OwnerInterpolationTicks,
+                InterpolationTicks = Mathf.Max(0, interpolationTicks),
                 OwnerAuthority = ownerAuthority,
                 OwnerSampleFilter = ownerSampleFilter != null ? CoreSampleFilter : null,
             };
@@ -415,7 +416,9 @@ namespace Fomoxa.Unity
             }
 
             double newest = snapshots[snapshots.Count - 1].Tick;
-            renderTick = Math.Min(newest, Math.Max(renderTick + (seconds * tickRate), newest - interpolationTicks));
+            renderTick = TryGetViewTick(out double viewTick)
+                ? Math.Min(newest, viewTick - interpolationTicks)
+                : Math.Min(newest, Math.Max(renderTick + (seconds * tickRate), newest - interpolationTicks));
             while (snapshots.Count > 1 && snapshots[1].Tick <= renderTick)
             {
                 snapshots.RemoveAt(0);
@@ -443,6 +446,7 @@ namespace Fomoxa.Unity
             {
                 sync.Settings = CurrentSettings();
                 sync.OwnerInterpolationTicks = OwnerInterpolationTicks;
+                sync.InterpolationTicks = Mathf.Max(0, interpolationTicks);
             }
         }
 
@@ -450,6 +454,18 @@ namespace Fomoxa.Unity
 
         private bool FilterOwnerSample(in TransformSample accepted, in TransformSample incoming, uint ticks) =>
             ownerSampleFilter == null || ownerSampleFilter(new NetworkTransformSample(accepted), new NetworkTransformSample(incoming), ticks);
+
+        private bool TryGetViewTick(out double viewTick)
+        {
+            TimeManager time = NetworkObject != null ? NetworkObject.NetworkManager?.TimeManager : null;
+            if (time != null)
+            {
+                return time.TryGetClockViewTick(out viewTick);
+            }
+
+            viewTick = 0;
+            return false;
+        }
 
         private TransformSyncSettings CurrentSettings() =>
             new TransformSyncSettings(syncPosition, syncRotation, syncScale, positionThreshold, rotationThreshold, scaleThreshold);

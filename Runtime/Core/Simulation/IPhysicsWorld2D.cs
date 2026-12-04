@@ -23,6 +23,10 @@ namespace Fomoxa.Networking.Simulation
 
         void SetRewindable(BodyHandle body, bool rewindable);
 
+        void SetQueryPose(BodyHandle body, Vector2 position, float rotation);
+
+        void ClearQueryPose(BodyHandle body);
+
         void AddForce(BodyHandle body, Vector2 force);
 
         void AddImpulse(BodyHandle body, Vector2 impulse);

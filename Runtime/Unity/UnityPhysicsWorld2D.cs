@@ -11,6 +11,7 @@ namespace Fomoxa.Unity
         private readonly PhysicsScene2D physicsScene;
         private readonly List<Scene> scenes = new List<Scene>();
         private readonly Dictionary<int, Rigidbody2D> bodies = new Dictionary<int, Rigidbody2D>();
+        private readonly Dictionary<Rigidbody2D, QueryPose2D> queryPoses = new Dictionary<Rigidbody2D, QueryPose2D>();
         private readonly Dictionary<Rigidbody2D, int> handles = new Dictionary<Rigidbody2D, int>();
         private readonly HashSet<int> created = new HashSet<int>();
         private readonly HashSet<Rigidbody2D> pinned = new HashSet<Rigidbody2D>();
@@ -183,6 +184,34 @@ namespace Fomoxa.Unity
             }
 
             rigidbody.WakeUp();
+        }
+
+        public void SetQueryPose(BodyHandle body, System.Numerics.Vector2 position, float rotation)
+        {
+            Rigidbody2D rigidbody = Require(body);
+            if (!queryPoses.ContainsKey(rigidbody))
+            {
+                queryPoses.Add(rigidbody, new QueryPose2D(rigidbody.position, rigidbody.rotation, rigidbody.IsSleeping()));
+            }
+
+            rigidbody.position = position.ToUnity();
+            rigidbody.rotation = ToDegrees(rotation);
+        }
+
+        public void ClearQueryPose(BodyHandle body)
+        {
+            if (!bodies.TryGetValue(body.Value, out Rigidbody2D rigidbody) || rigidbody == null || !queryPoses.TryGetValue(rigidbody, out QueryPose2D saved))
+            {
+                return;
+            }
+
+            queryPoses.Remove(rigidbody);
+            rigidbody.position = saved.Position;
+            rigidbody.rotation = saved.Rotation;
+            if (saved.Sleeping)
+            {
+                rigidbody.Sleep();
+            }
         }
 
         public void SetRewindable(BodyHandle body, bool rewindable)
@@ -763,6 +792,22 @@ namespace Fomoxa.Unity
             public Vector2 Velocity { get; }
 
             public float AngularVelocity { get; }
+
+            public bool Sleeping { get; }
+        }
+
+        private readonly struct QueryPose2D
+        {
+            public QueryPose2D(Vector2 position, float rotation, bool sleeping)
+            {
+                Position = position;
+                Rotation = rotation;
+                Sleeping = sleeping;
+            }
+
+            public Vector2 Position { get; }
+
+            public float Rotation { get; }
 
             public bool Sleeping { get; }
         }

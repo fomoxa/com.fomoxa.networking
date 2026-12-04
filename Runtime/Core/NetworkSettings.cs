@@ -11,6 +11,7 @@ namespace Fomoxa.Networking
         private int predictionHistory = 64;
         private int reconcileInterval = 1;
         private int observerInterval = 15;
+        private TimeSpan lagCompensationHistory = TimeSpan.FromSeconds(1);
 
         public int TickRate
         {
@@ -89,5 +90,11 @@ namespace Fomoxa.Networking
         }
 
         public PhysicsBackend PhysicsBackend { get; set; } = PhysicsBackend.Rigidbody;
+
+        public TimeSpan LagCompensationHistory
+        {
+            get => lagCompensationHistory;
+            set => lagCompensationHistory = value > TimeSpan.Zero ? value : throw new ArgumentOutOfRangeException(nameof(value), "the lag compensation history is longer than zero");
+        }
     }
 }

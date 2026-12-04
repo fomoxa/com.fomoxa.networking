@@ -11,6 +11,7 @@ namespace Fomoxa.Unity
         private readonly PhysicsScene physicsScene;
         private readonly List<Scene> scenes = new List<Scene>();
         private readonly Dictionary<int, Rigidbody> bodies = new Dictionary<int, Rigidbody>();
+        private readonly Dictionary<Rigidbody, QueryPose> queryPoses = new Dictionary<Rigidbody, QueryPose>();
         private readonly Dictionary<Rigidbody, int> handles = new Dictionary<Rigidbody, int>();
         private readonly HashSet<int> created = new HashSet<int>();
         private readonly Dictionary<int, List<Mesh>> meshes = new Dictionary<int, List<Mesh>>();
@@ -190,6 +191,34 @@ namespace Fomoxa.Unity
             }
 
             rigidbody.WakeUp();
+        }
+
+        public void SetQueryPose(BodyHandle body, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation)
+        {
+            Rigidbody rigidbody = Require(body);
+            if (!queryPoses.ContainsKey(rigidbody))
+            {
+                queryPoses.Add(rigidbody, new QueryPose(rigidbody.position, rigidbody.rotation, rigidbody.IsSleeping()));
+            }
+
+            rigidbody.position = position.ToUnity();
+            rigidbody.rotation = rotation.ToUnity();
+        }
+
+        public void ClearQueryPose(BodyHandle body)
+        {
+            if (!bodies.TryGetValue(body.Value, out Rigidbody rigidbody) || rigidbody == null || !queryPoses.TryGetValue(rigidbody, out QueryPose saved))
+            {
+                return;
+            }
+
+            queryPoses.Remove(rigidbody);
+            rigidbody.position = saved.Position;
+            rigidbody.rotation = saved.Rotation;
+            if (saved.Sleeping)
+            {
+                rigidbody.Sleep();
+            }
         }
 
         public void SetRewindable(BodyHandle body, bool rewindable)
@@ -667,6 +696,22 @@ namespace Fomoxa.Unity
             public Vector3 Velocity { get; }
 
             public Vector3 AngularVelocity { get; }
+
+            public bool Sleeping { get; }
+        }
+
+        private readonly struct QueryPose
+        {
+            public QueryPose(Vector3 position, Quaternion rotation, bool sleeping)
+            {
+                Position = position;
+                Rotation = rotation;
+                Sleeping = sleeping;
+            }
+
+            public Vector3 Position { get; }
+
+            public Quaternion Rotation { get; }
 
             public bool Sleeping { get; }
         }

@@ -110,6 +110,7 @@ namespace Fomoxa.Networking
             ClientManager = new ClientManager(schema, limits, sessionConfig, protocol, objectProtocol, stateProtocol, transformProtocol, sceneProtocol, clockProtocol, clockSettings, inputProtocol, TimeManager, registry.Rpcs, reconnectPolicy, transport, ServerManager, backends.ClientEntities, backends.ClientScenes, backends.Prediction, clock, log);
             ServerManager.Objects.TickRate = (ushort)TimeManager.TickRate;
             ServerManager.Objects.PhysicsBackend = settings.PhysicsBackend;
+            ServerManager.Entities.RewindHistory.Capacity = ServerRewind.CapacityFor(settings.LagCompensationHistory, settings.TickRate);
             ClientManager.Objects.PhysicsBackend = settings.PhysicsBackend;
             ClientManager.InputRules = inputRules;
             TimeManager.Clock = ClientManager.Clock;
@@ -207,6 +208,7 @@ namespace Fomoxa.Networking
 
         private void RunFrame(TimeSpan now, double elapsedSeconds)
         {
+            TimeManager.FrameTime = now;
             int ticks = TimeManager.Advance(elapsedSeconds);
             if (TimeManager.Mode == TimingMode.Variable)
             {
@@ -262,6 +264,11 @@ namespace Fomoxa.Networking
                 }
 
                 ServerManager.SyncTransforms(TimeManager.Tick);
+                if (ServerManager.State == ServerState.Started)
+                {
+                    ServerManager.RecordRewind(TimeManager.Tick);
+                }
+
                 ClientManager.SyncOwnerTransforms();
                 ClientManager.SyncOwnerStates();
                 if (TimeManager.Mode == TimingMode.Tick)

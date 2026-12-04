@@ -93,6 +93,7 @@ namespace Fomoxa.Networking.Objects
             this.backend = backend;
             this.log = log;
             Representations = new RepresentationTable(spawned);
+            RewindHistory = new ServerRewind(session, objects, spawned);
             Observers = new ObserverContext(this);
             Groups = new ObserverGroups(this);
             dispatcher.RegisterObject(stateProtocol.ResyncCodec.MessageId, Resync);
@@ -121,6 +122,8 @@ namespace Fomoxa.Networking.Objects
         public object Owner { get; }
 
         public ServerObjects Objects { get; }
+
+        public ServerRewind RewindHistory { get; }
 
         public ServerInputs Inputs { get; }
 

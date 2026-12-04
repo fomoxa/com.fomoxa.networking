@@ -218,6 +218,35 @@ namespace Fomoxa.Networking.Standalone.Tests
         }
 
         [Test]
+        public void AConsoleServerRewindsTheBodyOfALagCompensatedEntityForQueriesOnly()
+        {
+            Connect();
+            var ball = new BallEntity { LagCompensated = true };
+            server.ServerManager.Spawn(ball);
+            Run(2);
+            PhysicsBody body = ball.Body;
+            body.Velocity = new Vector3(3f, 0f, 0f);
+            var poses = new Dictionary<uint, Vector3>();
+            for (int frame = 0; frame < 10; frame++)
+            {
+                Run(1);
+                poses[server.TimeManager.Tick] = ball.Body.Position;
+            }
+
+            uint viewed = server.TimeManager.Tick - 4;
+            ulong peer = client.ClientManager.Objects.LocalPeerId;
+            Vector3 present = ball.Body.Position;
+            Vector3? queried = null;
+            server.ServerManager.Rewind(peer, viewed, () => queried = serverPhysics.World.QueryPoses[ball.Body.Handle.Value].Position);
+
+            Assert.AreEqual(poses[viewed], queried);
+            Assert.AreEqual(present, ball.Body.Position);
+            Assert.IsEmpty(serverPhysics.World.QueryPoses);
+            Assert.AreEqual(server.TimeManager.Tick, client.TimeManager.ViewTick, 1.0);
+            Assert.Throws<InvalidOperationException>(() => client.ServerManager.Rewind(peer, viewed, () => { }));
+        }
+
+        [Test]
         public void ADespawnedEntityLosesItsBodiesAndKeepsItsLastPose()
         {
             Connect();
@@ -1150,6 +1179,12 @@ namespace Fomoxa.Networking.Standalone.Tests
             {
             }
 
+            public Dictionary<int, (Vector3 Position, Quaternion Rotation)> QueryPoses { get; } = new Dictionary<int, (Vector3 Position, Quaternion Rotation)>();
+
+            public void SetQueryPose(BodyHandle body, Vector3 position, Quaternion rotation) => QueryPoses[body.Value] = (position, rotation);
+
+            public void ClearQueryPose(BodyHandle body) => QueryPoses.Remove(body.Value);
+
             public void AddForce(BodyHandle body, Vector3 force)
             {
             }
@@ -1270,6 +1305,12 @@ namespace Fomoxa.Networking.Standalone.Tests
             public void SetRewindable(BodyHandle body, bool rewindable)
             {
             }
+
+            public Dictionary<int, (Vector2 Position, float Rotation)> QueryPoses { get; } = new Dictionary<int, (Vector2 Position, float Rotation)>();
+
+            public void SetQueryPose(BodyHandle body, Vector2 position, float rotation) => QueryPoses[body.Value] = (position, rotation);
+
+            public void ClearQueryPose(BodyHandle body) => QueryPoses.Remove(body.Value);
 
             public void AddForce(BodyHandle body, Vector2 force)
             {

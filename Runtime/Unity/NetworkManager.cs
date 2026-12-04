@@ -51,6 +51,7 @@ namespace Fomoxa.Unity
         [SerializeField] private int maxInputLead = 30;
         [SerializeField] private int predictionHistory = 64;
         [SerializeField] private int reconcileInterval = 1;
+        [SerializeField, Min(0.05f)] private float lagCompensationHistorySeconds = 1f;
         [SerializeField] private NetworkPhysics physics;
 
         private PlayerLoopSystem.UpdateFunction frameStart;
@@ -155,6 +156,7 @@ namespace Fomoxa.Unity
                 PredictionHistory = predictionHistory,
                 ReconcileInterval = reconcileInterval,
                 PhysicsBackend = physics.Backend,
+                LagCompensationHistory = TimeSpan.FromSeconds(Math.Max(0.05f, lagCompensationHistorySeconds)),
             };
             if (collectPrefabs && collectedPrefabs != null)
             {
@@ -180,6 +182,7 @@ namespace Fomoxa.Unity
             var backends = new NetworkBackends(serverBackend, serverScenes, clientBackend, new UnityClientSceneHost(Scenes, clientBackend, ownWorlds), predictionBackend);
             runtime = new NetworkRuntime(Registry, settings, TransportManager.Factory, backends, () => MonotonicClock.Now, UnityNetworkLog.Instance);
             ServerManager.ObserverRule = observerRule != null ? observerRule : null;
+            ServerManager.Entities.RewindHistory.Posed = SyncRewoundTransforms;
             if (authenticator != null)
             {
                 ServerManager.Authenticator = authenticator;
@@ -334,6 +337,12 @@ namespace Fomoxa.Unity
             var networkObject = (NetworkObject)record.Representation;
             networkObject.Client?.EndShared(networkObject);
             networkObject.RestoreRenderers();
+        }
+
+        private static void SyncRewoundTransforms()
+        {
+            UnityEngine.Physics.SyncTransforms();
+            Physics2D.SyncTransforms();
         }
     }
 }

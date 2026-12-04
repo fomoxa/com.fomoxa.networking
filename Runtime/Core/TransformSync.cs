@@ -27,6 +27,7 @@ namespace Fomoxa.Networking
         private TransformSyncSettings syncSettings;
         private bool ownerAuthority;
         private int ownerInterpolationTicks = 1;
+        private int interpolationTicks = 2;
 
         public TransformSync(TransformSyncSettings settings)
         {
@@ -68,6 +69,20 @@ namespace Fomoxa.Networking
                 }
 
                 ownerAuthority = value;
+            }
+        }
+
+        public int InterpolationTicks
+        {
+            get => interpolationTicks;
+            set
+            {
+                if (value < 0)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "InterpolationTicks cannot be negative");
+                }
+
+                interpolationTicks = value;
             }
         }
 

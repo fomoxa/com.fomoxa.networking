@@ -542,7 +542,7 @@ namespace Fomoxa.Networking.Tests
             }
         }
 
-        internal sealed class FakeEntity : INetworkEntity, IBehaviourLink
+        internal sealed class FakeEntity : INetworkEntity, IBehaviourLink, IRewindTargets
         {
             private readonly EntityBehaviour[] behaviours;
 
@@ -565,6 +565,18 @@ namespace Fomoxa.Networking.Tests
             public NetworkVisibility Visibility { get; set; } = NetworkVisibility.Rule;
 
             public IReadOnlyList<EntityBehaviour> EntityBehaviours => behaviours;
+
+            public bool LagCompensated { get; set; }
+
+            public List<IRewindTarget> RewindTargets { get; } = new List<IRewindTarget>();
+
+            public int RewindCollections { get; private set; }
+
+            public void CollectRewindTargets(List<IRewindTarget> targets)
+            {
+                RewindCollections++;
+                targets.AddRange(RewindTargets);
+            }
 
             public EntityRecord Record { get; private set; }
 

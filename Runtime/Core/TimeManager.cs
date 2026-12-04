@@ -62,9 +62,26 @@ namespace Fomoxa.Networking
 
         public bool ClockSynced => FollowedClock?.Synced ?? true;
 
+        public double ViewTick => TryGetClockViewTick(out double viewTick) ? viewTick : Tick;
+
+        internal TimeSpan FrameTime { get; set; }
+
         internal ClockEstimator Clock { get; set; }
 
         internal Func<bool> FollowsClock { get; set; }
+
+        internal bool TryGetClockViewTick(out double viewTick)
+        {
+            ClockEstimator clock = FollowedClock;
+            if (clock == null || !clock.Synced)
+            {
+                viewTick = 0;
+                return false;
+            }
+
+            viewTick = clock.ViewTickAt(FrameTime);
+            return true;
+        }
 
         private ClockEstimator FollowedClock => Clock != null && FollowsClock != null && FollowsClock() ? Clock : null;
 

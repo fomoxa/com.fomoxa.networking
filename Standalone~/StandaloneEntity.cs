@@ -6,7 +6,7 @@ using Fomoxa.Networking.Simulation;
 
 namespace Fomoxa.Networking.Standalone
 {
-    public class StandaloneEntity : INetworkEntity, IPoseSignals, IChildBodyPoses, IEntityPoseTarget
+    public class StandaloneEntity : INetworkEntity, IPoseSignals, IChildBodyPoses, IEntityPoseTarget, IRewindTargets
     {
         private static readonly Dictionary<Type, bool> PoseOverrides = new Dictionary<Type, bool>();
         private readonly EntityBehaviour[] behaviours;
@@ -18,6 +18,7 @@ namespace Fomoxa.Networking.Standalone
         private readonly List<PhysicsBody2D> childBodies2D = new List<PhysicsBody2D>();
         private readonly List<PhysicsBody> bodies = new List<PhysicsBody>();
         private readonly List<PhysicsBody2D> bodies2D = new List<PhysicsBody2D>();
+        private readonly BodyRewindTargets rewindTargets = new BodyRewindTargets();
         private readonly List<(BodyState State, BodyKind Kind)> movedStates = new List<(BodyState State, BodyKind Kind)>();
         private readonly List<(BodyState2D State, BodyKind Kind)> movedStates2D = new List<(BodyState2D State, BodyKind Kind)>();
         private bool childrenRead;
@@ -67,6 +68,8 @@ namespace Fomoxa.Networking.Standalone
 
         public bool DespawnWithOwner { get; set; } = true;
 
+        public bool LagCompensated { get; set; }
+
         public NetworkVisibility Visibility { get; set; } = NetworkVisibility.Rule;
 
         public IReadOnlyList<EntityBehaviour> EntityBehaviours => behaviours;
@@ -80,6 +83,8 @@ namespace Fomoxa.Networking.Standalone
         public IReadOnlyList<PhysicsBody> Bodies => bodies;
 
         public IReadOnlyList<PhysicsBody2D> Bodies2D => bodies2D;
+
+        void IRewindTargets.CollectRewindTargets(List<IRewindTarget> targets) => rewindTargets.CollectInto(targets, bodies, bodies2D);
 
         public StandaloneEntity Parent => parent;
 

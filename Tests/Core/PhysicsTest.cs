@@ -374,7 +374,7 @@ namespace Fomoxa.Networking.Tests
             }
         }
 
-        private sealed class PointWorld : IPhysicsWorld
+        internal sealed class PointWorld : IPhysicsWorld
         {
             private readonly Dictionary<int, BodyState> bodies = new Dictionary<int, BodyState>();
             private int nextBody = 1;
@@ -407,6 +407,12 @@ namespace Fomoxa.Networking.Tests
             public void SetRewindable(BodyHandle body, bool rewindable)
             {
             }
+
+            public Dictionary<int, (Vector3 Position, Quaternion Rotation)> QueryPoses { get; } = new Dictionary<int, (Vector3 Position, Quaternion Rotation)>();
+
+            public void SetQueryPose(BodyHandle body, Vector3 position, Quaternion rotation) => QueryPoses[body.Value] = (position, rotation);
+
+            public void ClearQueryPose(BodyHandle body) => QueryPoses.Remove(body.Value);
 
             public void AddForce(BodyHandle body, Vector3 force)
             {
@@ -519,7 +525,7 @@ namespace Fomoxa.Networking.Tests
             }
         }
 
-        private sealed class PointWorld2D : IPhysicsWorld2D
+        internal sealed class PointWorld2D : IPhysicsWorld2D
         {
             private readonly Dictionary<int, BodyState2D> bodies = new Dictionary<int, BodyState2D>();
             private readonly Dictionary<int, (BodyKind Kind, float Mass)> traits = new Dictionary<int, (BodyKind Kind, float Mass)>();
@@ -554,6 +560,12 @@ namespace Fomoxa.Networking.Tests
             public void SetRewindable(BodyHandle body, bool rewindable)
             {
             }
+
+            public Dictionary<int, (Vector2 Position, float Rotation)> QueryPoses { get; } = new Dictionary<int, (Vector2 Position, float Rotation)>();
+
+            public void SetQueryPose(BodyHandle body, Vector2 position, float rotation) => QueryPoses[body.Value] = (position, rotation);
+
+            public void ClearQueryPose(BodyHandle body) => QueryPoses.Remove(body.Value);
 
             public void AddForce(BodyHandle body, Vector2 force) => Pushed += force;
 

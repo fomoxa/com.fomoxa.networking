@@ -164,6 +164,27 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void AQueryPoseMovesTheBodyForQueriesAndClearingItRestoresThePoseAndTheSleep()
+        {
+            Rigidbody rigidbody = Rigid(new Vector3(0f, 0f, 5f), 1f);
+            BodyHandle handle = world.Register(rigidbody);
+            world.Step(0f);
+            rigidbody.Sleep();
+
+            world.SetQueryPose(handle, new System.Numerics.Vector3(0f, 0f, 10f), System.Numerics.Quaternion.Identity);
+            AssertRay(QueryFilter.All, handle, 9.5f);
+            world.SetQueryPose(handle, new System.Numerics.Vector3(0f, 0f, 7f), System.Numerics.Quaternion.Identity);
+            AssertRay(QueryFilter.All, handle, 6.5f);
+            world.ClearQueryPose(handle);
+
+            AssertRay(QueryFilter.All, handle, 4.5f);
+            Assert.AreEqual(new Vector3(0f, 0f, 5f), rigidbody.position);
+            Assert.IsTrue(rigidbody.IsSleeping());
+            world.ClearQueryPose(handle);
+            Assert.AreEqual(new Vector3(0f, 0f, 5f), rigidbody.position);
+        }
+
+        [Test]
         public void QueriesFindRegisteredBodies()
         {
             BodyHandle handle = world.Register(Rigid(new Vector3(0f, 0f, 5f), 1f));

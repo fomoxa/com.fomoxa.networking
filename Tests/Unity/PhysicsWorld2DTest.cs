@@ -184,6 +184,25 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void AQueryPoseMovesTheBodyForQueriesAndClearingItRestoresThePoseAndTheSleep()
+        {
+            Rigidbody2D rigidbody = Rigid(new Vector2(5f, 0f), 1f);
+            BodyHandle handle = world.Register(rigidbody);
+            world.Step(0f);
+            rigidbody.Sleep();
+
+            world.SetQueryPose(handle, new System.Numerics.Vector2(10f, 0f), 0f);
+            AssertRay(QueryFilter.All, handle, 9.5f);
+            world.SetQueryPose(handle, new System.Numerics.Vector2(7f, 0f), 0f);
+            AssertRay(QueryFilter.All, handle, 6.5f);
+            world.ClearQueryPose(handle);
+
+            AssertRay(QueryFilter.All, handle, 4.5f);
+            Assert.AreEqual(new Vector2(5f, 0f), rigidbody.position);
+            Assert.IsTrue(rigidbody.IsSleeping());
+        }
+
+        [Test]
         public void QueriesFindRegisteredBodiesAndOverlapTakesTriggers()
         {
             BodyHandle handle = world.Register(Rigid(new Vector2(5f, 0f), 1f));

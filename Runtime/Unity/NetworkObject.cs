@@ -3,6 +3,7 @@ using System;
 using Fomoxa.Networking.Messaging;
 using Fomoxa.Networking.Objects;
 using Fomoxa.Networking.Sessions;
+using Fomoxa.Networking.Simulation;
 using Fomoxa.Networking;
 using UnityEngine;
 
@@ -10,7 +11,7 @@ namespace Fomoxa.Unity
 {
     [DisallowMultipleComponent]
     [Icon(FomoxaIcon.Path)]
-    public sealed class NetworkObject : MonoBehaviour, IBehaviourLink, INetworkEntity
+    public sealed class NetworkObject : MonoBehaviour, IBehaviourLink, INetworkEntity, IRewindTargets
     {
         [SerializeField] private uint prefabId;
         [SerializeField] private bool explicitPrefabId;
@@ -19,6 +20,7 @@ namespace Fomoxa.Unity
         [SerializeField] private NetworkVisibility visibility = NetworkVisibility.Rule;
         [SerializeField] private bool pooled;
         [SerializeField, Min(0)] private int warmupCount;
+        [SerializeField] private bool lagCompensated;
 
         private readonly List<Renderer> hiddenRenderers = new List<Renderer>();
         private NetworkBehaviour[] behaviours = Array.Empty<NetworkBehaviour>();
@@ -30,6 +32,7 @@ namespace Fomoxa.Unity
         private NetworkObject nestedParent;
         private ushort nestedIndex;
         private bool nestedMarked;
+        private readonly BodyRewindTargets bodyTargets = new BodyRewindTargets();
 
         public uint ObjectId => record != null ? record.ObjectId : 0;
 
@@ -72,6 +75,12 @@ namespace Fomoxa.Unity
         {
             get => visibility;
             set => visibility = value;
+        }
+
+        public bool LagCompensated
+        {
+            get => lagCompensated;
+            set => lagCompensated = value;
         }
 
         public bool Pooled => pooled;
@@ -440,6 +449,21 @@ namespace Fomoxa.Unity
         IReadOnlyList<EntityBehaviour> INetworkEntity.EntityBehaviours => entityBehaviours;
 
         EntityRecord INetworkEntity.Record => record;
+
+        void IRewindTargets.CollectRewindTargets(List<IRewindTarget> targets)
+        {
+            if (TryGetComponent(out NetworkHitboxes hitboxes))
+            {
+                hitboxes.CollectTargets(targets);
+                return;
+            }
+
+            NetworkPhysics physics = PhysicsWorlds;
+            if (physics != null)
+            {
+                bodyTargets.CollectInto(targets, physics.BodiesOf(this), physics.Bodies2DOf(this));
+            }
+        }
 
         System.Numerics.Vector3 INetworkEntity.ReadWorldPosition() => transform.position.ToNumerics();
 

@@ -315,6 +315,16 @@ namespace Fomoxa.Networking
             return Entities.SetParent(networkObject, parent, worldPositionStays);
         }
 
+        public void Rewind(ulong peerId, double viewTick, Action callback)
+        {
+            if (State != ServerState.Started)
+            {
+                throw new InvalidOperationException("Rewind runs on a started server");
+            }
+
+            Entities.RewindHistory.Rewind(peerId, viewTick, callback);
+        }
+
         public bool IsObserver(INetworkEntity networkObject, ulong peerId)
         {
             if (networkObject == null)
@@ -376,6 +386,8 @@ namespace Fomoxa.Networking
         internal void CheckStateMarks(TimeSpan now) => Entities.CheckStateMarks(now);
 
         internal void SyncTransforms(uint tick) => Entities.SyncTransforms(tick);
+
+        internal void RecordRewind(uint tick) => Entities.RewindHistory.Record(tick);
 
         internal void ApplyOwnerTransforms() => Entities.ApplyOwnerTransforms();
 

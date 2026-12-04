@@ -289,6 +289,25 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void ASyncedClientDrawsARemoteObjectAtTheViewTickLessTheInterpolationTicks()
+        {
+            (NetworkManager client, ulong _) = Connect();
+            NetworkTransform onServer = Spawn(rootPrefab);
+            NetworkTransform onClient = Remote(client, onServer);
+            server.TimeManager.OnTick += () => onServer.transform.localPosition = new Vector3(server.TimeManager.Tick, 0f, 0f);
+            RunFrames(5);
+
+            for (int frame = 0; frame < 20; frame++)
+            {
+                RunFrames(1);
+                onClient.Advance(FrameSeconds);
+
+                Assert.IsTrue(client.TimeManager.ClockSynced);
+                Assert.AreEqual(client.TimeManager.ViewTick - onClient.InterpolationTicks, onClient.transform.localPosition.x, 1e-3, $"frame {frame}");
+            }
+        }
+
+        [Test]
         public void LateSettleOfTheSameGenerationIsABarrier()
         {
             (NetworkManager client, ulong clientId) = Connect();
@@ -310,7 +329,8 @@ namespace Fomoxa.Unity.Tests
             int after = onClient.SnapshotCount;
             onClient.Advance(0);
             Vector3 atBarrier = onClient.transform.localPosition;
-            onClient.Advance(1);
+            RunFrames(5);
+            onClient.Advance(0);
 
             Assert.GreaterOrEqual(before, 4);
             Assert.AreEqual(3, after);
@@ -337,7 +357,8 @@ namespace Fomoxa.Unity.Tests
             onServer.transform.localPosition = new Vector3(32, 0, 0);
             RunFrames(1);
             int after = onClient.SnapshotCount;
-            onClient.Advance(1);
+            RunFrames(5);
+            onClient.Advance(0);
 
             Assert.AreEqual(before + 1, after);
             Assert.AreEqual(new Vector3(32, 0, 0), onClient.transform.localPosition);
