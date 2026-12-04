@@ -58,6 +58,8 @@ namespace Fomoxa.Networking.Sessions
 
         internal int LocalListenerIndex { get; set; } = -1;
 
+        internal bool IsLocalPeer(ulong peerId) => LocalListenerIndex >= 0 && peers.TryGetValue(peerId, out Peer peer) && peer.ListenerIndex == LocalListenerIndex;
+
         public int PeerCount => peers.Count;
 
         public PeerIds StartedPeers => startedPeers;

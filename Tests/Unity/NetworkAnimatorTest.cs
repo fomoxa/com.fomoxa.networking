@@ -199,6 +199,176 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void TheOwnerDecidesItsAnimatorAndTheServerAppliesAndForwardsIt()
+        {
+            (NetworkManager owner, ulong ownerId) = Connect();
+            (NetworkManager other, ulong _) = Connect();
+            NetworkAnimator onServer = Instantiate();
+            onServer.OwnerAuthority = true;
+            server.ServerManager.Spawn(onServer.GetComponent<NetworkObject>(), ownerId);
+            RunFrames(5);
+            NetworkAnimator onOwner = Remote(owner, onServer);
+            NetworkAnimator onOther = Remote(other, onServer);
+
+            onOwner.Animator.SetFloat("Speed", 0.5f);
+            onOwner.Animator.SetBool("Running", true);
+            onOwner.SetTrigger("Jump");
+            RunFrames(5);
+
+            Assert.AreEqual(0.5f, onServer.Animator.GetFloat("Speed"), 0.00001f);
+            Assert.IsTrue(onServer.Animator.GetBool("Running"));
+            Assert.IsTrue(onServer.Animator.GetBool("Jump"));
+            Assert.AreEqual(0.5f, onOther.Animator.GetFloat("Speed"), 0.00001f);
+            Assert.IsTrue(onOther.Animator.GetBool("Running"));
+            Assert.IsTrue(onOther.Animator.GetBool("Jump"));
+            Assert.AreEqual(1, onOwner.State.Triggers[0]);
+            Assert.AreEqual(1, onServer.State.Triggers[0]);
+            Assert.AreEqual(1, onOther.State.Triggers[0]);
+            Assert.Throws<InvalidOperationException>(() => onServer.SetTrigger("Jump"));
+            Assert.Throws<InvalidOperationException>(() => onOwner.OwnerAuthority = false);
+        }
+
+        [Test]
+        public void TurningOwnerAuthorityOffGivesTheAnimatorBackToTheServer()
+        {
+            (NetworkManager owner, ulong ownerId) = Connect();
+            (NetworkManager other, ulong _) = Connect();
+            NetworkAnimator onServer = Instantiate();
+            onServer.OwnerAuthority = true;
+            server.ServerManager.Spawn(onServer.GetComponent<NetworkObject>(), ownerId);
+            RunFrames(5);
+            NetworkAnimator onOwner = Remote(owner, onServer);
+            onOwner.Animator.SetFloat("Speed", 0.5f);
+            RunFrames(5);
+
+            onServer.OwnerAuthority = false;
+            onOwner.Animator.SetFloat("Speed", 0.9f);
+            RunFrames(3);
+            onServer.Animator.SetFloat("Speed", 0.2f);
+            onServer.SetTrigger("Jump");
+            RunFrames(5);
+
+            Assert.IsFalse(onServer.OwnerAuthority);
+            Assert.AreEqual(0.2f, onServer.Animator.GetFloat("Speed"), 0.00001f);
+            Assert.AreEqual(0.2f, onOwner.Animator.GetFloat("Speed"), 0.00001f);
+            Assert.AreEqual(0.2f, Remote(other, onServer).Animator.GetFloat("Speed"), 0.00001f);
+            Assert.IsTrue(onOwner.Animator.GetBool("Jump"));
+        }
+
+        [Test]
+        public void TheServerDropsAnOwnerStateItsFilterRefuses()
+        {
+            (NetworkManager owner, ulong ownerId) = Connect();
+            (NetworkManager other, ulong _) = Connect();
+            NetworkAnimator onServer = Instantiate();
+            onServer.OwnerAuthority = true;
+            var seen = new List<(float Accepted, float Incoming)>();
+            onServer.OwnerStateFilter = (accepted, incoming) =>
+            {
+                seen.Add((accepted.Floats[0], incoming.Floats[0]));
+                return incoming.Floats[0] < 1f;
+            };
+            server.ServerManager.Spawn(onServer.GetComponent<NetworkObject>(), ownerId);
+            RunFrames(5);
+            NetworkAnimator onOwner = Remote(owner, onServer);
+
+            onOwner.Animator.SetFloat("Speed", 0.5f);
+            RunFrames(5);
+            onOwner.Animator.SetFloat("Speed", 2f);
+            RunFrames(5);
+
+            Assert.AreEqual(0.5f, onServer.Animator.GetFloat("Speed"), 0.00001f);
+            Assert.AreEqual(0.5f, Remote(other, onServer).Animator.GetFloat("Speed"), 0.00001f);
+            Assert.AreEqual(2f, seen[seen.Count - 1].Incoming, 0.00001f);
+            Assert.AreEqual(0.5f, seen[seen.Count - 1].Accepted, 0.00001f);
+        }
+
+        [Test]
+        public void AnOwnerWithAnotherControllerIsReportedOnceOnTheServerAndDropped()
+        {
+            (NetworkManager owner, ulong ownerId) = Connect(otherControllerPrefab);
+            NetworkAnimator onServer = Instantiate();
+            onServer.OwnerAuthority = true;
+
+            LogAssert.Expect(LogType.Error, new Regex("Animator controllers differ between server and client"));
+            LogAssert.Expect(LogType.Error, new Regex("Animator controllers differ between the owner and the server"));
+            server.ServerManager.Spawn(onServer.GetComponent<NetworkObject>(), ownerId);
+            RunFrames(5);
+            NetworkAnimator onOwner = Remote(owner, onServer);
+            onOwner.Animator.SetFloat("Speed", 0.5f);
+            RunFrames(3);
+            onOwner.Animator.SetFloat("Speed", 0.7f);
+            RunFrames(3);
+
+            Assert.AreEqual(0f, onServer.Animator.GetFloat("Speed"));
+            Assert.AreEqual(ConnectionState.Started, owner.ClientManager.State);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [Test]
+        public void ALateClientStartsWithTheAnimatorStateTheOwnerDecided()
+        {
+            (NetworkManager owner, ulong ownerId) = Connect();
+            NetworkAnimator onServer = Instantiate();
+            onServer.OwnerAuthority = true;
+            server.ServerManager.Spawn(onServer.GetComponent<NetworkObject>(), ownerId);
+            RunFrames(5);
+            Remote(owner, onServer).Animator.SetFloat("Speed", 0.4f);
+            Remote(owner, onServer).Animator.SetInteger("Count", 2);
+            RunFrames(5);
+
+            (NetworkManager late, ulong _) = Connect();
+
+            Assert.AreEqual(0.4f, Remote(late, onServer).Animator.GetFloat("Speed"), 0.00001f);
+            Assert.AreEqual(2, Remote(late, onServer).Animator.GetInteger("Count"));
+        }
+
+        [Test]
+        public void AHostThatOwnsTheObjectDrivesTheSharedAnimatorLikeTheServer()
+        {
+            var hostNetwork = new GameObject("HostNetwork").AddComponent<InMemoryNetworkTransport>();
+            created.Add(hostNetwork.gameObject);
+            NetworkManager host = CreateManager(hostNetwork, prefab);
+            host.ServerManager.StartConnection(2);
+            host.ClientManager.StartConnection("unused.invalid", 2);
+            RunFrames(20);
+            NetworkManager remote = CreateManager(hostNetwork, prefab);
+            remote.ClientManager.StartConnection("unused.invalid", 2);
+            RunFrames(20);
+            NetworkAnimator shared = Instantiate();
+            shared.OwnerAuthority = true;
+            host.ServerManager.Spawn(shared.GetComponent<NetworkObject>(), host.ClientManager.Objects.LocalPeerId);
+            RunFrames(5);
+
+            shared.SetTrigger("Jump");
+            shared.Animator.SetFloat("Speed", 0.4f);
+            RunFrames(5);
+
+            Assert.AreEqual(1, shared.State.Triggers[0]);
+            NetworkAnimator onRemote = ((NetworkObject)remote.ClientManager.Spawned[shared.NetworkObject.ObjectId]).GetComponent<NetworkAnimator>();
+            Assert.AreEqual(0.4f, onRemote.Animator.GetFloat("Speed"), 0.00001f);
+            Assert.IsTrue(onRemote.Animator.GetBool("Jump"));
+        }
+
+        [Test]
+        public void AStateWithoutALayoutIsNeitherAppliedNorReported()
+        {
+            (NetworkManager client, ulong _) = Connect();
+            NetworkAnimator onServer = Instantiate();
+            server.ServerManager.Spawn(onServer.GetComponent<NetworkObject>());
+            RunFrames(3);
+            NetworkAnimator onClient = Remote(client, onServer);
+            onClient.Animator.SetFloat("Speed", 0.7f);
+            onClient.State.Layout = 0;
+            onClient.State.Floats[0] = 0.1f;
+
+            onClient.OnStartClient();
+
+            Assert.AreEqual(0.7f, onClient.Animator.GetFloat("Speed"), 0.00001f);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [Test]
         public void TriggerThatTheControllerDoesNotHaveThrows()
         {
             NetworkAnimator onServer = Instantiate();

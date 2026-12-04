@@ -12,6 +12,7 @@ namespace Fomoxa.Unity
     {
         [SerializeField] private Animator animator;
         [SerializeField] private float floatStep = 0.01f;
+        [SerializeField] private bool ownerAuthority;
 
         private readonly List<int> floatHashes = new List<int>();
         private readonly List<int> intHashes = new List<int>();
@@ -20,12 +21,32 @@ namespace Fomoxa.Unity
         private readonly Dictionary<int, int> triggerIndexes = new Dictionary<int, int>();
         private bool layoutRead;
         private bool layoutReported;
+        private bool ownerLayoutReported;
+        private NetworkState networkState;
+        private AnimatorStateFilter coreStateFilter;
         private uint layout;
         private int layerCount;
 
         public Animator Animator => animator != null ? animator : animator = GetComponent<Animator>();
 
         public float FloatStep => floatStep;
+
+        public bool OwnerAuthority
+        {
+            get => networkState != null ? networkState.OwnerAuthority : ownerAuthority;
+            set
+            {
+                if (networkState == null)
+                {
+                    ownerAuthority = value;
+                    return;
+                }
+
+                networkState.OwnerAuthority = value;
+            }
+        }
+
+        public AnimatorStateFilter OwnerStateFilter { get; set; }
 
         internal AnimatorState State { get; } = new AnimatorState();
 
@@ -64,6 +85,7 @@ namespace Fomoxa.Unity
 
         internal override void PrepareState()
         {
+            EnsureShape();
             Animator target = Animator;
             State.Speed = target.speed;
             for (int index = 0; index < floatHashes.Count; index++)
@@ -96,6 +118,9 @@ namespace Fomoxa.Unity
         {
             EnsureLayout();
             state.Use(state.Protocol.AnimatorCodec, State, OnStateReceived);
+            networkState = state;
+            state.OwnerAuthority = ownerAuthority;
+            state.OwnerStateFilter = CoreStateFilter;
         }
 
         private void SetTrigger(int hash, string description)
@@ -106,10 +131,16 @@ namespace Fomoxa.Unity
                 throw new ArgumentException($"{name}: the Animator has no trigger parameter {description}", nameof(hash));
             }
 
+            if (networkState != null && networkState.OwnerDriven)
+            {
+                throw new InvalidOperationException($"{name}: its owner decides the Animator, so the server cannot fire trigger {description}; send an RPC to the owner and call SetTrigger there");
+            }
+
             Animator.SetTrigger(hash);
             NetworkObject networkObject = NetworkObject;
-            if (networkObject == null || networkObject.Client == null || networkObject.Server != null)
+            if (networkObject == null || networkObject.Client == null || networkObject.Server != null || (networkState != null && networkState.OwnerSending))
             {
+                EnsureShape();
                 State.Triggers[index] = unchecked((byte)(State.Triggers[index] + 1));
             }
         }
@@ -136,7 +167,12 @@ namespace Fomoxa.Unity
         private bool CanApply()
         {
             NetworkObject networkObject = NetworkObject;
-            if (networkObject == null || networkObject.Server != null)
+            if (networkObject == null || (networkObject.Server != null && (networkState == null || !networkState.OwnerDriven)))
+            {
+                return false;
+            }
+
+            if (State.Layout == 0)
             {
                 return false;
             }
@@ -233,6 +269,49 @@ namespace Fomoxa.Unity
 
             layout = PrefabHash.Fnv1a(description.ToString());
             State.Layout = layout;
+        }
+
+        private AnimatorStateFilter CoreStateFilter => coreStateFilter ??= FilterOwnerState;
+
+        private bool FilterOwnerState(AnimatorState accepted, AnimatorState incoming)
+        {
+            if (incoming.Layout != layout)
+            {
+                if (!ownerLayoutReported)
+                {
+                    ownerLayoutReported = true;
+                    Debug.LogError($"Fomoxa: {name} received Animator state with layout 0x{incoming.Layout:X8} from its owner, but its Animator has layout 0x{layout:X8}; the Animator controllers differ between the owner and the server, so the owner's state is dropped");
+                }
+
+                return false;
+            }
+
+            AnimatorStateFilter filter = OwnerStateFilter;
+            return filter == null || filter(accepted, incoming);
+        }
+
+        private void EnsureShape()
+        {
+            State.Layout = layout;
+            Resize(State.Floats, floatHashes.Count, 0f);
+            Resize(State.Ints, intHashes.Count, 0);
+            Resize(State.Bools, boolHashes.Count, false);
+            Resize(State.Triggers, triggerHashes.Count, (byte)0);
+            Resize(State.LayerWeights, Math.Max(0, layerCount - 1), 0f);
+            Resize(State.LayerStates, layerCount, 0);
+        }
+
+        private static void Resize<T>(List<T> values, int count, T value)
+        {
+            if (values.Count > count)
+            {
+                values.RemoveRange(count, values.Count - count);
+            }
+
+            while (values.Count < count)
+            {
+                values.Add(value);
+            }
         }
 
         private static void Clear<T>(List<T> values, T value)

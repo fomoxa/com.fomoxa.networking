@@ -19,6 +19,61 @@ namespace Fomoxa.Networking
 
         internal StateProtocol Protocol { get; }
 
+        internal bool Registered { get; set; }
+
+        public bool OwnerAuthority
+        {
+            get => behaviour.StateSlot != null && behaviour.StateSlot.OwnerAuthority;
+            set
+            {
+                StateSlot slot = AnimatorSlot();
+                EntityRecord record = slot.Record;
+                if (Registered && record?.Server == null && behaviour.SpawnedOnClient)
+                {
+                    throw new InvalidOperationException("OwnerAuthority is set on the server");
+                }
+
+                if (value == slot.OwnerAuthority)
+                {
+                    return;
+                }
+
+                if (record?.Server != null)
+                {
+                    record.Server.SetStateOwnerAuthority(record, slot, value);
+                    return;
+                }
+
+                slot.OwnerAuthority = value;
+            }
+        }
+
+        public AnimatorStateFilter OwnerStateFilter
+        {
+            get => behaviour.StateSlot?.OwnerFilter;
+            set => AnimatorSlot().OwnerFilter = value;
+        }
+
+        internal bool OwnerDriven => behaviour.StateSlot != null && behaviour.StateSlot.OwnerDriven;
+
+        internal bool OwnerSending => behaviour.StateSlot != null && behaviour.StateSlot.OwnerSending;
+
+        private StateSlot AnimatorSlot()
+        {
+            StateSlot slot = behaviour.StateSlot;
+            if (slot == null)
+            {
+                throw new InvalidOperationException($"{behaviour.DeclaringType.FullName} has no state; call Use with the AnimatorState codec before letting its owner decide it");
+            }
+
+            if (slot.MessageId != Protocol.AnimatorCodec.MessageId)
+            {
+                throw new InvalidOperationException($"{behaviour.DeclaringType.FullName} uses message id 0x{slot.MessageId:X8} as its state; only an AnimatorState can be decided by its owner");
+            }
+
+            return slot;
+        }
+
         public void Use<T>(IMessageCodec<T> codec, T instance, Action<T> onChanged = null, bool onlyWhenDirty = false)
             where T : class, new()
         {
@@ -169,6 +224,8 @@ namespace Fomoxa.Networking
         private int pendingLength;
         private byte[] delta = Array.Empty<byte>();
         private int deltaLength;
+        private byte[] accepted = Array.Empty<byte>();
+        private int acceptedLength;
 
         protected StateSlot(uint messageId, bool onlyWhenDirty)
         {
@@ -195,6 +252,20 @@ namespace Fomoxa.Networking
         public bool OutOfSync { get; private set; }
 
         public TimeSpan? UnmarkedSince { get; set; }
+
+        public bool OwnerAuthority { get; set; }
+
+        public bool OwnerDriven { get; set; }
+
+        public ulong DrivenBy { get; set; }
+
+        public bool AwaitingFull { get; set; }
+
+        public bool AuthorityPending { get; set; }
+
+        public bool OwnerSending { get; set; }
+
+        public AnimatorStateFilter OwnerFilter { get; set; }
 
         public bool MarkWarned { get; set; }
 
@@ -298,6 +369,51 @@ namespace Fomoxa.Networking
             OutOfSync = true;
         }
 
+        public void ForgetSent()
+        {
+            sentLength = 0;
+            HasDelta = false;
+        }
+
+        public bool ReceiveOwner(ReadOnlyMemory<byte> bytes)
+        {
+            DecodeSpare(bytes);
+            Keep(bytes.Span, ref received, ref receivedLength);
+            AwaitingFull = false;
+            return AcceptOwner();
+        }
+
+        public bool ReceiveOwnerDelta(ReadOnlyMemory<byte> data)
+        {
+            Keep(Received.Span, ref pending, ref pendingLength);
+            if (!ZeroRuns.TryApply(data.Span, new Span<byte>(pending, 0, pendingLength)))
+            {
+                throw new MessageDecodeException($"a state delta of {data.Length} bytes runs past the {pendingLength} bytes of its base", null);
+            }
+
+            DecodeSpare(new ReadOnlyMemory<byte>(pending, 0, pendingLength));
+            (received, pending) = (pending, received);
+            (receivedLength, pendingLength) = (pendingLength, receivedLength);
+            return AcceptOwner();
+        }
+
+        private bool AcceptOwner()
+        {
+            if (!PassesOwnerFilter())
+            {
+                return false;
+            }
+
+            Keep(Encode().Span, ref accepted, ref acceptedLength);
+            DecodeInstance(Received);
+            CopyOut();
+            DecodeSpare(new ReadOnlyMemory<byte>(accepted, 0, acceptedLength));
+            RaiseChanged();
+            return true;
+        }
+
+        protected abstract bool PassesOwnerFilter();
+
         protected abstract ReadOnlyMemory<byte> Encode();
 
         protected abstract void DecodeSpare(ReadOnlyMemory<byte> bytes);
@@ -373,5 +489,8 @@ namespace Fomoxa.Networking
         {
             onChanged?.Invoke(spare, instance);
         }
+
+        protected override bool PassesOwnerFilter() =>
+            OwnerFilter == null || OwnerFilter((AnimatorState)(object)instance, (AnimatorState)(object)spare);
     }
 }

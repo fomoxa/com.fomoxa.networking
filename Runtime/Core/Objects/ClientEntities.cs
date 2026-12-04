@@ -32,6 +32,9 @@ namespace Fomoxa.Networking.Objects
         private readonly TransformFrames ownerFrames;
         private readonly TransformSettle ownerSettle = new TransformSettle();
         private readonly List<OwnerSend> ownerSends = new List<OwnerSend>();
+        private readonly List<OwnerSend> ownerStateSends = new List<OwnerSend>();
+        private readonly StateDelta ownerStateDelta = new StateDelta();
+        private AnimatorAuthority animatorAuthority = new AnimatorAuthority();
         private uint ownerTicks;
 
         public ClientEntities(
@@ -64,6 +67,8 @@ namespace Fomoxa.Networking.Objects
             dispatcher.Register(transformProtocol.FrameCodec.MessageId, (peerId, payload) => DeliverFrame(payload));
             dispatcher.RegisterObject(transformProtocol.SettleCodec.MessageId, (peerId, objectId, behaviourIndex, body) => DeliverSettle(objectId, behaviourIndex, body));
             dispatcher.RegisterObject(transformProtocol.AuthorityCodec.MessageId, (peerId, objectId, behaviourIndex, body) => DeliverAuthority(objectId, behaviourIndex, body));
+            dispatcher.RegisterObject(stateProtocol.AnimatorAuthorityCodec.MessageId, (peerId, objectId, behaviourIndex, body) => DeliverStateAuthority(objectId, behaviourIndex, body));
+            dispatcher.RegisterObject(stateProtocol.ResyncCodec.MessageId, (peerId, objectId, behaviourIndex, body) => DeliverOwnerResync(objectId, behaviourIndex));
         }
 
         public event Action<EntityRecord> OnDespawning;
@@ -694,6 +699,87 @@ namespace Fomoxa.Networking.Objects
             foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviours)
             {
                 behaviour.TransformSlot?.Sync.StopSending();
+                if (behaviour.StateSlot != null)
+                {
+                    behaviour.StateSlot.OwnerSending = false;
+                }
+            }
+        }
+
+        public void SyncOwnerStates()
+        {
+            for (int index = ownerStateSends.Count - 1; index >= 0; index--)
+            {
+                OwnerSend send = ownerStateSends[index];
+                EntityRecord record = send.Record;
+                EntityBehaviour behaviour = record.Representation.EntityBehaviours[send.Index];
+                StateSlot slot = behaviour.StateSlot;
+                if (record.Client != this || slot == null || !slot.OwnerSending || !Objects.IsOwner(record.ObjectId))
+                {
+                    if (slot != null)
+                    {
+                        slot.OwnerSending = false;
+                    }
+
+                    ownerStateSends.RemoveAt(index);
+                    continue;
+                }
+
+                behaviour.PrepareState();
+                if (!slot.Capture())
+                {
+                    continue;
+                }
+
+                uint messageId = slot.MessageId;
+                ReadOnlySpan<byte> body = slot.Sent.Span;
+                if (slot.HasDelta)
+                {
+                    ownerStateDelta.Data = slot.Delta;
+                    ReadOnlySpan<byte> delta = stateProtocol.DeltaCodec.Encode(ownerStateDelta).Span;
+                    if (delta.Length < body.Length)
+                    {
+                        messageId = stateProtocol.DeltaCodec.MessageId;
+                        body = delta;
+                    }
+                }
+
+                session.SendToObject(messageId, record.ObjectId, send.Index, body);
+            }
+        }
+
+        private void DeliverStateAuthority(uint objectId, byte behaviourIndex, ReadOnlyMemory<byte> body)
+        {
+            if (!TryGetBehaviour(objectId, behaviourIndex, out EntityRecord record, out EntityBehaviour behaviour) || record.Server != null || behaviour.StateSlot == null)
+            {
+                return;
+            }
+
+            stateProtocol.AnimatorAuthorityCodec.Decode(body, ref animatorAuthority);
+            StateSlot slot = behaviour.StateSlot;
+            if (!animatorAuthority.Enabled || !Objects.IsOwner(objectId))
+            {
+                slot.OwnerSending = false;
+                return;
+            }
+
+            if (!slot.OwnerSending)
+            {
+                ownerStateSends.Add(new OwnerSend(record, behaviourIndex));
+            }
+
+            slot.OwnerSending = true;
+            slot.ForgetSent();
+        }
+
+        private void DeliverOwnerResync(uint objectId, byte behaviourIndex)
+        {
+            if (TryGetBehaviour(objectId, behaviourIndex, out EntityRecord record, out EntityBehaviour behaviour)
+                && record.Server == null
+                && behaviour.StateSlot != null
+                && behaviour.StateSlot.OwnerSending)
+            {
+                behaviour.StateSlot.ForgetSent();
             }
         }
 

@@ -245,7 +245,9 @@ namespace Fomoxa.Networking
             var rpcs = new NetworkRpcs(this, rpcIds);
             OnRegisterGeneratedRpcs(rpcs);
             OnRegisterRpcs(rpcs);
-            OnRegisterState(new NetworkState(this, channels, stateProtocol));
+            var state = new NetworkState(this, channels, stateProtocol);
+            OnRegisterState(state);
+            state.Registered = true;
             OnRegisterInput(new NetworkInput(this, inputRules));
         }
 

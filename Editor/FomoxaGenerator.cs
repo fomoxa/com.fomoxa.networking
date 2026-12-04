@@ -80,6 +80,7 @@ namespace Fomoxa.Unity.Editor
             "TransformSettle",
             "TransformAuthority",
             "AnimatorState",
+            "AnimatorAuthority",
             "SceneLoad",
             "SceneUnload",
             "SceneLoaded",

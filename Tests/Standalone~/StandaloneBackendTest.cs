@@ -27,6 +27,8 @@ namespace Fomoxa.Networking.Standalone.Tests
         private const string CounterType = "Game.Counter";
         private const uint TankPrefabId = 0x0000_0502;
         private const uint TankFingerprint = 0x0000_7A4C;
+        private const uint PuppetPrefabId = 0x0000_0503;
+        private const uint PuppetFingerprint = 0x0000_A417;
         private const double FrameSeconds = 1.0 / 30;
 
         private FomoxaRegistry registry;
@@ -34,6 +36,8 @@ namespace Fomoxa.Networking.Standalone.Tests
         private TimeSpan now;
         private NetworkRuntime server;
         private NetworkRuntime client;
+        private NetworkRuntime observer;
+        private LoopbackFactory loopback;
         private StandalonePrefabs serverPrefabs;
         private StandalonePrefabs clientPrefabs;
         private StandaloneBehaviours behaviours;
@@ -50,6 +54,7 @@ namespace Fomoxa.Networking.Standalone.Tests
                 registry.Channels.Set(codec.MessageId, Channel.ReliableOrdered);
             }
 
+            observer = null;
             files = new MemorySceneFiles();
             serverPrefabs = new StandalonePrefabs();
             clientPrefabs = new StandalonePrefabs();
@@ -146,6 +151,31 @@ namespace Fomoxa.Networking.Standalone.Tests
             Assert.AreEqual(7, counter.State.Value);
             Assert.AreEqual(7, onClient.State.Value);
             CollectionAssert.AreEqual(new[] { 3, 7 }, onClient.Echoes);
+        }
+
+        [Test]
+        public void AConsoleServerWithoutAnAnimatorRelaysTheAnimatorStateItsOwnerDecides()
+        {
+            serverPrefabs.Register(PuppetPrefabId, PuppetFingerprint, () => new StandaloneEntity(PuppetPrefabId, new EntityBehaviour[] { new ConsoleAnimator() }));
+            clientPrefabs.Register(PuppetPrefabId, PuppetFingerprint, () => new StandaloneEntity(PuppetPrefabId, new EntityBehaviour[] { new ConsoleAnimator { OwnerDecides = true } }));
+            Connect();
+            ConnectObserver();
+            var onServer = new ConsoleAnimator { OwnerDecides = true };
+            var puppet = new StandaloneEntity(PuppetPrefabId, new EntityBehaviour[] { onServer });
+            server.ServerManager.Spawn(puppet, client.ClientManager.Objects.LocalPeerId);
+            Run(5);
+            var onOwner = (ConsoleAnimator)client.ClientManager.Spawned[puppet.Record.ObjectId].EntityBehaviours[0];
+            var onObserver = (ConsoleAnimator)observer.ClientManager.Spawned[puppet.Record.ObjectId].EntityBehaviours[0];
+
+            Assert.AreEqual(0u, onObserver.State.Layout);
+            onOwner.Layout = 0x1234_5678;
+            onOwner.Speed = 2f;
+            Run(5);
+
+            Assert.AreEqual(0x1234_5678u, onServer.State.Layout);
+            Assert.AreEqual(2f, onServer.State.Speed);
+            Assert.AreEqual(0x1234_5678u, onObserver.State.Layout);
+            Assert.AreEqual(2f, onObserver.State.Speed);
         }
 
         [Test]
@@ -1067,6 +1097,7 @@ namespace Fomoxa.Networking.Standalone.Tests
         private void Connect(NetworkSettings serverSettings, params uint[] bootScenes)
         {
             var factory = new LoopbackFactory();
+            loopback = factory;
             var log = new NetworkLog(logged.Add, warnings.Add);
             server = StandaloneRuntime.Create(registry, serverSettings, factory, serverPrefabs, behaviours, files, () => now, log, bootScenes: bootScenes);
             client = StandaloneRuntime.Create(registry, new NetworkSettings(), factory, clientPrefabs, behaviours, files, () => now, log, bootScenes: bootScenes);
@@ -1077,6 +1108,14 @@ namespace Fomoxa.Networking.Standalone.Tests
             Assert.AreEqual(ConnectionState.Started, client.ClientManager.State);
         }
 
+        private void ConnectObserver()
+        {
+            observer = StandaloneRuntime.Create(registry, new NetworkSettings(), loopback, clientPrefabs, behaviours, files, () => now, new NetworkLog(logged.Add, warnings.Add));
+            observer.ClientManager.StartConnection("127.0.0.1", 7777);
+            Run(10);
+            Assert.AreEqual(ConnectionState.Started, observer.ClientManager.State);
+        }
+
         private void Run(int frames)
         {
             for (int frame = 0; frame < frames; frame++)
@@ -1084,8 +1123,10 @@ namespace Fomoxa.Networking.Standalone.Tests
                 now += TimeSpan.FromSeconds(FrameSeconds);
                 server.BeginFrame(now, FrameSeconds);
                 client.BeginFrame(now, FrameSeconds);
+                observer?.BeginFrame(now, FrameSeconds);
                 server.EndFrame();
                 client.EndFrame();
+                observer?.EndFrame();
             }
         }
 
@@ -1124,6 +1165,29 @@ namespace Fomoxa.Networking.Standalone.Tests
             {
                 value ??= new Count();
                 value.Value = BinaryPrimitives.ReadInt32LittleEndian(payload.Span);
+            }
+        }
+
+        private sealed class ConsoleAnimator : EntityBehaviour
+        {
+            public AnimatorState State { get; } = new AnimatorState();
+
+            public bool OwnerDecides { get; set; }
+
+            public float Speed { get; set; }
+
+            public uint Layout { get; set; }
+
+            internal override void PrepareState()
+            {
+                State.Layout = Layout;
+                State.Speed = Speed;
+            }
+
+            protected override void OnRegisterState(NetworkState state)
+            {
+                state.Use(AnimatorStateNetAdapter.Instance, State);
+                state.OwnerAuthority = OwnerDecides;
             }
         }
 

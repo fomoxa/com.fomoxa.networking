@@ -48,7 +48,7 @@ namespace Fomoxa.Networking
                 RequireCodec<ObjectParentChange>(),
                 RequireCodec<ObjectNestedSpawn>(),
                 registry.Channels);
-            var stateProtocol = new StateProtocol(RequireCodec<StateDelta>(), RequireCodec<StateResync>(), RequireCodec<AnimatorState>(), CollectionProtocol.From(registry), registry.Channels);
+            var stateProtocol = new StateProtocol(RequireCodec<StateDelta>(), RequireCodec<StateResync>(), RequireCodec<AnimatorState>(), RequireCodec<AnimatorAuthority>(), CollectionProtocol.From(registry), registry.Channels);
             var transformProtocol = new TransformProtocol(RequireCodec<TransformFrame>(), RequireCodec<TransformSettle>(), RequireCodec<TransformAuthority>(), registry.Channels);
             var sceneProtocol = new SceneProtocol(RequireCodec<SceneLoad>(), RequireCodec<SceneUnload>(), RequireCodec<SceneLoaded>(), registry.Channels);
             var clockProtocol = new ClockProtocol(RequireCodec<TickPing>(), RequireCodec<TickPong>());
@@ -263,6 +263,7 @@ namespace Fomoxa.Networking
 
                 ServerManager.SyncTransforms(TimeManager.Tick);
                 ClientManager.SyncOwnerTransforms();
+                ClientManager.SyncOwnerStates();
                 if (TimeManager.Mode == TimingMode.Tick)
                 {
                     Send();
