@@ -30,6 +30,18 @@ namespace Fomoxa.Networking.Tests
         }
 
         [Test]
+        public void ANestedSpawnCostsTenBytesLessThanAPrefabSpawn()
+        {
+            var identity = new ObjectNestedSpawn();
+            SpawnTransform.Pack(new SpawnData(0, Vector3.Zero, Quaternion.Identity, Vector3.One), identity);
+            var full = new ObjectNestedSpawn();
+            SpawnTransform.Pack(new SpawnData(0, new Vector3(1, 2, 3), new Quaternion(0, 1, 0, 0), new Vector3(2, 2, 2)), full);
+
+            Assert.AreEqual(31, ObjectNestedSpawnNetAdapter.Instance.Encode(identity).Length);
+            Assert.AreEqual(71, ObjectNestedSpawnNetAdapter.Instance.Encode(full).Length);
+        }
+
+        [Test]
         public void PackSelectedWritesOnlyTheMaskedComponentsInFixedOrder()
         {
             var values = new List<float> { 99 };

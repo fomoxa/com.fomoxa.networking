@@ -375,6 +375,20 @@ namespace Fomoxa.Networking.Tests
             public void End(INetworkEntity entity, bool isSceneObject)
             {
             }
+
+            public INetworkEntity NestedParentOf(INetworkEntity entity, out ushort index)
+            {
+                index = 0;
+                return null;
+            }
+
+            public void CollectNestedToSpawn(INetworkEntity entity, List<INetworkEntity> nested)
+            {
+            }
+
+            public void EndNested(INetworkEntity entity, bool alone)
+            {
+            }
         }
 
         internal sealed class SceneEntity : INetworkEntity

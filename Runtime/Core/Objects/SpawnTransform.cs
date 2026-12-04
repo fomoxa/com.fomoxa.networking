@@ -58,6 +58,13 @@ namespace Fomoxa.Networking.Objects
             PackStates(data.Collections, spawn.Collections);
         }
 
+        public static void Pack(in SpawnData data, ObjectNestedSpawn spawn)
+        {
+            spawn.Mask = Pack(data, spawn.Values);
+            PackStates(data.States, spawn.States);
+            PackStates(data.Collections, spawn.Collections);
+        }
+
         public static void PackStates(IReadOnlyList<ReadOnlyMemory<byte>> states, List<ReadOnlyMemory<byte>> target)
         {
             target.Clear();

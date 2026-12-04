@@ -132,6 +132,7 @@ namespace Fomoxa.Unity
             }
 
             instance.PrepareReuse(position, rotation, prefab.transform.localScale);
+            instance.ShowNestedDespawnedAlone();
             instance.TakenFromPool = true;
             return instance;
         }

@@ -156,7 +156,7 @@ namespace Fomoxa.Networking.Objects
                 }
             }
 
-            foreach (INetworkEntity sceneObject in found)
+            foreach (INetworkEntity sceneObject in ParentsFirst(found))
             {
                 if (sceneObject.Record != null || !sceneObjects.Contains(sceneObject))
                 {
@@ -193,7 +193,19 @@ namespace Fomoxa.Networking.Objects
 
             backend.ValidateSpawn(entity);
             bool isSceneObject = sceneObjects.Contains(entity);
-            uint fingerprint = backend.FingerprintOf(entity, isSceneObject);
+            INetworkEntity nestedParent = backend.NestedParentOf(entity, out ushort nestedIndex);
+            EntityRecord parentRecord = null;
+            if (nestedParent != null)
+            {
+                parentRecord = nestedParent.Record;
+                if (parentRecord == null || parentRecord.Server != this)
+                {
+                    throw new ArgumentException($"{backend.NameOf(entity)} is nested under {backend.NameOf(nestedParent)}, which is not spawned on this server; spawn the parent first", nameof(entity));
+                }
+            }
+
+            bool isNested = nestedParent != null && !isSceneObject;
+            uint fingerprint = isNested ? 0 : backend.FingerprintOf(entity, isSceneObject);
             backend.PrepareSpawn(entity);
             var record = new EntityRecord(entity, fingerprint);
             IReadOnlyList<EntityBehaviour> behaviours = entity.EntityBehaviours;
@@ -231,20 +243,31 @@ namespace Fomoxa.Networking.Objects
             Spawning = record;
             try
             {
-                objectId = isSceneObject
-                    ? Objects.SpawnScene(entity.SceneObjectId, ownerId, scene)
-                    : Objects.Spawn(entity.PrefabId, ownerId, scene);
+                if (isSceneObject)
+                {
+                    objectId = Objects.SpawnScene(entity.SceneObjectId, ownerId, scene, parentRecord?.ObjectId ?? 0);
+                }
+                else if (isNested)
+                {
+                    objectId = Objects.SpawnNested(parentRecord.ObjectId, nestedIndex, ownerId);
+                }
+                else
+                {
+                    objectId = Objects.Spawn(entity.PrefabId, ownerId, scene);
+                }
             }
             finally
             {
                 Spawning = null;
             }
 
-            if (isSceneObject)
+            if (isSceneObject || nestedParent != null)
             {
                 backend.Activate(entity);
             }
 
+            record.ServerParent = parentRecord;
+            record.Nested = nestedParent != null;
             record.ObjectId = objectId;
             record.Server = this;
             entity.Bind(record);
@@ -288,6 +311,41 @@ namespace Fomoxa.Networking.Objects
                     RebuildForFirstAnchor(ownerId);
                 }
             }
+
+            var nested = new List<INetworkEntity>();
+            backend.CollectNestedToSpawn(entity, nested);
+            foreach (INetworkEntity child in nested)
+            {
+                if (child.Record == null)
+                {
+                    Spawn(child, ownerId);
+                }
+            }
+        }
+
+        private List<INetworkEntity> ParentsFirst(IReadOnlyList<INetworkEntity> found)
+        {
+            var depths = new List<(int Depth, int Index)>(found.Count);
+            for (int index = 0; index < found.Count; index++)
+            {
+                int depth = 0;
+                INetworkEntity current = found[index];
+                while (depth <= found.Count && (current = backend.NestedParentOf(current, out ushort _)) != null)
+                {
+                    depth++;
+                }
+
+                depths.Add((depth, index));
+            }
+
+            depths.Sort((first, second) => first.Depth != second.Depth ? first.Depth.CompareTo(second.Depth) : first.Index.CompareTo(second.Index));
+            var ordered = new List<INetworkEntity>(found.Count);
+            foreach ((int _, int index) in depths)
+            {
+                ordered.Add(found[index]);
+            }
+
+            return ordered;
         }
 
         public bool Despawn(INetworkEntity entity)
@@ -297,12 +355,12 @@ namespace Fomoxa.Networking.Objects
                 throw new ArgumentNullException(nameof(entity));
             }
 
-            return Unspawn(entity.Record, true);
+            return Unspawn(entity.Record, true, true);
         }
 
         public void DespawnDestroyed(INetworkEntity entity)
         {
-            Unspawn(entity.Record, false);
+            Unspawn(entity.Record, false, true);
             sceneObjects.Remove(entity);
         }
 
@@ -1116,7 +1174,7 @@ namespace Fomoxa.Networking.Objects
             reconciling.Clear();
         }
 
-        private bool Unspawn(EntityRecord record, bool destroy)
+        private bool Unspawn(EntityRecord record, bool destroy, bool alone)
         {
             if (record == null || record.Server != this || !spawned.ContainsKey(record.ObjectId))
             {
@@ -1177,7 +1235,11 @@ namespace Fomoxa.Networking.Objects
 
                 record.Server = null;
                 entity.Unbind(record);
-                if (destroy)
+                if (destroy && record.Nested)
+                {
+                    backend.EndNested(entity, alone);
+                }
+                else if (destroy)
                 {
                     backend.End(entity, sceneObjects.Contains(entity));
                 }
@@ -1253,7 +1315,7 @@ namespace Fomoxa.Networking.Objects
 
                 try
                 {
-                    Unspawn(child, destroy);
+                    Unspawn(child, destroy, false);
                 }
                 catch (Exception exception)
                 {
@@ -1464,7 +1526,7 @@ namespace Fomoxa.Networking.Objects
 
             try
             {
-                Unspawn(record, true);
+                Unspawn(record, true, true);
             }
             catch (Exception exception)
             {
@@ -1507,7 +1569,7 @@ namespace Fomoxa.Networking.Objects
             {
                 try
                 {
-                    Unspawn(record, true);
+                    Unspawn(record, true, false);
                 }
                 catch (Exception exception)
                 {
@@ -1519,7 +1581,7 @@ namespace Fomoxa.Networking.Objects
             {
                 try
                 {
-                    Unspawn(spawnOrder.Last.Value, true);
+                    Unspawn(spawnOrder.Last.Value, true, false);
                 }
                 catch (Exception exception)
                 {

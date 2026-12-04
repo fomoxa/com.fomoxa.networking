@@ -13,6 +13,7 @@ namespace Fomoxa.Networking.Objects
         private readonly SpawnSource source;
         private readonly ObjectTable table = new ObjectTable();
         private readonly HashSet<(NetworkScene, ulong)> sceneObjectIds = new HashSet<(NetworkScene, ulong)>();
+        private readonly HashSet<(uint, ushort)> nestedSlots = new HashSet<(uint, ushort)>();
         private readonly Dictionary<uint, ObserverSet> observers = new Dictionary<uint, ObserverSet>();
         private readonly List<uint> ownedByLeavingPeer = new List<uint>();
         private readonly List<ulong> startedPeers = new List<ulong>();
@@ -34,6 +35,7 @@ namespace Fomoxa.Networking.Objects
         private readonly ObjectOwnerChange ownerChange = new ObjectOwnerChange();
         private readonly ObjectSceneMove sceneMove = new ObjectSceneMove();
         private readonly ObjectParentChange parentChange = new ObjectParentChange();
+        private readonly ObjectNestedSpawn nestedSpawn = new ObjectNestedSpawn();
         private int observerInterval = 15;
         private int roundTick;
         private int roundCursor;
@@ -153,7 +155,9 @@ namespace Fomoxa.Networking.Objects
 
         public uint SpawnScene(ulong sceneObjectId, ulong ownerId) => SpawnScene(sceneObjectId, ownerId, default);
 
-        public uint SpawnScene(ulong sceneObjectId, ulong ownerId, NetworkScene scene)
+        public uint SpawnScene(ulong sceneObjectId, ulong ownerId, NetworkScene scene) => SpawnScene(sceneObjectId, ownerId, scene, 0);
+
+        public uint SpawnScene(ulong sceneObjectId, ulong ownerId, NetworkScene scene, uint parentId)
         {
             EnsureNotDeciding();
             EnsureStarted();
@@ -169,17 +173,49 @@ namespace Fomoxa.Networking.Objects
 
             EnsureValidOwner(ownerId);
             EnsureNetworkScene(scene);
+            EnsureNestedParent(parentId, scene);
             uint objectId = AllocateObjectId();
-            ObserverSet peerIds = DecideObservers(objectId, ownerId, scene);
-            WriteSceneSpawn(objectId, scene, sceneObjectId, ownerId, 0);
+            ObserverSet peerIds = DecideObservers(objectId, ownerId, scene, parentId);
+            WriteSceneSpawn(objectId, scene, sceneObjectId, ownerId, parentId);
             ReadOnlySpan<byte> payload = protocol.SceneSpawnCodec.Encode(sceneSpawn).Span;
             foreach (ulong peerId in peerIds)
             {
                 session.EnqueueObjectMessage(peerId, protocol.SceneSpawnCodec.MessageId, payload);
             }
 
-            table.Add(new ObjectRow(objectId, 0, sceneObjectId, ownerId, scene));
+            table.Add(new ObjectRow(objectId, 0, sceneObjectId, ownerId, scene, parentId, parentId != 0, 0));
             sceneObjectIds.Add((scene, sceneObjectId));
+            observers.Add(objectId, peerIds);
+            return objectId;
+        }
+
+        public uint SpawnNested(uint parentId, ushort index, ulong ownerId)
+        {
+            EnsureNotDeciding();
+            EnsureStarted();
+            if (!table.TryGet(parentId, out ObjectRow parent))
+            {
+                throw new ArgumentException($"parent {parentId} of the nested object is not spawned on this server", nameof(parentId));
+            }
+
+            if (nestedSlots.Contains((parentId, index)))
+            {
+                throw new ArgumentException($"nested object {index} of object {parentId} is already spawned", nameof(index));
+            }
+
+            EnsureValidOwner(ownerId);
+            NetworkScene scene = parent.Scene;
+            uint objectId = AllocateObjectId();
+            ObserverSet peerIds = DecideObservers(objectId, ownerId, scene, parentId);
+            WriteNestedSpawn(objectId, parentId, index, ownerId);
+            ReadOnlySpan<byte> payload = protocol.NestedSpawnCodec.Encode(nestedSpawn).Span;
+            foreach (ulong peerId in peerIds)
+            {
+                session.EnqueueObjectMessage(peerId, protocol.NestedSpawnCodec.MessageId, payload);
+            }
+
+            table.Add(new ObjectRow(objectId, 0, 0, ownerId, scene, parentId, true, index));
+            nestedSlots.Add((parentId, index));
             observers.Add(objectId, peerIds);
             return objectId;
         }
@@ -195,6 +231,10 @@ namespace Fomoxa.Networking.Objects
             DespawnChildren(objectId);
             table.Remove(objectId);
             sceneObjectIds.Remove((row.Scene, row.SceneObjectId));
+            if (row.IsNested && row.SceneObjectId == 0)
+            {
+                nestedSlots.Remove((row.ParentId, row.NestedIndex));
+            }
             observers.Remove(objectId, out ObserverSet peerIds);
             despawn.ObjectId = objectId;
             ReadOnlySpan<byte> payload = protocol.DespawnCodec.Encode(despawn).Span;
@@ -322,6 +362,11 @@ namespace Fomoxa.Networking.Objects
             if (row.SceneObjectId != 0)
             {
                 throw new ArgumentException($"scene object 0x{row.SceneObjectId:X16} cannot have a parent; only prefab objects do", nameof(objectId));
+            }
+
+            if (row.IsNested)
+            {
+                throw new ArgumentException($"object {objectId} is nested under object {row.ParentId} and stays there", nameof(objectId));
             }
 
             if (parentId != 0)
@@ -544,7 +589,7 @@ namespace Fomoxa.Networking.Objects
             var inScene = new List<uint>();
             foreach (ObjectRow row in table)
             {
-                if (row.Scene == scene)
+                if (row.Scene == scene && row.ParentId == 0)
                 {
                     inScene.Add(row.ObjectId);
                 }
@@ -833,8 +878,7 @@ namespace Fomoxa.Networking.Objects
                 return;
             }
 
-            bool isScene = row.SceneObjectId != 0;
-            uint messageId = isScene ? protocol.SceneSpawnCodec.MessageId : protocol.SpawnCodec.MessageId;
+            uint messageId = SpawnMessageIdOf(row);
             ReadOnlySpan<byte> payload;
             try
             {
@@ -882,8 +926,24 @@ namespace Fomoxa.Networking.Objects
             }
         }
 
+        private uint SpawnMessageIdOf(ObjectRow row)
+        {
+            if (row.SceneObjectId != 0)
+            {
+                return protocol.SceneSpawnCodec.MessageId;
+            }
+
+            return row.IsNested ? protocol.NestedSpawnCodec.MessageId : protocol.SpawnCodec.MessageId;
+        }
+
         private ReadOnlySpan<byte> EncodeSpawn(ObjectRow row)
         {
+            if (row.IsNested && row.SceneObjectId == 0)
+            {
+                WriteNestedSpawn(row.ObjectId, row.ParentId, row.NestedIndex, row.OwnerId);
+                return protocol.NestedSpawnCodec.Encode(nestedSpawn).Span;
+            }
+
             if (row.SceneObjectId != 0)
             {
                 WriteSceneSpawn(row.ObjectId, row.Scene, row.SceneObjectId, row.OwnerId, row.ParentId);
@@ -900,13 +960,15 @@ namespace Fomoxa.Networking.Objects
             session.EnqueueObjectMessage(peerId, protocol.DespawnCodec.MessageId, protocol.DespawnCodec.Encode(despawn).Span);
         }
 
-        private ObserverSet DecideObservers(uint objectId, ulong ownerId, NetworkScene scene)
+        private ObserverSet DecideObservers(uint objectId, ulong ownerId, NetworkScene scene) => DecideObservers(objectId, ownerId, scene, 0);
+
+        private ObserverSet DecideObservers(uint objectId, ulong ownerId, NetworkScene scene, uint parentId)
         {
             CollectStartedPeers();
             var peerIds = new ObserverSet(startedPeers.Count);
             foreach (ulong peerId in startedPeers)
             {
-                if (InScene(scene, peerId) && (peerId == ownerId || Decide(objectId, peerId)))
+                if (InScene(scene, peerId) && (parentId == 0 || IsObserver(parentId, peerId)) && (peerId == ownerId || Decide(objectId, peerId)))
                 {
                     peerIds.Add(peerId);
                 }
@@ -917,6 +979,24 @@ namespace Fomoxa.Networking.Objects
 
         private bool InScene(NetworkScene scene, ulong peerId) =>
             scene == default || (Scenes != null && Scenes.HasLoaded(peerId, scene));
+
+        private void EnsureNestedParent(uint parentId, NetworkScene scene)
+        {
+            if (parentId == 0)
+            {
+                return;
+            }
+
+            if (!table.TryGet(parentId, out ObjectRow parent))
+            {
+                throw new ArgumentException($"parent {parentId} of the nested object is not spawned on this server", nameof(parentId));
+            }
+
+            if (parent.Scene != scene)
+            {
+                throw new ArgumentException($"parent {parentId} is in {parent.Scene}, not in {scene}", nameof(parentId));
+            }
+        }
 
         private void EnsureNetworkScene(NetworkScene scene)
         {
@@ -979,7 +1059,7 @@ namespace Fomoxa.Networking.Objects
                     continue;
                 }
 
-                bool isScene = row.SceneObjectId != 0;
+                uint messageId = SpawnMessageIdOf(row);
                 ReadOnlySpan<byte> payload;
                 try
                 {
@@ -988,12 +1068,12 @@ namespace Fomoxa.Networking.Objects
                 catch (Exception thrown)
                 {
                     added.Clear();
-                    failedMessageId = isScene ? protocol.SceneSpawnCodec.MessageId : protocol.SpawnCodec.MessageId;
+                    failedMessageId = messageId;
                     exception = thrown;
                     return false;
                 }
 
-                session.EnqueueObjectMessage(peerId, isScene ? protocol.SceneSpawnCodec.MessageId : protocol.SpawnCodec.MessageId, payload);
+                session.EnqueueObjectMessage(peerId, messageId, payload);
                 observers[row.ObjectId].Add(peerId);
                 added.Add(new ObserverAddedArgs(row.ObjectId, peerId));
             }
@@ -1014,6 +1094,16 @@ namespace Fomoxa.Networking.Objects
             spawn.Scene = scene.Id;
             spawn.ParentId = parentId;
             SpawnTransform.Pack(data, spawn);
+        }
+
+        private void WriteNestedSpawn(uint objectId, uint parentId, ushort index, ulong ownerId)
+        {
+            SpawnData data = source(objectId);
+            nestedSpawn.ObjectId = objectId;
+            nestedSpawn.ParentId = parentId;
+            nestedSpawn.Index = index;
+            nestedSpawn.OwnerId = ownerId;
+            SpawnTransform.Pack(data, nestedSpawn);
         }
 
         private void WriteSceneSpawn(uint objectId, NetworkScene scene, ulong sceneObjectId, ulong ownerId, uint parentId)
@@ -1067,7 +1157,7 @@ namespace Fomoxa.Networking.Objects
             for (int index = ownedByLeavingPeer.Count - 1; index >= 0; index--)
             {
                 uint objectId = ownedByLeavingPeer[index];
-                if (!table.TryGet(objectId, out ObjectRow row) || row.OwnerId != args.PeerId)
+                if (!table.TryGet(objectId, out ObjectRow row) || row.OwnerId != args.PeerId || DespawnsWithLeavingAncestor(row, args.PeerId))
                 {
                     continue;
                 }
@@ -1088,6 +1178,27 @@ namespace Fomoxa.Networking.Objects
                     ChangeOwner(objectId, 0);
                 }
             }
+        }
+
+        private bool DespawnsWithLeavingAncestor(ObjectRow row, ulong peerId)
+        {
+            uint ancestorId = row.ParentId;
+            for (int depth = 0; ancestorId != 0 && depth <= table.Count; depth++)
+            {
+                if (!table.TryGet(ancestorId, out ObjectRow ancestor))
+                {
+                    return false;
+                }
+
+                if (ancestor.OwnerId == peerId && (DespawnWithOwner?.Invoke(ancestorId) ?? true))
+                {
+                    return true;
+                }
+
+                ancestorId = ancestor.ParentId;
+            }
+
+            return false;
         }
 
         private void RemoveFromEverySet(ulong peerId)
@@ -1127,6 +1238,7 @@ namespace Fomoxa.Networking.Objects
             {
                 table.Clear();
                 sceneObjectIds.Clear();
+                nestedSlots.Clear();
                 observers.Clear();
                 roundObjectIds.Clear();
                 roundTick = 0;

@@ -56,7 +56,42 @@ namespace Fomoxa.Networking.Standalone
                 built.Add(entity);
             }
 
+            AttachNested(file, built);
             return built;
+        }
+
+        private static void AttachNested(SceneFile file, List<StandaloneEntity> built)
+        {
+            var byId = new Dictionary<ulong, StandaloneEntity>(built.Count);
+            foreach (StandaloneEntity entity in built)
+            {
+                byId.Add(entity.SceneObjectId, entity);
+            }
+
+            for (int index = 0; index < built.Count; index++)
+            {
+                SceneFileObject sceneObject = file.Objects[index];
+                ulong parentId = sceneObject.ParentSceneObjectId;
+                if (parentId == 0)
+                {
+                    continue;
+                }
+
+                if (!byId.TryGetValue(parentId, out StandaloneEntity parent))
+                {
+                    throw Invalid(sceneObject, $"parent scene object 0x{parentId:X16} is not in the scene file");
+                }
+
+                for (StandaloneEntity ancestor = parent; ancestor != null; ancestor = ancestor.NestedParent)
+                {
+                    if (ancestor == built[index])
+                    {
+                        throw Invalid(sceneObject, "the scene object is its own ancestor");
+                    }
+                }
+
+                parent.AddNested(built[index], true);
+            }
         }
 
         private static List<ChildBodyDesc> ChildBodiesOf(SceneFileObject sceneObject)

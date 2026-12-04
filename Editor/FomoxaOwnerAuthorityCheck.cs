@@ -14,7 +14,7 @@ namespace Fomoxa.Unity.Editor
             NetworkTransform owned = null;
             foreach (NetworkTransform candidate in networkObject.GetComponentsInChildren<NetworkTransform>(true))
             {
-                if (candidate.OwnerAuthority)
+                if (candidate.OwnerAuthority && PrefabHash.IsOwnedBy(candidate, networkObject))
                 {
                     owned = candidate;
                     break;
@@ -28,7 +28,7 @@ namespace Fomoxa.Unity.Editor
 
             foreach (NetworkBehaviour behaviour in networkObject.GetComponentsInChildren<NetworkBehaviour>(true))
             {
-                if (behaviour != null && Predicts(behaviour.GetType()))
+                if (behaviour != null && PrefabHash.IsOwnedBy(behaviour, networkObject) && Predicts(behaviour.GetType()))
                 {
                     return $"the NetworkTransform on {PathOf(owned.transform, networkObject.transform)} lets the owner decide its transform, but {behaviour.GetType().FullName} predicts with [NetworkInput] or [NetworkReconcile]; turn off Owner Authority or move the prediction to another object";
                 }

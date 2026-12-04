@@ -46,6 +46,7 @@ namespace Fomoxa.Networking
                 RequireCodec<ObjectOwnerChange>(),
                 RequireCodec<ObjectSceneMove>(),
                 RequireCodec<ObjectParentChange>(),
+                RequireCodec<ObjectNestedSpawn>(),
                 registry.Channels);
             var stateProtocol = new StateProtocol(RequireCodec<StateDelta>(), RequireCodec<StateResync>(), RequireCodec<AnimatorState>(), CollectionProtocol.From(registry), registry.Channels);
             var transformProtocol = new TransformProtocol(RequireCodec<TransformFrame>(), RequireCodec<TransformSettle>(), RequireCodec<TransformAuthority>(), registry.Channels);

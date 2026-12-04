@@ -4,9 +4,9 @@
 // source: Runtime/Core/SystemModels/SceneFile.cs
 // model: SceneFile
 // codec: net
-// fingerprint: sha256:8deb75043bc97ec277e3521d073aa5c90be1cfd4754e17b3d78e79e3616fb671
+// fingerprint: sha256:b81959f8bf2113231984adf88d28bca55a1c8a8b6c8910bc8b04b04a7d5e6b7b
 // fomoxac-version: 0.2.3
-// generated-at: 2026-11-11T02:37:25Z
+// generated-at: 2026-12-04T07:41:11Z
 
 namespace BundleFixture
 {
@@ -34,7 +34,7 @@ public static class SceneFileNetCodec
 
     /// <summary>This message's wire-contract fingerprint - the same value
     /// <c>Handshake.cs</c> publishes, and the one a peer compares against.</summary>
-    public const ulong Fingerprint = 0x8DEB75043BC97EC2;
+    public const ulong Fingerprint = 0xB81959F8BF211323;
 
     /// <summary>Writes the <c>net</c> fields of <paramref name="value"/>, in declaration order.</summary>
     public static void Encode(Writer writer, Fomoxa.Networking.Messaging.SceneFile value)

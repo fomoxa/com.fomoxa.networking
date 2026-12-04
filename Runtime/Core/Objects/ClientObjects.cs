@@ -14,6 +14,7 @@ namespace Fomoxa.Networking.Objects
         private readonly IObjectSpawner spawner;
         private readonly ObjectTable table = new ObjectTable();
         private readonly HashSet<(NetworkScene, ulong)> sceneObjectIds = new HashSet<(NetworkScene, ulong)>();
+        private readonly HashSet<(uint, ushort)> nestedSlots = new HashSet<(uint, ushort)>();
         private readonly List<uint> clearing = new List<uint>();
         private LocalPeer localPeer = new LocalPeer();
         private ObjectSpawn spawn = new ObjectSpawn();
@@ -22,6 +23,7 @@ namespace Fomoxa.Networking.Objects
         private ObjectOwnerChange ownerChange = new ObjectOwnerChange();
         private ObjectSceneMove sceneMove = new ObjectSceneMove();
         private ObjectParentChange parentChange = new ObjectParentChange();
+        private ObjectNestedSpawn nestedSpawn = new ObjectNestedSpawn();
         private readonly HashSet<uint> cleared = new HashSet<uint>();
         private readonly SceneProtocol sceneProtocol;
         private readonly ISceneHost sceneHost;
@@ -59,6 +61,7 @@ namespace Fomoxa.Networking.Objects
             dispatcher.Register(protocol.OwnerChangeCodec.MessageId, OnOwnerChange);
             dispatcher.Register(protocol.SceneMoveCodec.MessageId, OnSceneMove);
             dispatcher.Register(protocol.ParentChangeCodec.MessageId, OnParentChange);
+            dispatcher.Register(protocol.NestedSpawnCodec.MessageId, OnNestedSpawn);
             if (sceneProtocol != null)
             {
                 dispatcher.Register(sceneProtocol.LoadCodec.MessageId, OnSceneLoad);
@@ -162,7 +165,36 @@ namespace Fomoxa.Networking.Objects
                 return;
             }
 
-            Spawn(spawn.ObjectId, spawn.PrefabId, 0, spawn.PrefabFingerprint, spawn.OwnerId, spawn.Mask, spawn.Values, spawn.States, spawn.Collections, scene, spawn.ParentId);
+            Spawn(spawn.ObjectId, spawn.PrefabId, 0, spawn.PrefabFingerprint, spawn.OwnerId, spawn.Mask, spawn.Values, spawn.States, spawn.Collections, scene, spawn.ParentId, false, 0);
+        }
+
+        private void OnNestedSpawn(ulong peerId, ReadOnlyMemory<byte> payload)
+        {
+            if (!TryDecode(protocol.NestedSpawnCodec, payload, ref nestedSpawn))
+            {
+                return;
+            }
+
+            uint parentId = nestedSpawn.ParentId;
+            if (parentId == 0)
+            {
+                Mismatch(ObjectMismatchKind.InvalidSpawn, nestedSpawn.ObjectId, 0, 0);
+                return;
+            }
+
+            if (!table.TryGet(parentId, out ObjectRow parent))
+            {
+                Mismatch(ObjectMismatchKind.UnknownObject, parentId, 0, 0);
+                return;
+            }
+
+            if (nestedSlots.Contains((parentId, nestedSpawn.Index)))
+            {
+                Mismatch(ObjectMismatchKind.DuplicateObject, nestedSpawn.ObjectId, 0, 0);
+                return;
+            }
+
+            Spawn(nestedSpawn.ObjectId, 0, 0, 0, nestedSpawn.OwnerId, nestedSpawn.Mask, nestedSpawn.Values, nestedSpawn.States, nestedSpawn.Collections, parent.Scene, parentId, true, nestedSpawn.Index);
         }
 
         private void OnSceneSpawn(ulong peerId, ReadOnlyMemory<byte> payload)
@@ -185,10 +217,10 @@ namespace Fomoxa.Networking.Objects
                 return;
             }
 
-            Spawn(sceneSpawn.ObjectId, 0, sceneSpawn.SceneObjectId, sceneSpawn.Fingerprint, sceneSpawn.OwnerId, sceneSpawn.Mask, sceneSpawn.Values, sceneSpawn.States, sceneSpawn.Collections, scene, sceneSpawn.ParentId);
+            Spawn(sceneSpawn.ObjectId, 0, sceneSpawn.SceneObjectId, sceneSpawn.Fingerprint, sceneSpawn.OwnerId, sceneSpawn.Mask, sceneSpawn.Values, sceneSpawn.States, sceneSpawn.Collections, scene, sceneSpawn.ParentId, sceneSpawn.ParentId != 0, 0);
         }
 
-        private void Spawn(uint objectId, uint prefabId, ulong sceneObjectId, uint fingerprint, ulong ownerId, byte mask, List<float> values, List<ReadOnlyMemory<byte>> states, List<ReadOnlyMemory<byte>> collections, NetworkScene scene, uint parentId)
+        private void Spawn(uint objectId, uint prefabId, ulong sceneObjectId, uint fingerprint, ulong ownerId, byte mask, List<float> values, List<ReadOnlyMemory<byte>> states, List<ReadOnlyMemory<byte>> collections, NetworkScene scene, uint parentId, bool isNested, ushort nestedIndex)
         {
             if (objectId == 0 || !SpawnTransform.TryUnpack(mask, values, out Vector3 position, out Quaternion rotation, out Vector3 scale))
             {
@@ -204,14 +236,14 @@ namespace Fomoxa.Networking.Objects
                     return;
                 }
 
-                if (sceneObjectId != 0 || parent.Scene != scene || parentId == objectId)
+                if (sceneObjectId != 0 && parent.SceneObjectId == 0 || parent.Scene != scene || parentId == objectId)
                 {
                     Mismatch(ObjectMismatchKind.InvalidSpawn, objectId, prefabId, sceneObjectId);
                     return;
                 }
             }
 
-            if ((sceneObjectId != 0 && sceneObjectIds.Contains((scene, sceneObjectId))) || !table.TryAdd(new ObjectRow(objectId, prefabId, sceneObjectId, ownerId, scene, parentId)))
+            if ((sceneObjectId != 0 && sceneObjectIds.Contains((scene, sceneObjectId))) || !table.TryAdd(new ObjectRow(objectId, prefabId, sceneObjectId, ownerId, scene, parentId, isNested, nestedIndex)))
             {
                 Mismatch(ObjectMismatchKind.DuplicateObject, objectId, prefabId, sceneObjectId);
                 return;
@@ -221,15 +253,19 @@ namespace Fomoxa.Networking.Objects
             {
                 sceneObjectIds.Add((scene, sceneObjectId));
             }
+            else if (isNested)
+            {
+                nestedSlots.Add((parentId, nestedIndex));
+            }
 
             SpawnResult result;
             try
             {
-                result = spawner.Spawn(new SpawnedObject(objectId, prefabId, sceneObjectId, fingerprint, ownerId, position, rotation, scale, states, scene, collections, parentId));
+                result = spawner.Spawn(new SpawnedObject(objectId, prefabId, sceneObjectId, fingerprint, ownerId, position, rotation, scale, states, scene, collections, parentId, isNested, nestedIndex));
             }
             catch
             {
-                Forget(objectId, scene, sceneObjectId);
+                Forget(objectId);
                 throw;
             }
 
@@ -238,7 +274,7 @@ namespace Fomoxa.Networking.Objects
                 return;
             }
 
-            Forget(objectId, scene, sceneObjectId);
+            Forget(objectId);
             Mismatch(KindOf(result), objectId, prefabId, sceneObjectId);
         }
 
@@ -280,7 +316,7 @@ namespace Fomoxa.Networking.Objects
             }
             finally
             {
-                Forget(objectId, row.Scene, row.SceneObjectId);
+                Forget(objectId);
             }
         }
 
@@ -307,11 +343,16 @@ namespace Fomoxa.Networking.Objects
                     return;
                 }
 
-                if (row.SceneObjectId != 0 || parent.Scene != row.Scene || table.IsInSubtree(parentId, objectId))
+                if (row.SceneObjectId != 0 || row.IsNested || parent.Scene != row.Scene || table.IsInSubtree(parentId, objectId))
                 {
                     Mismatch(ObjectMismatchKind.InvalidSpawn, objectId, row.PrefabId, row.SceneObjectId);
                     return;
                 }
+            }
+            else if (row.IsNested)
+            {
+                Mismatch(ObjectMismatchKind.InvalidSpawn, objectId, row.PrefabId, row.SceneObjectId);
+                return;
             }
 
             if (row.ParentId == parentId)
@@ -557,10 +598,19 @@ namespace Fomoxa.Networking.Objects
             }
         }
 
-        private void Forget(uint objectId, NetworkScene scene, ulong sceneObjectId)
+        private void Forget(uint objectId)
         {
+            if (!table.TryGet(objectId, out ObjectRow row))
+            {
+                return;
+            }
+
             table.Remove(objectId);
-            sceneObjectIds.Remove((scene, sceneObjectId));
+            sceneObjectIds.Remove((row.Scene, row.SceneObjectId));
+            if (row.IsNested && row.SceneObjectId == 0)
+            {
+                nestedSlots.Remove((row.ParentId, row.NestedIndex));
+            }
         }
 
         private void Mismatch(ObjectMismatchKind kind, uint objectId, uint prefabId, ulong sceneObjectId)
@@ -589,6 +639,7 @@ namespace Fomoxa.Networking.Objects
             cleared.Clear();
             table.Clear();
             sceneObjectIds.Clear();
+            nestedSlots.Clear();
             sceneSteps.Clear();
             LocalPeerId = 0;
             ServerTickRate = 0;

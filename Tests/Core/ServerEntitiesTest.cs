@@ -195,6 +195,18 @@ namespace Fomoxa.Networking.Tests
             public void Activate(INetworkEntity entity) => Calls.Add("activate");
 
             public void End(INetworkEntity entity, bool isSceneObject) => Calls.Add(isSceneObject ? "end scene object" : "end prefab");
+
+            public INetworkEntity NestedParentOf(INetworkEntity entity, out ushort index)
+            {
+                index = 0;
+                return null;
+            }
+
+            public void CollectNestedToSpawn(INetworkEntity entity, List<INetworkEntity> nested)
+            {
+            }
+
+            public void EndNested(INetworkEntity entity, bool alone) => Calls.Add(alone ? "end nested alone" : "end nested");
         }
 
         private sealed class FakeEntity : INetworkEntity

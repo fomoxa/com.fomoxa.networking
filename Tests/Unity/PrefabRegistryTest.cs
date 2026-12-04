@@ -73,8 +73,6 @@ namespace Fomoxa.Unity.Tests
         public void InvalidPrefabsThrow()
         {
             var registry = new PrefabRegistry();
-            NetworkObject nested = TestPrefabs.Create("Nested", 0xA2);
-            TestPrefabs.Create("Inner", 0xA3).transform.SetParent(nested.transform);
             NetworkObject child = TestPrefabs.Create("Child", 0xA4);
             child.transform.SetParent(new GameObject("Root").transform);
             NetworkObject crowded = TestPrefabs.Create("Crowded", 0xA5);
@@ -85,10 +83,41 @@ namespace Fomoxa.Unity.Tests
 
             Assert.Throws<ArgumentNullException>(() => registry.Register(null));
             Assert.Throws<ArgumentException>(() => registry.Register(TestPrefabs.Create("NoId", 0)));
-            StringAssert.Contains("nested", Assert.Throws<ArgumentException>(() => registry.Register(nested)).Message);
             StringAssert.Contains("root", Assert.Throws<ArgumentException>(() => registry.Register(child)).Message);
             StringAssert.Contains("257", Assert.Throws<ArgumentException>(() => registry.Register(crowded)).Message);
             Assert.AreEqual(0, registry.Count);
+        }
+
+        [Test]
+        public void ANestedPrefabRegistersWithAFingerprintOfItsWholeTree()
+        {
+            var registry = new PrefabRegistry();
+            NetworkObject plain = TestPrefabs.Create("Plain", 0xB1);
+            NetworkObject tank = TestPrefabs.Create("Tank", 0xB2);
+            var mount = new GameObject("Mount");
+            mount.transform.SetParent(tank.transform);
+            TestPrefabs.Create("Turret", 0).transform.SetParent(mount.transform);
+            NetworkObject deeper = TestPrefabs.Create("Deeper", 0xB3);
+            NetworkObject deeperMount = TestPrefabs.Create("Turret", 0);
+            deeperMount.transform.SetParent(deeper.transform);
+            TestPrefabs.Create("Gun", 0).transform.SetParent(deeperMount.transform);
+            NetworkObject crowded = TestPrefabs.Create("CrowdedTank", 0xB4);
+            NetworkObject crowdedTurret = TestPrefabs.Create("Turret", 0);
+            crowdedTurret.transform.SetParent(crowded.transform);
+            for (int index = 0; index < PrefabHash.MaxBehaviours; index++)
+            {
+                crowdedTurret.gameObject.AddComponent<SilentBehaviour>();
+            }
+
+            registry.Register(plain);
+            registry.Register(tank);
+            registry.Register(deeper);
+
+            string recording = typeof(RecordingBehaviour).FullName;
+            Assert.AreEqual(PrefabHash.Fnv1a(recording), registry.FingerprintOf(0xB1));
+            Assert.AreEqual(PrefabHash.Fnv1a(recording + "\n#1\n" + recording), registry.FingerprintOf(0xB2));
+            Assert.AreEqual(PrefabHash.Fnv1a(recording + "\n#1\n" + recording + "\n#2\n" + recording), registry.FingerprintOf(0xB3));
+            StringAssert.Contains("257", Assert.Throws<ArgumentException>(() => registry.Register(crowded)).Message);
         }
 
         [Test]

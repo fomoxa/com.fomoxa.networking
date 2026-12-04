@@ -93,10 +93,13 @@ namespace Fomoxa.Unity.Editor
                     continue;
                 }
 
-                string ownerError = FomoxaOwnerAuthorityCheck.Check(networkObject);
-                if (ownerError != null)
+                foreach (NetworkObject nested in networkObject.GetComponentsInChildren<NetworkObject>(true))
                 {
-                    errors.Add($"{path}: {ownerError}");
+                    string ownerError = FomoxaOwnerAuthorityCheck.Check(nested);
+                    if (ownerError != null)
+                    {
+                        errors.Add($"{path}: {ownerError}");
+                    }
                 }
 
                 if (!networkObject.ExplicitPrefabId)
@@ -104,7 +107,10 @@ namespace Fomoxa.Unity.Editor
                     AssignId(networkObject, PrefabIdOf(AssetDatabase.AssetPathToGUID(path)));
                 }
 
-                ClearSceneObjectId(networkObject);
+                foreach (NetworkObject nested in networkObject.GetComponentsInChildren<NetworkObject>(true))
+                {
+                    ClearSceneObjectId(nested);
+                }
 
                 uint prefabId = networkObject.PrefabId;
                 if (prefabId == 0)
@@ -258,7 +264,7 @@ namespace Fomoxa.Unity.Editor
             var serialized = new SerializedObject(networkObject);
             serialized.FindProperty("sceneObjectId").ulongValue = 0;
             serialized.ApplyModifiedPropertiesWithoutUndo();
-            PrefabUtility.SavePrefabAsset(networkObject.gameObject);
+            PrefabUtility.SavePrefabAsset(networkObject.transform.root.gameObject);
         }
 
         private static bool WriteIfChanged(string path, string content)

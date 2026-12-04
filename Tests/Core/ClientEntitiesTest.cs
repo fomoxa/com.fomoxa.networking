@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using BundleFixture;
 using Fomoxa.Net;
@@ -128,6 +129,83 @@ namespace Fomoxa.Networking.Tests
             Assert.IsTrue(world.ClientObjects.TryGet(objectId, out _));
             Assert.AreEqual(1, world.Warnings.Count);
             CollectionAssert.IsEmpty(world.Backend.Ended);
+        }
+
+        [Test]
+        public void SpawningARootSpawnsItsActiveNestedObjectsWithItsOwnerAndTheClientPlacesThem()
+        {
+            var world = new World();
+            world.Backend.NestedCount = 2;
+            FakeEntity root = world.Served(new RecordingBehaviour("root", world.ServerCalls));
+            FakeEntity active = world.Served(new RecordingBehaviour("active", world.ServerCalls));
+            FakeEntity inactive = world.Served(new RecordingBehaviour("inactive", world.ServerCalls));
+            world.ServerBackend.NestedParents[active] = (root, 0);
+            world.ServerBackend.NestedParents[inactive] = (root, 1);
+            world.ServerBackend.ActiveNested[root] = new List<INetworkEntity> { active };
+            ulong peerId = world.ClientObjects.LocalPeerId;
+
+            Assert.Throws<ArgumentException>(() => world.Server.Spawn(inactive, 0));
+
+            world.Server.Spawn(root, peerId);
+            world.Run(10);
+
+            Assert.IsNotNull(active.Record);
+            Assert.IsNull(inactive.Record);
+            Assert.IsTrue(world.ServerObjects.TryGet(active.Record.ObjectId, out ObjectRow row));
+            Assert.AreEqual(peerId, row.OwnerId);
+            Assert.AreEqual(root.Record.ObjectId, row.ParentId);
+            Assert.IsTrue(row.IsNested);
+            Assert.AreEqual(1, world.Backend.Created.Count);
+            Assert.AreEqual(1, world.Backend.Placed.Count);
+            Assert.AreSame(world.Backend.Created[0], world.Backend.Placed[0].Parent);
+            Assert.AreEqual(0, world.Backend.Placed[0].Index);
+            Assert.IsTrue(world.Backend.Placed[0].Entity.Record.IsOwner);
+
+            world.Server.Spawn(inactive, 0);
+            world.Run(10);
+
+            Assert.AreEqual(2, world.Backend.Placed.Count);
+            Assert.AreEqual(1, world.Backend.Placed[1].Index);
+            Assert.IsFalse(world.Backend.Placed[1].Entity.Record.IsOwner);
+            Assert.AreEqual(1, world.Backend.Created.Count);
+        }
+
+        [Test]
+        public void ANestedObjectDespawnsAloneOrWithItsRootAndAPlaceTheClientLacksIsRefused()
+        {
+            var world = new World();
+            world.Backend.NestedCount = 1;
+            FakeEntity root = world.Served(new RecordingBehaviour("root", world.ServerCalls));
+            FakeEntity nested = world.Served(new RecordingBehaviour("nested", world.ServerCalls));
+            world.ServerBackend.NestedParents[nested] = (root, 0);
+            world.ServerBackend.ActiveNested[root] = new List<INetworkEntity> { nested };
+            world.Server.Spawn(root, 0);
+            world.Run(10);
+
+            Assert.IsTrue(world.Server.Despawn(nested));
+            world.Run(10);
+            world.Server.Spawn(nested, 0);
+            world.Run(10);
+            world.Server.Despawn(root);
+            world.Run(10);
+
+            Assert.AreEqual(2, world.ServerBackend.EndedNested.Count);
+            Assert.AreSame(nested, world.ServerBackend.EndedNested[0].Entity);
+            Assert.IsTrue(world.ServerBackend.EndedNested[0].Alone);
+            Assert.IsFalse(world.ServerBackend.EndedNested[1].Alone);
+            CollectionAssert.AreEqual(new[] { "nested stop server", "nested stop server", "root stop server" }, world.ServerCalls);
+            Assert.AreEqual(3, world.Backend.Ended.Count);
+            Assert.AreSame(world.Backend.Placed[1].Entity, world.Backend.Ended[1]);
+            Assert.AreSame(world.Backend.Created[0], world.Backend.Ended[2]);
+
+            var mismatches = new List<ObjectMismatchArgs>();
+            world.ClientObjects.OnObjectMismatch += mismatches.Add;
+            world.Backend.NestedCount = 0;
+            world.Server.Spawn(root, 0);
+            world.Run(10);
+
+            Assert.AreEqual(ObjectMismatchKind.InvalidSpawn, mismatches.Single().Kind);
+            Assert.AreEqual(nested.Record.ObjectId, mismatches.Single().ObjectId);
         }
 
         [Test]
@@ -355,6 +433,34 @@ namespace Fomoxa.Networking.Tests
             public void End(INetworkEntity entity, bool isSceneObject)
             {
             }
+
+            public Dictionary<INetworkEntity, (INetworkEntity Parent, ushort Index)> NestedParents { get; } = new Dictionary<INetworkEntity, (INetworkEntity, ushort)>();
+
+            public Dictionary<INetworkEntity, List<INetworkEntity>> ActiveNested { get; } = new Dictionary<INetworkEntity, List<INetworkEntity>>();
+
+            public List<(INetworkEntity Entity, bool Alone)> EndedNested { get; } = new List<(INetworkEntity, bool)>();
+
+            public INetworkEntity NestedParentOf(INetworkEntity entity, out ushort index)
+            {
+                if (NestedParents.TryGetValue(entity, out (INetworkEntity Parent, ushort Index) found))
+                {
+                    index = found.Index;
+                    return found.Parent;
+                }
+
+                index = 0;
+                return null;
+            }
+
+            public void CollectNestedToSpawn(INetworkEntity entity, List<INetworkEntity> nested)
+            {
+                if (ActiveNested.TryGetValue(entity, out List<INetworkEntity> found))
+                {
+                    nested.AddRange(found);
+                }
+            }
+
+            public void EndNested(INetworkEntity entity, bool alone) => EndedNested.Add((entity, alone));
         }
 
         internal sealed class FakeClientBackend : IClientEntityBackend
@@ -389,10 +495,28 @@ namespace Fomoxa.Networking.Tests
                 return entity;
             }
 
-            public SpawnResult PlaceSceneObject(in SpawnedObject spawned, out INetworkEntity entity)
+            public SpawnResult PlaceSceneObject(in SpawnedObject spawned, INetworkEntity parent, out INetworkEntity entity)
             {
                 entity = null;
                 return SpawnResult.UnknownSceneObject;
+            }
+
+            public int NestedCount { get; set; }
+
+            public List<(FakeEntity Entity, INetworkEntity Parent, ushort Index)> Placed { get; } = new List<(FakeEntity, INetworkEntity, ushort)>();
+
+            public SpawnResult PlaceNested(in SpawnedObject spawned, INetworkEntity parent, out INetworkEntity entity)
+            {
+                if (spawned.NestedIndex >= NestedCount)
+                {
+                    entity = null;
+                    return SpawnResult.InvalidSpawn;
+                }
+
+                var placed = new FakeEntity(0, CreateBehaviour?.Invoke() ?? new RecordingBehaviour("nested", calls));
+                Placed.Add((placed, parent, spawned.NestedIndex));
+                entity = placed;
+                return SpawnResult.Spawned;
             }
 
             public void End(INetworkEntity entity) => Ended.Add((FakeEntity)entity);

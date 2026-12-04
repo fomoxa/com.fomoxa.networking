@@ -86,15 +86,18 @@ namespace Fomoxa.Networking.Standalone
         public void PrepareSpawn(INetworkEntity entity)
         {
             var standalone = (StandaloneEntity)entity;
+            if (standalone.NestedParent != null)
+            {
+                parented.Add(standalone);
+            }
+
             if (physics != null)
             {
                 standalone.AttachBodies(physics);
             }
         }
 
-        public void Activate(INetworkEntity entity)
-        {
-        }
+        public void Activate(INetworkEntity entity) => ((StandaloneEntity)entity).Active = true;
 
         public void End(INetworkEntity entity, bool isSceneObject)
         {
@@ -107,6 +110,39 @@ namespace Fomoxa.Networking.Standalone
             if (physics != null)
             {
                 ((StandaloneEntity)entity).DetachBodies(physics);
+            }
+        }
+
+        public INetworkEntity NestedParentOf(INetworkEntity entity, out ushort index)
+        {
+            var standalone = (StandaloneEntity)entity;
+            index = standalone.NestedIndex;
+            return standalone.NestedParent;
+        }
+
+        public void CollectNestedToSpawn(INetworkEntity entity, List<INetworkEntity> nested)
+        {
+            foreach (StandaloneEntity child in ((StandaloneEntity)entity).Nested)
+            {
+                if (child.Active)
+                {
+                    nested.Add(child);
+                }
+            }
+        }
+
+        public void EndNested(INetworkEntity entity, bool alone)
+        {
+            var standalone = (StandaloneEntity)entity;
+            parented.Remove(standalone);
+            if (alone)
+            {
+                standalone.Active = false;
+            }
+
+            if (physics != null)
+            {
+                standalone.DetachBodies(physics);
             }
         }
     }

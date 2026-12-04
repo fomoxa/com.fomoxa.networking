@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 
@@ -30,47 +31,78 @@ namespace Fomoxa.Unity
                 return false;
             }
 
-            return TryDescribeHierarchy(prefab, out fingerprint, out error);
+            var lines = new List<string>();
+            foreach (NetworkObject networkObject in prefab.GetComponentsInChildren<NetworkObject>(true))
+            {
+                int depth = DepthBelow(networkObject, prefab);
+                if (depth > 0)
+                {
+                    lines.Add("#" + depth);
+                }
+
+                if (!TryAddOwnTypes(networkObject, lines, out error))
+                {
+                    return false;
+                }
+            }
+
+            fingerprint = Fnv1a(string.Join("\n", lines));
+            error = null;
+            return true;
         }
 
         public static bool TryDescribeSceneObject(NetworkObject sceneObject, out uint fingerprint, out string error)
         {
-            Transform parent = sceneObject.transform.parent;
-            if (parent != null && parent.GetComponentInParent<NetworkObject>(true) != null)
+            fingerprint = 0;
+            var lines = new List<string>();
+            if (!TryAddOwnTypes(sceneObject, lines, out error))
             {
-                fingerprint = 0;
-                error = "the scene object is inside another NetworkObject; nested NetworkObjects are not supported";
                 return false;
             }
 
-            return TryDescribeHierarchy(sceneObject, out fingerprint, out error);
+            fingerprint = Fnv1a(string.Join("\n", lines));
+            return true;
         }
 
-        private static bool TryDescribeHierarchy(NetworkObject networkObject, out uint fingerprint, out string error)
+        internal static bool IsOwnedBy(Component component, NetworkObject networkObject) =>
+            component.GetComponentInParent<NetworkObject>(true) == networkObject;
+
+        private static bool TryAddOwnTypes(NetworkObject networkObject, List<string> lines, out string error)
         {
-            fingerprint = 0;
-            if (networkObject.GetComponentsInChildren<NetworkObject>(true).Length > 1)
+            int count = 0;
+            foreach (NetworkBehaviour behaviour in networkObject.GetComponentsInChildren<NetworkBehaviour>(true))
             {
-                error = "the object has a nested NetworkObject; nested NetworkObjects are not supported";
+                if (!IsOwnedBy(behaviour, networkObject))
+                {
+                    continue;
+                }
+
+                lines.Add(behaviour.GetType().FullName);
+                count++;
+            }
+
+            if (count > MaxBehaviours)
+            {
+                error = $"{count} NetworkBehaviours on {networkObject.name} exceed the limit of {MaxBehaviours}";
                 return false;
             }
 
-            NetworkBehaviour[] behaviours = networkObject.GetComponentsInChildren<NetworkBehaviour>(true);
-            if (behaviours.Length > MaxBehaviours)
-            {
-                error = $"{behaviours.Length} NetworkBehaviours exceed the limit of {MaxBehaviours}";
-                return false;
-            }
-
-            var typeNames = new string[behaviours.Length];
-            for (int index = 0; index < behaviours.Length; index++)
-            {
-                typeNames[index] = behaviours[index].GetType().FullName;
-            }
-
-            fingerprint = Fnv1a(string.Join("\n", typeNames));
             error = null;
             return true;
+        }
+
+        private static int DepthBelow(NetworkObject networkObject, NetworkObject root)
+        {
+            int depth = 0;
+            for (Transform current = networkObject.transform; current != root.transform; current = current.parent)
+            {
+                if (current.parent != null && current.parent.GetComponent<NetworkObject>() != null)
+                {
+                    depth++;
+                }
+            }
+
+            return depth;
         }
     }
 }

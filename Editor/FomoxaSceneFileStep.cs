@@ -267,7 +267,7 @@ namespace Fomoxa.Unity.Editor
             Quaternion inverse = Quaternion.Inverse(space.rotation);
             foreach (Rigidbody rigidbody in root.GetComponentsInChildren<Rigidbody>(true))
             {
-                if (rigidbody.gameObject == root || !ActiveInTree(rigidbody.transform, space) || !BodyDescriptions.TryDescribe(rigidbody.gameObject, out BodyDesc body))
+                if (rigidbody.gameObject == root || !PrefabHash.IsOwnedBy(rigidbody, networkObject) || !ActiveInTree(rigidbody.transform, space) || !BodyDescriptions.TryDescribe(rigidbody.gameObject, out BodyDesc body))
                 {
                     continue;
                 }
@@ -291,7 +291,7 @@ namespace Fomoxa.Unity.Editor
             var sources = new List<Collider2D>();
             foreach (Rigidbody2D rigidbody in root.GetComponentsInChildren<Rigidbody2D>(true))
             {
-                if (rigidbody.gameObject == root || !rigidbody.simulated || !ActiveInTree(rigidbody.transform, space) || !BodyDescriptions.TryDescribe2D(rigidbody.gameObject, out BodyDesc2D body, sources))
+                if (rigidbody.gameObject == root || !PrefabHash.IsOwnedBy(rigidbody, networkObject) || !rigidbody.simulated || !ActiveInTree(rigidbody.transform, space) || !BodyDescriptions.TryDescribe2D(rigidbody.gameObject, out BodyDesc2D body, sources))
                 {
                     continue;
                 }
@@ -334,11 +334,14 @@ namespace Fomoxa.Unity.Editor
                 }
 
                 Transform transform = networkObject.transform;
+                Transform parentTransform = transform.parent;
+                NetworkObject parent = parentTransform != null ? parentTransform.GetComponentInParent<NetworkObject>(true) : null;
                 var entry = new SceneFileObject
                 {
                     SceneObjectId = networkObject.SceneObjectId,
                     Fingerprint = fingerprint,
                     Pose = PoseOf(transform),
+                    ParentSceneObjectId = parent != null ? parent.SceneObjectId : 0,
                 };
                 var children = new List<GameObject>();
                 var children2D = new List<GameObject>();
@@ -366,6 +369,11 @@ namespace Fomoxa.Unity.Editor
 
                 foreach (NetworkBehaviour behaviour in networkObject.GetComponentsInChildren<NetworkBehaviour>(true))
                 {
+                    if (!PrefabHash.IsOwnedBy(behaviour, networkObject))
+                    {
+                        continue;
+                    }
+
                     entry.BehaviourTypes.Add(behaviour.GetType().FullName);
                     entry.BehaviourBodies.Add(children.IndexOf(behaviour.gameObject));
                     entry.BehaviourBodies2D.Add(children2D.IndexOf(behaviour.gameObject));

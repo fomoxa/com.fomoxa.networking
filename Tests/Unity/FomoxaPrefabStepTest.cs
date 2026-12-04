@@ -91,7 +91,7 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
-        public void AssignAndValidateReportsEveryInvalidPrefab()
+        public void AssignAndValidateReportsEveryInvalidPrefabAndAcceptsANestedOne()
         {
             string firstPath = Save(TestPrefabs.Create("First", 0x77, true), "First");
             string secondPath = Save(TestPrefabs.Create("Second", 0x77, true), "Second");
@@ -106,11 +106,10 @@ namespace Fomoxa.Unity.Tests
 
             List<string> errors = FomoxaPrefabStep.AssignAndValidate(new[] { Folder }, valid);
 
-            Assert.AreEqual(new[] { firstPath }, valid.Select(prefab => prefab.Path).ToArray());
-            Assert.AreEqual(4, errors.Count);
+            Assert.AreEqual(new[] { firstPath, nestedPath }, valid.Select(prefab => prefab.Path).ToArray());
+            Assert.AreEqual(3, errors.Count);
             Assert.IsTrue(errors.Any(error => error.StartsWith(secondPath) && error.Contains("0x00000077") && error.Contains(firstPath)));
             Assert.IsTrue(errors.Any(error => error.StartsWith(zeroPath) && error.Contains("prefab id is 0")));
-            Assert.IsTrue(errors.Any(error => error.StartsWith(nestedPath) && error.Contains("nested")));
             Assert.IsTrue(errors.Any(error => error.StartsWith(offRootPath) && error.Contains("root")));
         }
 

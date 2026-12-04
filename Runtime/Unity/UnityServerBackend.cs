@@ -147,7 +147,12 @@ namespace Fomoxa.Unity
             networkObject.CollectBehaviours();
         }
 
-        public void Activate(INetworkEntity entity) => ((NetworkObject)entity).gameObject.SetActive(true);
+        public void Activate(INetworkEntity entity)
+        {
+            var networkObject = (NetworkObject)entity;
+            networkObject.DespawnedAlone = false;
+            networkObject.gameObject.SetActive(true);
+        }
 
         public void End(INetworkEntity entity, bool isSceneObject)
         {
@@ -158,13 +163,44 @@ namespace Fomoxa.Unity
                 return;
             }
 
-            if (prefabs.TryGet(networkObject.PrefabId, out PrefabEntry entry) && entry.Pooled)
+            if (prefabs.TryGet(networkObject.PrefabId, out PrefabEntry entry) && entry.Pooled && !networkObject.LostNested())
             {
                 prefabs.ServerPool.Put(entry, networkObject);
                 return;
             }
 
             networkObject.DestroyGameObject();
+        }
+
+        public INetworkEntity NestedParentOf(INetworkEntity entity, out ushort index)
+        {
+            var networkObject = (NetworkObject)entity;
+            NetworkObject parent = networkObject.NestedParent;
+            index = parent != null ? networkObject.NestedIndex : (ushort)0;
+            return parent;
+        }
+
+        public void CollectNestedToSpawn(INetworkEntity entity, List<INetworkEntity> nested)
+        {
+            foreach (NetworkObject child in ((NetworkObject)entity).NestedChildren)
+            {
+                if (child != null && child.gameObject.activeSelf)
+                {
+                    nested.Add(child);
+                }
+            }
+        }
+
+        public void EndNested(INetworkEntity entity, bool alone)
+        {
+            if (!alone)
+            {
+                return;
+            }
+
+            var networkObject = (NetworkObject)entity;
+            networkObject.DespawnedAlone = true;
+            networkObject.gameObject.SetActive(false);
         }
     }
 

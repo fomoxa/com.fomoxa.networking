@@ -72,7 +72,7 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
-        public void ValidateReportsMissingRepeatedAndNestedIds()
+        public void ValidateReportsMissingAndRepeatedIdsAndAcceptsNestedSceneObjects()
         {
             TestPrefabs.CreateSceneObject("Door", 7);
             TestPrefabs.CreateSceneObject("Copy", 7);
@@ -82,11 +82,9 @@ namespace Fomoxa.Unity.Tests
 
             List<string> errors = FomoxaSceneObjectIds.Validate(SceneManager.GetActiveScene());
 
-            Assert.AreEqual(4, errors.Count);
+            Assert.AreEqual(2, errors.Count);
             Assert.IsTrue(errors.Exists(error => error.Contains("Copy has the scene object id of Door")));
             Assert.IsTrue(errors.Exists(error => error.Contains("Missing has no scene object id")));
-            Assert.IsTrue(errors.Exists(error => error.Contains("Outer:") && error.Contains("nested")));
-            Assert.IsTrue(errors.Exists(error => error.Contains("Outer/Inner:") && error.Contains("nested")));
         }
 
         [Test]

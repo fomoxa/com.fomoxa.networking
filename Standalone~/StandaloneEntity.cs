@@ -30,6 +30,7 @@ namespace Fomoxa.Networking.Standalone
         private bool attached;
         private readonly bool signalsPose;
         private StandaloneEntity parent;
+        private readonly List<StandaloneEntity> nested = new List<StandaloneEntity>();
         private Vector3 placedPosition;
         private Quaternion placedRotation = Quaternion.Identity;
 
@@ -81,6 +82,14 @@ namespace Fomoxa.Networking.Standalone
         public IReadOnlyList<PhysicsBody2D> Bodies2D => bodies2D;
 
         public StandaloneEntity Parent => parent;
+
+        public IReadOnlyList<StandaloneEntity> Nested => nested;
+
+        public bool Active { get; set; } = true;
+
+        internal StandaloneEntity NestedParent { get; private set; }
+
+        internal ushort NestedIndex { get; private set; }
 
         public Vector3 LocalPosition
         {
@@ -230,6 +239,36 @@ namespace Fomoxa.Networking.Standalone
         internal uint SceneFingerprint { get; }
 
         private Vector3 LossyScale => parent == null ? Scale : parent.LossyScale * Scale;
+
+        public void AddNested(StandaloneEntity child) => AddNested(child, false);
+
+        internal void AddNested(StandaloneEntity child, bool worldPositionStays)
+        {
+            if (child == null)
+            {
+                throw new ArgumentNullException(nameof(child));
+            }
+
+            if (Record != null || child.Record != null)
+            {
+                throw new InvalidOperationException("nested entities are added while the factory builds the entity, before it is spawned");
+            }
+
+            if (child.NestedParent != null || child.parent != null)
+            {
+                throw new ArgumentException($"{child.GetType().FullName} already has a parent", nameof(child));
+            }
+
+            if (nested.Count > ushort.MaxValue)
+            {
+                throw new InvalidOperationException($"an entity has at most {ushort.MaxValue + 1} nested entities");
+            }
+
+            child.SetParent(this, worldPositionStays);
+            child.NestedParent = this;
+            child.NestedIndex = (ushort)nested.Count;
+            nested.Add(child);
+        }
 
         public void SetParent(StandaloneEntity newParent, bool worldPositionStays = true)
         {

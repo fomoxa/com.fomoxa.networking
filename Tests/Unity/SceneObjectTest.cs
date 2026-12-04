@@ -97,6 +97,28 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void ASceneObjectUnderAScaledPlainParentKeepsItsLocalScaleOnTheClient()
+        {
+            NetworkObject serverDoor = SceneObject(serverScene, "ServerDoor", DoorId);
+            NetworkObject clientDoor = SceneObject(clientScene, "ClientDoor", DoorId);
+            foreach (NetworkObject door in new[] { serverDoor, clientDoor })
+            {
+                var holder = new GameObject("Holder");
+                created.Add(holder);
+                holder.transform.localScale = new Vector3(2, 2, 2);
+                door.transform.SetParent(holder.transform, false);
+            }
+
+            serverDoor.transform.localPosition = new Vector3(1, 0, 0);
+            server.ServerManager.StartConnection(1);
+
+            Connect();
+
+            Assert.AreEqual(Vector3.one, clientDoor.transform.localScale);
+            Assert.AreEqual(new Vector3(2, 0, 0), clientDoor.transform.position);
+        }
+
+        [Test]
         public void DespawnDisablesTheSceneObjectOnBothSidesAndItSpawnsAgain()
         {
             NetworkObject serverDoor = SceneObject(serverScene, "ServerDoor", DoorId);
@@ -235,19 +257,62 @@ namespace Fomoxa.Unity.Tests
         [Test]
         public void InvalidSceneObjectIsLoggedAndTheOthersStillSpawn()
         {
-            NetworkObject outer = SceneObject(serverScene, "Outer", CrateId);
-            NetworkObject inner = SceneObject(serverScene, "Inner", CrateId + 1);
-            inner.transform.SetParent(outer.transform);
+            NetworkObject crowded = SceneObject(serverScene, "Crowded", CrateId);
+            for (int index = 0; index < PrefabHash.MaxBehaviours; index++)
+            {
+                crowded.gameObject.AddComponent<RecordingBehaviour>();
+            }
+
             NetworkObject door = SceneObject(serverScene, "Door", DoorId);
 
-            LogAssert.Expect(LogType.Exception, new Regex("nested"));
-            LogAssert.Expect(LogType.Exception, new Regex("nested"));
+            LogAssert.Expect(LogType.Exception, new Regex("exceed the limit"));
             server.ServerManager.StartConnection(1);
 
-            Assert.IsFalse(outer.IsSpawned);
-            Assert.IsFalse(inner.IsSpawned);
+            Assert.IsFalse(crowded.IsSpawned);
             Assert.IsTrue(door.IsSpawned);
             Assert.AreEqual(ServerState.Started, server.ServerManager.State);
+        }
+
+        [Test]
+        public void ANestedSceneObjectSpawnsAfterItsParentOnBothSidesAndStaysOnWhenItsParentDespawns()
+        {
+            NetworkObject inner = SceneObject(serverScene, "Inner", CrateId);
+            NetworkObject outer = SceneObject(serverScene, "Outer", DoorId);
+            inner.transform.SetParent(outer.transform);
+            inner.transform.localPosition = new Vector3(1, 0, 0);
+            NetworkObject clientInner = SceneObject(clientScene, "ClientInner", CrateId);
+            NetworkObject clientOuter = SceneObject(clientScene, "ClientOuter", DoorId);
+            clientInner.transform.SetParent(clientOuter.transform);
+            NetworkObject clientStray = SceneObject(clientScene, "ClientStray", DoorId + 7);
+            server.ServerManager.StartConnection(1);
+            outer.transform.position = new Vector3(5, 0, 0);
+
+            Connect();
+
+            Assert.AreEqual(1u, outer.ObjectId);
+            Assert.AreEqual(2u, inner.ObjectId);
+            Assert.IsTrue(server.ServerManager.Objects.TryGet(inner.ObjectId, out ObjectRow row));
+            Assert.AreEqual(outer.ObjectId, row.ParentId);
+            Assert.AreSame(clientInner, client.ClientManager.Spawned[inner.ObjectId]);
+            Assert.AreSame(clientOuter.transform, clientInner.transform.parent);
+            Assert.AreEqual(new Vector3(6, 0, 0), clientInner.transform.position);
+            Assert.IsFalse(clientStray.IsSpawned);
+            Assert.AreEqual(new[] { "1 StartServer", "2 StartServer", "1 StartClient", "2 StartClient" }, RecordingBehaviour.Log);
+            Assert.Throws<ArgumentException>(() => server.ServerManager.SetParent(inner, null));
+
+            Assert.IsTrue(server.ServerManager.Despawn(outer));
+            RunFrames(3);
+
+            Assert.IsFalse(outer.gameObject.activeSelf);
+            Assert.IsTrue(inner.gameObject.activeSelf);
+            Assert.IsFalse(inner.IsSpawned);
+
+            server.ServerManager.Spawn(outer);
+            RunFrames(3);
+
+            Assert.IsTrue(inner.IsSpawned);
+            Assert.IsTrue(clientInner.IsSpawned);
+            Assert.AreEqual(ConnectionState.Started, client.ClientManager.State);
         }
 
         [Test]

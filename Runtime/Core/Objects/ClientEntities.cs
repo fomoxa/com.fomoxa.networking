@@ -93,7 +93,8 @@ namespace Fomoxa.Networking.Objects
         public SpawnResult Spawn(in SpawnedObject spawnedObject)
         {
             bool isSceneObject = spawnedObject.SceneObjectId != 0;
-            if (!isSceneObject)
+            bool isNested = spawnedObject.IsNested && !isSceneObject;
+            if (!isSceneObject && !isNested)
             {
                 SpawnResult checkedPrefab = backend.CheckPrefab(spawnedObject);
                 if (checkedPrefab != SpawnResult.Spawned)
@@ -126,9 +127,23 @@ namespace Fomoxa.Networking.Objects
             }
             else
             {
+                INetworkEntity parentEntity = spawnedObject.ParentId != 0 && spawned.TryGetValue(spawnedObject.ParentId, out EntityRecord parentRecord) ? parentRecord.Representation : null;
+                if (spawnedObject.ParentId != 0 && parentEntity == null && (isSceneObject || isNested))
+                {
+                    return SpawnResult.InvalidSpawn;
+                }
+
                 if (isSceneObject)
                 {
-                    SpawnResult placed = backend.PlaceSceneObject(spawnedObject, out entity);
+                    SpawnResult placed = backend.PlaceSceneObject(spawnedObject, parentEntity, out entity);
+                    if (placed != SpawnResult.Spawned)
+                    {
+                        return placed;
+                    }
+                }
+                else if (isNested)
+                {
+                    SpawnResult placed = backend.PlaceNested(spawnedObject, parentEntity, out entity);
                     if (placed != SpawnResult.Spawned)
                     {
                         return placed;

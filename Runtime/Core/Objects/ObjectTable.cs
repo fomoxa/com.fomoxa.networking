@@ -21,6 +21,11 @@ namespace Fomoxa.Networking.Objects
         }
 
         public ObjectRow(uint objectId, uint prefabId, ulong sceneObjectId, ulong ownerId, NetworkScene scene, uint parentId)
+            : this(objectId, prefabId, sceneObjectId, ownerId, scene, parentId, false, 0)
+        {
+        }
+
+        public ObjectRow(uint objectId, uint prefabId, ulong sceneObjectId, ulong ownerId, NetworkScene scene, uint parentId, bool isNested, ushort nestedIndex)
         {
             ObjectId = objectId;
             PrefabId = prefabId;
@@ -28,6 +33,8 @@ namespace Fomoxa.Networking.Objects
             OwnerId = ownerId;
             Scene = scene;
             ParentId = parentId;
+            IsNested = isNested;
+            NestedIndex = nestedIndex;
         }
 
         public uint ObjectId { get; }
@@ -41,6 +48,13 @@ namespace Fomoxa.Networking.Objects
         public NetworkScene Scene { get; }
 
         public uint ParentId { get; }
+
+        public bool IsNested { get; }
+
+        public ushort NestedIndex { get; }
+
+        internal ObjectRow With(ulong ownerId, NetworkScene scene, uint parentId) =>
+            new ObjectRow(ObjectId, PrefabId, SceneObjectId, ownerId, scene, parentId, IsNested, NestedIndex);
     }
 
     public sealed class ObjectTable
@@ -117,7 +131,7 @@ namespace Fomoxa.Networking.Objects
             }
 
             RemoveChild(previousParentId, objectId);
-            node.Value = new ObjectRow(row.ObjectId, row.PrefabId, row.SceneObjectId, row.OwnerId, row.Scene, parentId);
+            node.Value = row.With(row.OwnerId, row.Scene, parentId);
             AddChild(parentId, objectId);
             return true;
         }
@@ -148,7 +162,7 @@ namespace Fomoxa.Networking.Objects
 
             ObjectRow row = node.Value;
             previousOwnerId = row.OwnerId;
-            node.Value = new ObjectRow(row.ObjectId, row.PrefabId, row.SceneObjectId, ownerId, row.Scene, row.ParentId);
+            node.Value = row.With(ownerId, row.Scene, row.ParentId);
             return true;
         }
 
@@ -162,7 +176,7 @@ namespace Fomoxa.Networking.Objects
 
             ObjectRow row = node.Value;
             previousScene = row.Scene;
-            node.Value = new ObjectRow(row.ObjectId, row.PrefabId, row.SceneObjectId, row.OwnerId, scene, row.ParentId);
+            node.Value = row.With(row.OwnerId, scene, row.ParentId);
             return true;
         }
 

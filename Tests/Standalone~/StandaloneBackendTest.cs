@@ -25,6 +25,8 @@ namespace Fomoxa.Networking.Standalone.Tests
         private const ulong SecondDoorId = ((ulong)ArenaSceneId << 32) | 12;
         private const uint DoorFingerprint = 0x0000_D002;
         private const string CounterType = "Game.Counter";
+        private const uint TankPrefabId = 0x0000_0502;
+        private const uint TankFingerprint = 0x0000_7A4C;
         private const double FrameSeconds = 1.0 / 30;
 
         private FomoxaRegistry registry;
@@ -876,6 +878,84 @@ namespace Fomoxa.Networking.Standalone.Tests
 
             Assert.AreEqual(new Vector3(22, 0, 0), child.Position);
             Assert.AreEqual(received, onClient[1].Received.Count);
+        }
+
+        [Test]
+        public void ANestedEntitySpawnsWithItsRootAndTheConsoleClientTakesItFromTheRootTree()
+        {
+            serverPrefabs.Register(TankPrefabId, TankFingerprint, Tank);
+            clientPrefabs.Register(TankPrefabId, TankFingerprint, Tank);
+            Connect();
+            StandaloneEntity tank = Tank();
+            tank.Position = new Vector3(10, 0, 0);
+            tank.Nested[1].Active = false;
+
+            server.ServerManager.Spawn(tank);
+            Run(5);
+
+            Assert.IsNull(tank.Nested[1].Record);
+            var tankOnClient = (StandaloneEntity)client.ClientManager.Spawned[tank.Record.ObjectId];
+            var turretOnClient = (StandaloneEntity)client.ClientManager.Spawned[tank.Nested[0].Record.ObjectId];
+            Assert.AreSame(tankOnClient.Nested[0], turretOnClient);
+            Assert.AreSame(tankOnClient, turretOnClient.Parent);
+            Assert.IsTrue(turretOnClient.Active);
+            Assert.IsFalse(tankOnClient.Nested[1].Active);
+            Assert.AreEqual(new Vector3(11, 0, 0), turretOnClient.Position);
+            Assert.AreEqual(new Vector3(1, 0, 0), turretOnClient.LocalPosition);
+
+            server.ServerManager.Spawn(tank.Nested[1]);
+            Run(5);
+
+            Assert.IsTrue(tank.Nested[1].Active);
+            Assert.IsTrue(tankOnClient.Nested[1].Active);
+            Assert.AreEqual(3, client.ClientManager.Spawned.Count);
+
+            Assert.IsTrue(server.ServerManager.Despawn(tank.Nested[0]));
+            Run(5);
+
+            Assert.IsFalse(tank.Nested[0].Active);
+            Assert.AreSame(tank, tank.Nested[0].Parent);
+            Assert.IsFalse(tankOnClient.Nested[0].Active);
+            Assert.AreSame(tankOnClient, tankOnClient.Nested[0].Parent);
+
+            Assert.Throws<InvalidOperationException>(() => tank.AddNested(new StandaloneEntity(0, Array.Empty<EntityBehaviour>())));
+            Assert.IsTrue(server.ServerManager.Despawn(tank));
+            Run(5);
+
+            Assert.IsTrue(tank.Nested[1].Active);
+            Assert.AreEqual(0, client.ClientManager.Spawned.Count);
+            Assert.IsEmpty(mismatches);
+        }
+
+        [Test]
+        public void ASceneFileObjectWithAParentIsBuiltUnderItAndSpawnsAfterIt()
+        {
+            SceneFileObject inner = Door(SecondDoorId, new Vector3(6, 0, 0));
+            inner.ParentSceneObjectId = FirstDoorId;
+            files.Add(ArenaSceneId, inner, Door(FirstDoorId, new Vector3(4, 0, 0)));
+
+            Connect(ArenaSceneId);
+            Run(10);
+
+            var outer = (StandaloneEntity)server.ServerManager.Spawned.Values.Single(entity => entity.SceneObjectId == FirstDoorId);
+            var nested = (StandaloneEntity)server.ServerManager.Spawned.Values.Single(entity => entity.SceneObjectId == SecondDoorId);
+            Assert.AreSame(outer, nested.Parent);
+            Assert.AreEqual(new Vector3(2, 0, 0), nested.LocalPosition);
+            Assert.IsTrue(server.ServerManager.Objects.TryGet(nested.Record.ObjectId, out ObjectRow row));
+            Assert.AreEqual(outer.Record.ObjectId, row.ParentId);
+            var nestedOnClient = (StandaloneEntity)client.ClientManager.Spawned[nested.Record.ObjectId];
+            Assert.AreSame(client.ClientManager.Spawned[outer.Record.ObjectId], nestedOnClient.Parent);
+            Assert.AreEqual(new Vector3(6, 0, 0), nestedOnClient.Position);
+            Assert.IsEmpty(mismatches);
+            Assert.IsEmpty(logged);
+        }
+
+        private static StandaloneEntity Tank()
+        {
+            var tank = new StandaloneEntity(TankPrefabId, Array.Empty<EntityBehaviour>());
+            tank.AddNested(new StandaloneEntity(0, Array.Empty<EntityBehaviour>()) { Position = new Vector3(1, 0, 0) });
+            tank.AddNested(new StandaloneEntity(0, Array.Empty<EntityBehaviour>()) { Position = new Vector3(-1, 0, 0) });
+            return tank;
         }
 
         [Test]

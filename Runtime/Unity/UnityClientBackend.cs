@@ -66,6 +66,8 @@ namespace Fomoxa.Unity
         {
             prefabs.TryGet(spawned.PrefabId, out PrefabEntry entry);
             NetworkObject instance = entry.Pooled ? TakePooled(entry, spawned) : Create(entry, spawned);
+            instance.MarkNested();
+            instance.HideNested();
             if (spawned.Scene != default && clientScenes.TryGetValue(spawned.Scene, out Scene scene))
             {
                 SceneManager.MoveGameObjectToScene(instance.gameObject, scene);
@@ -74,7 +76,23 @@ namespace Fomoxa.Unity
             return instance;
         }
 
-        public SpawnResult PlaceSceneObject(in SpawnedObject spawned, out INetworkEntity entity)
+        public SpawnResult PlaceNested(in SpawnedObject spawned, INetworkEntity parent, out INetworkEntity entity)
+        {
+            IReadOnlyList<NetworkObject> nested = ((NetworkObject)parent).NestedChildren;
+            NetworkObject instance = spawned.NestedIndex < nested.Count ? nested[spawned.NestedIndex] : null;
+            entity = instance;
+            if (instance == null || instance.IsSpawned)
+            {
+                return SpawnResult.InvalidSpawn;
+            }
+
+            instance.PlaceInHierarchy(spawned.Position.ToUnity(), spawned.Rotation.ToUnity(), spawned.Scale.ToUnity());
+            instance.CollectBehaviours();
+            instance.gameObject.SetActive(true);
+            return SpawnResult.Spawned;
+        }
+
+        public SpawnResult PlaceSceneObject(in SpawnedObject spawned, INetworkEntity parent, out INetworkEntity entity)
         {
             if (!sceneObjects.TryGetValue((spawned.Scene, spawned.SceneObjectId), out NetworkObject instance) || instance == null)
             {
@@ -88,8 +106,12 @@ namespace Fomoxa.Unity
                 return SpawnResult.IncompatibleSceneObject;
             }
 
-            instance.transform.SetPositionAndRotation(spawned.Position.ToUnity(), spawned.Rotation.ToUnity());
-            instance.transform.localScale = spawned.Scale.ToUnity();
+            if (instance.NestedParent != (NetworkObject)parent)
+            {
+                return SpawnResult.InvalidSpawn;
+            }
+
+            instance.PlaceInHierarchy(spawned.Position.ToUnity(), spawned.Rotation.ToUnity(), spawned.Scale.ToUnity());
             instance.CollectBehaviours();
             instance.Fingerprint = fingerprint;
             instance.gameObject.SetActive(true);
@@ -100,6 +122,12 @@ namespace Fomoxa.Unity
         {
             var instance = (NetworkObject)entity;
             if (sceneObjects.TryGetValue(KeyOf(instance), out NetworkObject sceneObject) && sceneObject == instance)
+            {
+                instance.gameObject.SetActive(false);
+                return;
+            }
+
+            if (instance.NestedParent != null)
             {
                 instance.gameObject.SetActive(false);
                 return;
@@ -206,6 +234,8 @@ namespace Fomoxa.Unity
                     continue;
                 }
 
+                sceneObject.MarkNested();
+
                 sceneObject.gameObject.SetActive(false);
             }
         }
@@ -276,7 +306,7 @@ namespace Fomoxa.Unity
 
         private void Release(PrefabEntry entry, NetworkObject instance)
         {
-            if (entry.Pooled)
+            if (entry.Pooled && !instance.LostNested())
             {
                 prefabs.ClientPool.Put(entry, instance);
                 return;

@@ -17,6 +17,8 @@ namespace Fomoxa.Networking
 
         internal EntityRecord ServerParent { get; set; }
 
+        internal bool Nested { get; set; }
+
         public INetworkEntity Representation { get; }
 
         public ulong OwnerId

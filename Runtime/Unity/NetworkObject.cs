@@ -25,6 +25,10 @@ namespace Fomoxa.Unity
         private readonly NetworkBody2DList bodies2D = new NetworkBody2DList();
         private EntityBehaviour[] entityBehaviours = Array.Empty<EntityBehaviour>();
         private EntityRecord record;
+        private readonly List<NetworkObject> nestedChildren = new List<NetworkObject>();
+        private NetworkObject nestedParent;
+        private ushort nestedIndex;
+        private bool nestedMarked;
 
         public uint ObjectId => record != null ? record.ObjectId : 0;
 
@@ -188,6 +192,139 @@ namespace Fomoxa.Unity
         }
 
         internal bool TakenFromPool { get; set; }
+
+        internal bool DespawnedAlone { get; set; }
+
+        internal NetworkObject NestedParent
+        {
+            get
+            {
+                MarkNested();
+                return nestedParent;
+            }
+        }
+
+        internal ushort NestedIndex
+        {
+            get
+            {
+                MarkNested();
+                return nestedIndex;
+            }
+        }
+
+        internal IReadOnlyList<NetworkObject> NestedChildren
+        {
+            get
+            {
+                MarkNested();
+                return nestedChildren;
+            }
+        }
+
+        internal void MarkNested()
+        {
+            if (nestedMarked)
+            {
+                return;
+            }
+
+            NetworkObject top = this;
+            for (NetworkObject above = ParentObjectOf(top); above != null && !above.nestedMarked; above = ParentObjectOf(top))
+            {
+                top = above;
+            }
+
+            top.nestedMarked = true;
+            top.nestedParent = null;
+            foreach (NetworkObject below in top.GetComponentsInChildren<NetworkObject>(true))
+            {
+                if (below.nestedMarked)
+                {
+                    continue;
+                }
+
+                NetworkObject parent = ParentObjectOf(below);
+                if (parent.nestedChildren.Count > ushort.MaxValue)
+                {
+                    throw new InvalidOperationException($"{parent.name} has more than {ushort.MaxValue + 1} nested NetworkObjects");
+                }
+
+                below.nestedMarked = true;
+                below.nestedParent = parent;
+                below.nestedIndex = (ushort)parent.nestedChildren.Count;
+                parent.nestedChildren.Add(below);
+            }
+        }
+
+        internal bool LostNested()
+        {
+            foreach (NetworkObject child in NestedChildren)
+            {
+                if (child == null || child.LostNested())
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        internal void ShowNestedDespawnedAlone()
+        {
+            foreach (NetworkObject child in NestedChildren)
+            {
+                if (child == null)
+                {
+                    continue;
+                }
+
+                if (child.DespawnedAlone)
+                {
+                    child.DespawnedAlone = false;
+                    child.gameObject.SetActive(true);
+                }
+
+                child.ShowNestedDespawnedAlone();
+            }
+        }
+
+        internal void HideNested()
+        {
+            foreach (NetworkObject child in NestedChildren)
+            {
+                if (child != null)
+                {
+                    child.gameObject.SetActive(false);
+                    child.HideNested();
+                }
+            }
+        }
+
+        internal void PlaceInHierarchy(Vector3 position, Quaternion rotation, Vector3 scale)
+        {
+            Transform placed = transform;
+            Transform parent = placed.parent;
+            if (parent == null)
+            {
+                placed.SetPositionAndRotation(position, rotation);
+                placed.localScale = scale;
+                return;
+            }
+
+            int sibling = placed.GetSiblingIndex();
+            placed.SetParent(null, false);
+            placed.SetPositionAndRotation(position, rotation);
+            placed.localScale = scale;
+            placed.SetParent(parent, true);
+            placed.SetSiblingIndex(sibling);
+        }
+
+        private static NetworkObject ParentObjectOf(NetworkObject networkObject)
+        {
+            Transform parent = networkObject.transform.parent;
+            return parent != null ? parent.GetComponentInParent<NetworkObject>(true) : null;
+        }
 
         internal void PrepareReuse(Vector3 position, Quaternion rotation, Vector3 scale)
         {

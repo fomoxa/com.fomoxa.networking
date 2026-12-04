@@ -44,11 +44,31 @@ namespace Fomoxa.Networking.Standalone
 
             instance.Scene = spawned.Scene;
             Place(instance, spawned);
+            Deactivate(instance.Nested);
             Attach(instance);
             return instance;
         }
 
-        public SpawnResult PlaceSceneObject(in SpawnedObject spawned, out INetworkEntity entity)
+        public SpawnResult PlaceNested(in SpawnedObject spawned, INetworkEntity parent, out INetworkEntity entity)
+        {
+            var owner = (StandaloneEntity)parent;
+            if (spawned.NestedIndex >= owner.Nested.Count)
+            {
+                entity = null;
+                return SpawnResult.InvalidSpawn;
+            }
+
+            StandaloneEntity instance = owner.Nested[spawned.NestedIndex];
+            entity = instance;
+            instance.Scene = owner.Scene;
+            PlaceUnder(instance, owner, spawned);
+            instance.Active = true;
+            parented.Add(instance);
+            Attach(instance);
+            return SpawnResult.Spawned;
+        }
+
+        public SpawnResult PlaceSceneObject(in SpawnedObject spawned, INetworkEntity parent, out INetworkEntity entity)
         {
             if (!sceneObjects.TryGetValue((spawned.Scene, spawned.SceneObjectId), out StandaloneEntity instance))
             {
@@ -62,7 +82,21 @@ namespace Fomoxa.Networking.Standalone
                 return SpawnResult.IncompatibleSceneObject;
             }
 
-            Place(instance, spawned);
+            if (instance.NestedParent != parent)
+            {
+                return SpawnResult.InvalidSpawn;
+            }
+
+            if (instance.NestedParent != null)
+            {
+                PlaceUnder(instance, instance.NestedParent, spawned);
+                parented.Add(instance);
+            }
+            else
+            {
+                Place(instance, spawned);
+            }
+
             Attach(instance);
             return SpawnResult.Spawned;
         }
@@ -70,6 +104,18 @@ namespace Fomoxa.Networking.Standalone
         public void End(INetworkEntity entity)
         {
             var standalone = (StandaloneEntity)entity;
+            if (standalone.NestedParent != null)
+            {
+                parented.Remove(standalone);
+                standalone.Active = false;
+                if (physics != null)
+                {
+                    standalone.DetachBodies(physics);
+                }
+
+                return;
+            }
+
             if (parented.Remove(standalone))
             {
                 standalone.SetParent(null);
@@ -169,6 +215,22 @@ namespace Fomoxa.Networking.Standalone
             {
                 instance.AttachBodies(physics);
             }
+        }
+
+        private static void Deactivate(IReadOnlyList<StandaloneEntity> nested)
+        {
+            foreach (StandaloneEntity child in nested)
+            {
+                child.Active = false;
+                Deactivate(child.Nested);
+            }
+        }
+
+        private static void PlaceUnder(StandaloneEntity instance, StandaloneEntity parent, in SpawnedObject spawned)
+        {
+            instance.SetParent(null);
+            Place(instance, spawned);
+            instance.SetParent(parent);
         }
 
         private static void Place(StandaloneEntity instance, in SpawnedObject spawned)
