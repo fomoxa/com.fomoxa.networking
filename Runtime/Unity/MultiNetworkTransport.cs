@@ -5,6 +5,7 @@ using UnityEngine;
 
 namespace Fomoxa.Unity
 {
+    [Icon(FomoxaIcon.Path)]
     public sealed class MultiNetworkTransport : NetworkTransport
     {
         [SerializeField] private List<Entry> transports = new List<Entry>();

@@ -7,6 +7,7 @@ using UnityEngine;
 
 namespace Fomoxa.Unity
 {
+    [Icon(FomoxaIcon.Path)]
     public sealed class NetworkTransform : NetworkBehaviour, ITransformSource, ITransformReceiver, ITransformWriter, IOwnerBodies
     {
         [SerializeField] private bool syncPosition = true;

@@ -5,6 +5,7 @@ using UnityEngine.SceneManagement;
 
 namespace Fomoxa.Unity
 {
+    [Icon(FomoxaIcon.Path)]
     public abstract class NetworkPhysics : MonoBehaviour, IPhysicsWorlds
     {
         public abstract PhysicsBackend Backend { get; }

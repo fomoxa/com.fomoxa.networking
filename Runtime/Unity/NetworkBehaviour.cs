@@ -9,6 +9,7 @@ using UnityEngine;
 
 namespace Fomoxa.Unity
 {
+    [Icon(FomoxaIcon.Path)]
     public abstract class NetworkBehaviour : MonoBehaviour
     {
         private Forwarder core;

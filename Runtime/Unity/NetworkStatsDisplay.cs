@@ -15,6 +15,7 @@ namespace Fomoxa.Unity
         BottomRight,
     }
 
+    [Icon(FomoxaIcon.Path)]
     public sealed class NetworkStatsDisplay : MonoBehaviour
     {
         private const float MinAverageSeconds = 0.1f;

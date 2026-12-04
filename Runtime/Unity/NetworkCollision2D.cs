@@ -5,6 +5,7 @@ using UnityEngine;
 
 namespace Fomoxa.Unity
 {
+    [Icon(FomoxaIcon.Path)]
     public sealed class NetworkCollision2D : MonoBehaviour, IContactSource<Collider2D>
     {
         private readonly List<Collider2D> colliders = new List<Collider2D>();

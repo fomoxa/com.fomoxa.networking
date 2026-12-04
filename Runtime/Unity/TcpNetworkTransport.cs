@@ -4,6 +4,7 @@ using UnityEngine;
 
 namespace Fomoxa.Unity
 {
+    [Icon(FomoxaIcon.Path)]
     public sealed class TcpNetworkTransport : NetworkTransport
     {
         [SerializeField] private bool useTls;

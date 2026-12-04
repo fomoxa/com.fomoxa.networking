@@ -8,6 +8,7 @@ using UnityEngine;
 
 namespace Fomoxa.Unity
 {
+    [Icon(FomoxaIcon.Path)]
     public abstract class NetworkMessageBehaviour : MonoBehaviour
     {
         [SerializeField] private NetworkManager manager;

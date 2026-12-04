@@ -15,6 +15,7 @@ using UnityEngine;
 namespace Fomoxa.Unity
 {
     [DisallowMultipleComponent]
+    [Icon(FomoxaIcon.Path)]
     public sealed class NetworkManager : MonoBehaviour
     {
         [SerializeField] private NetworkTransport transport;

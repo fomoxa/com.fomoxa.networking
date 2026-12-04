@@ -9,6 +9,7 @@ using UnityEngine;
 namespace Fomoxa.Unity
 {
     [DisallowMultipleComponent]
+    [Icon(FomoxaIcon.Path)]
     public sealed class NetworkObject : MonoBehaviour, IBehaviourLink, INetworkEntity
     {
         [SerializeField] private uint prefabId;

@@ -3,6 +3,7 @@ using UnityEngine;
 namespace Fomoxa.Unity
 {
     [DisallowMultipleComponent]
+    [Icon(FomoxaIcon.Path)]
     public sealed class ObserverRange : MonoBehaviour
     {
         [SerializeField] private float radius = 50f;

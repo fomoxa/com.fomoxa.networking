@@ -6,6 +6,7 @@ using UnityEngine;
 
 namespace Fomoxa.Unity
 {
+    [Icon(FomoxaIcon.Path)]
     public sealed class EncryptedUdpNetworkTransport : NetworkTransport
     {
         [SerializeField] private string target = "";

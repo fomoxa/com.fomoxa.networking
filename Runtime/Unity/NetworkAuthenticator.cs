@@ -6,6 +6,7 @@ using UnityEngine;
 
 namespace Fomoxa.Unity
 {
+    [Icon(FomoxaIcon.Path)]
     public abstract class NetworkAuthenticator : MonoBehaviour, IServerAuthenticator, IClientAuthenticator
     {
         private NetworkAuthenticationMessages messages;

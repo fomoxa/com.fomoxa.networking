@@ -8,6 +8,7 @@ using UnityEngine;
 namespace Fomoxa.Unity
 {
     [RequireComponent(typeof(Animator))]
+    [Icon(FomoxaIcon.Path)]
     public sealed class NetworkAnimator : NetworkBehaviour
     {
         [SerializeField] private Animator animator;

@@ -6,6 +6,7 @@ using UnityEngine.SceneManagement;
 
 namespace Fomoxa.Unity
 {
+    [Icon(FomoxaIcon.Path)]
     public sealed class RigidbodyPhysics : NetworkPhysics
     {
         [SerializeField] private bool simulatePhysics;

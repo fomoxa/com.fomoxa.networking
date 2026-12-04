@@ -4,6 +4,7 @@ using UnityEngine;
 
 namespace Fomoxa.Unity
 {
+    [Icon(FomoxaIcon.Path)]
     public abstract class NetworkTransport : MonoBehaviour
     {
         internal static bool? BrowserOverride { get; set; }

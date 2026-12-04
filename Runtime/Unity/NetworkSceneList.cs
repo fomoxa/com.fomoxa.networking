@@ -4,6 +4,7 @@ using UnityEngine;
 
 namespace Fomoxa.Unity
 {
+    [Icon(FomoxaIcon.Path)]
     public sealed class NetworkSceneList : ScriptableObject
     {
         [SerializeField] private List<Entry> scenes = new List<Entry>();

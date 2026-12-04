@@ -5,6 +5,7 @@ using UnityEngine;
 
 namespace Fomoxa.Unity
 {
+    [Icon(FomoxaIcon.Path)]
     public sealed class NetworkCollision : MonoBehaviour, IContactSource<Collider>
     {
         [SerializeField] private float additionalSize = -1f;

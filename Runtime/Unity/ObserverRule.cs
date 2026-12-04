@@ -3,6 +3,7 @@ using UnityEngine;
 
 namespace Fomoxa.Unity
 {
+    [Icon(FomoxaIcon.Path)]
     public abstract class ObserverRule : ScriptableObject, IObserverRule
     {
         bool IObserverRule.RebuildsOnFirstAnchor => this != null && RebuildsOnFirstAnchor;

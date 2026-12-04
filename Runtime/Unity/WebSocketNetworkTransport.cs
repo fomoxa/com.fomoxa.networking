@@ -5,6 +5,7 @@ using UnityEngine;
 
 namespace Fomoxa.Unity
 {
+    [Icon(FomoxaIcon.Path)]
     public sealed class WebSocketNetworkTransport : NetworkTransport
     {
         [SerializeField] private string path = "/";

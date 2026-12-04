@@ -4,6 +4,7 @@ using UnityEngine;
 namespace Fomoxa.Unity
 {
     [CreateAssetMenu(menuName = "Fomoxa/Distance Rule", fileName = "DistanceRule")]
+    [Icon(FomoxaIcon.Path)]
     public sealed class DistanceRule : ObserverRule
     {
         [SerializeField] private float radius = 50f;
