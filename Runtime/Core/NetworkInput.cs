@@ -181,6 +181,8 @@ namespace Fomoxa.Networking
         private int count;
         private byte[] pendingState = Array.Empty<byte>();
         private int pendingLength;
+        private bool hasHandled;
+        private uint handledTick;
 
         protected InputSlot(int redundancy, int history)
         {
@@ -244,7 +246,7 @@ namespace Fomoxa.Networking
 
         public void HoldPending(uint tick, ReadOnlySpan<byte> state)
         {
-            if (HasPending && tick <= PendingTick)
+            if ((HasPending && tick <= PendingTick) || (hasHandled && tick <= handledTick))
             {
                 return;
             }
@@ -278,6 +280,8 @@ namespace Fomoxa.Networking
         {
             HasPending = false;
             tick = PendingTick;
+            hasHandled = true;
+            handledTick = tick;
             return new ReadOnlyMemory<byte>(pendingState, 0, pendingLength);
         }
 
@@ -309,6 +313,7 @@ namespace Fomoxa.Networking
             count = 0;
             newest = -1;
             HasPending = false;
+            hasHandled = false;
         }
 
         private void Replay(uint tick)

@@ -13,7 +13,7 @@ namespace Fomoxa.Networking
 {
     public sealed class NetworkRuntime
     {
-        public const string Version = "0.7.0";
+        public const string Version = "0.8.0";
 
         private readonly FomoxaRegistry registry;
         private readonly NetworkLog log;

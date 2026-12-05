@@ -36,7 +36,7 @@ namespace Fomoxa.Networking.Prediction
             this.backend = backend;
             this.log = log;
             dispatcher.RegisterObject(inputProtocol.ReconcileCodec.MessageId, (peerId, objectId, behaviourIndex, body) => HoldReconcileState(objectId, behaviourIndex, body));
-            entities.OnDespawning += record => backend.EndProxy(record.Representation);
+            entities.OnDespawning += EndPrediction;
         }
 
         public bool IsReplaying { get; private set; }
@@ -600,6 +600,15 @@ namespace Fomoxa.Networking.Prediction
                 inputFrames.Tick = predictionTick;
                 slot.CopyFramesTo(inputFrames.Frames);
                 session.SendToObject(inputProtocol.FramesCodec.MessageId, record.ObjectId, (byte)index, inputProtocol.FramesCodec.Encode(inputFrames).Span);
+            }
+        }
+
+        private void EndPrediction(EntityRecord record)
+        {
+            backend.EndProxy(record.Representation);
+            foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviours)
+            {
+                behaviour.InputSlot?.ClearHistory();
             }
         }
 

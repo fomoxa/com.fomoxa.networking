@@ -235,6 +235,70 @@ namespace Fomoxa.Networking.Tests
             Assert.IsTrue(mover.InputSlot.Predicting);
         }
 
+        [Test]
+        public void AReconcileStateThatArrivesAfterANewerOneWasHandledIsDropped()
+        {
+            var rig = new Rig();
+            Mover mover = rig.Spawn();
+            rig.StartPredicting(mover);
+            rig.Tick(3);
+            rig.Tick(4);
+            rig.Tick(5);
+            rig.Mismatch(mover, 4);
+            rig.Tick(6);
+            rig.Backend.Corrections.Clear();
+
+            rig.Mismatch(mover, 3);
+            Assert.IsFalse(mover.InputSlot.HasPending);
+            rig.Mismatch(mover, 4);
+            Assert.IsFalse(mover.InputSlot.HasPending);
+            rig.Tick(7);
+            CollectionAssert.IsEmpty(rig.Backend.Corrections);
+
+            rig.Mismatch(mover, 5);
+            Assert.IsTrue(mover.InputSlot.HasPending);
+            Assert.AreEqual(5u, mover.InputSlot.PendingTick);
+        }
+
+        [Test]
+        public void ALateReconcileStateFromTheServerIsDroppedOnReceive()
+        {
+            var rig = new Rig();
+            Mover mover = rig.Spawn();
+            rig.StartPredicting(mover);
+            rig.Tick(3);
+            rig.Tick(4);
+            uint objectId = rig.World.Backend.Created[rig.World.Backend.Created.Count - 1].Record.ObjectId;
+            rig.SendReconcileState(objectId, 4, 7);
+            rig.World.Run(5);
+            Assert.IsTrue(mover.InputSlot.HasPending);
+            rig.Tick(5);
+            Assert.IsFalse(mover.InputSlot.HasPending);
+
+            rig.SendReconcileState(objectId, 3, 9);
+            rig.World.Run(5);
+
+            Assert.IsFalse(mover.InputSlot.HasPending);
+        }
+
+        [Test]
+        public void ADespawnForgetsTheHandledTickOfItsBehaviours()
+        {
+            var rig = new Rig();
+            Mover mover = rig.Spawn();
+            rig.StartPredicting(mover);
+            rig.Tick(3);
+            rig.Mismatch(mover, 3);
+            rig.Tick(4);
+
+            rig.World.Server.Despawn(rig.Served);
+            rig.World.Run(10);
+            mover.InputSlot.HoldPending(2, Value.Encode(0));
+
+            Assert.IsTrue(mover.InputSlot.HasPending);
+            Assert.AreEqual(2u, mover.InputSlot.PendingTick);
+        }
+
         private sealed class Rig
         {
             public readonly ClientEntitiesTest.World World;

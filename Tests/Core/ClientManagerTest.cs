@@ -31,6 +31,29 @@ namespace Fomoxa.Networking.Tests
         }
 
         [Test]
+        public void TheClientReadsItsOwnPeerIdOnceTheServerAcceptsItAndForgetsItWhenItStops()
+        {
+            var rig = new Rig();
+            var assigned = new List<ulong>();
+            rig.Client.OnLocalPeerAssigned += assigned.Add;
+            rig.Server.StartConnection(0);
+            Assert.AreEqual(0ul, rig.Client.LocalPeerId);
+
+            rig.Client.StartConnection("unused.invalid", 1);
+            rig.Run(10);
+
+            ulong peerId = new List<ulong>(rig.Server.StartedPeers)[0];
+            Assert.AreNotEqual(0ul, peerId);
+            Assert.AreEqual(peerId, rig.Client.LocalPeerId);
+            CollectionAssert.AreEqual(new[] { peerId }, assigned);
+
+            rig.Client.StopConnection();
+            rig.Run(10);
+
+            Assert.AreEqual(0ul, rig.Client.LocalPeerId);
+        }
+
+        [Test]
         public void TypedMessagesGoThroughTheirCodecToTheServerToOnePeerAndToEveryPeer()
         {
             var rig = new Rig();

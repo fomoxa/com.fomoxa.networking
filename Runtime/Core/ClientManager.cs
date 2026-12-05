@@ -109,9 +109,17 @@ namespace Fomoxa.Networking
 
         public event Action<TransferringArgs> OnTransferring;
 
+        public event Action<ulong> OnLocalPeerAssigned
+        {
+            add => Objects.OnLocalPeerAssigned += value;
+            remove => Objects.OnLocalPeerAssigned -= value;
+        }
+
         public MessageDispatcher Dispatcher { get; }
 
         public ConnectionState State => session.State;
+
+        public ulong LocalPeerId => Objects.LocalPeerId;
 
         public bool IsReplaying => Prediction.IsReplaying;
 
