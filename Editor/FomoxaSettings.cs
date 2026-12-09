@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 
@@ -9,21 +8,10 @@ namespace Fomoxa.Unity.Editor
     {
         [SerializeField] private string modelsFolder = "Assets/Models";
         [SerializeField] private string generatedFolder = "Assets/Generated";
-        [SerializeField] private string consoleProjectFolder = "ConsoleServer~";
-        [SerializeField] private string[] consoleAssemblies = new string[0];
-        [SerializeField] private string[] consoleExcludes = new string[0];
 
         public string ModelsFolder => modelsFolder;
 
         public string GeneratedFolder => generatedFolder;
-
-        public string ConsoleProjectFolder => consoleProjectFolder;
-
-        public IReadOnlyList<string> ConsoleAssemblies => consoleAssemblies ?? new string[0];
-
-        public IReadOnlyList<string> ConsoleExcludes => consoleExcludes ?? new string[0];
-
-        private void OnValidate() => FomoxaConsoleProject.ScheduleUpdate();
 
         public static FomoxaSettings Find(out string error)
         {
