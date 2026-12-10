@@ -87,6 +87,8 @@ namespace Fomoxa.Networking
 
         private ClockEstimator FollowedClock => Clock != null && FollowsClock != null && FollowsClock() ? Clock : null;
 
+        internal double SecondsToNextTick => Math.Max(0, 1 - accumulatedTicks) / TickRate;
+
         internal void UseTickRate(int tickRate)
         {
             if (tickRate < 1 || tickRate > ushort.MaxValue)

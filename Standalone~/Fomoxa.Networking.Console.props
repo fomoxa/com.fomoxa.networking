@@ -1,0 +1,45 @@
+<Project>
+
+  <PropertyGroup>
+    <FomoxaNetworkingPackage>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</FomoxaNetworkingPackage>
+    <LangVersion Condition="'$(LangVersion)' == ''">9.0</LangVersion>
+    <Nullable Condition="'$(Nullable)' == ''">disable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(FomoxaNetworkingPackage)Runtime/Core/**/*.cs" />
+    <Compile Include="$(FomoxaNetworkingPackage)Standalone~/**/*.cs" />
+    <Analyzer Include="$(FomoxaNetworkingPackage)Runtime/Core/Generators/Fomoxa.Networking.Generators.dll" />
+    <Reference Include="Fomoxa.Attributes">
+      <HintPath>$(FomoxaNetworkingPackage)Runtime/Plugins/Fomoxa.Attributes.dll</HintPath>
+    </Reference>
+    <Reference Include="Fomoxa.Net">
+      <HintPath>$(FomoxaNetworkingPackage)Runtime/Plugins/Fomoxa.Net.dll</HintPath>
+    </Reference>
+    <Reference Include="Fomoxa.Net.WebSockets">
+      <HintPath>$(FomoxaNetworkingPackage)Runtime/Plugins/Fomoxa.Net.WebSockets.dll</HintPath>
+    </Reference>
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(FomoxaRapier)' != ''">
+    <FomoxaRapierPackage>$([MSBuild]::EnsureTrailingSlash('$(FomoxaRapier)'))</FomoxaRapierPackage>
+    <FomoxaRapierPlatform Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</FomoxaRapierPlatform>
+    <FomoxaRapierPlatform Condition="'$(FomoxaRapierPlatform)' == '' And $([MSBuild]::IsOSPlatform('Linux')) And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">linux-arm64</FomoxaRapierPlatform>
+    <FomoxaRapierPlatform Condition="'$(FomoxaRapierPlatform)' == '' And $([MSBuild]::IsOSPlatform('Linux'))">linux-x64</FomoxaRapierPlatform>
+    <FomoxaRapierPlatform Condition="'$(FomoxaRapierPlatform)' == '' And $([MSBuild]::IsOSPlatform('Windows')) And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">win-arm64</FomoxaRapierPlatform>
+    <FomoxaRapierPlatform Condition="'$(FomoxaRapierPlatform)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">win-x64</FomoxaRapierPlatform>
+    <FomoxaRapierPlatform Condition="'$(FomoxaRapierPlatform)' == '' And $([MSBuild]::IsOSPlatform('OSX'))">osx</FomoxaRapierPlatform>
+    <FomoxaRapierNative Condition="'$(FomoxaRapierPlatform)' == 'linux-x64'">Linux/x86_64/libfomoxa_rapier.so</FomoxaRapierNative>
+    <FomoxaRapierNative Condition="'$(FomoxaRapierPlatform)' == 'linux-arm64'">Linux/arm64/libfomoxa_rapier.so</FomoxaRapierNative>
+    <FomoxaRapierNative Condition="'$(FomoxaRapierPlatform)' == 'win-x64'">Windows/x86_64/fomoxa_rapier.dll</FomoxaRapierNative>
+    <FomoxaRapierNative Condition="'$(FomoxaRapierPlatform)' == 'win-arm64'">Windows/arm64/fomoxa_rapier.dll</FomoxaRapierNative>
+    <FomoxaRapierNative Condition="$(FomoxaRapierPlatform.StartsWith('osx'))">macOS/libfomoxa_rapier.dylib</FomoxaRapierNative>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(FomoxaRapier)' != ''">
+    <Compile Include="$(FomoxaRapierPackage)Runtime/Rapier/**/*.cs" />
+    <None Include="$(FomoxaRapierPackage)Runtime/Plugins/$(FomoxaRapierNative)" Link="$([System.IO.Path]::GetFileName('$(FomoxaRapierNative)'))" CopyToOutputDirectory="PreserveNewest" Condition="'$(FomoxaRapierNative)' != ''" />
+  </ItemGroup>
+
+</Project>
