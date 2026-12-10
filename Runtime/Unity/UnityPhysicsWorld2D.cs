@@ -103,6 +103,15 @@ namespace Fomoxa.Unity
 
         internal GameObject ObjectOf(BodyHandle body) => Require(body).gameObject;
 
+        internal void Release(Rigidbody2D rigidbody)
+        {
+            if (rigidbody != null && handles.ContainsKey(rigidbody))
+            {
+                Enable(rigidbody);
+                Forget(rigidbody);
+            }
+        }
+
         internal void Forget(Rigidbody2D rigidbody)
         {
             if (rigidbody != null && handles.TryGetValue(rigidbody, out int handle))

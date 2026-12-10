@@ -19,7 +19,7 @@ namespace Fomoxa.Networking.Standalone
         private readonly List<PhysicsBody> bodies = new List<PhysicsBody>();
         private readonly List<PhysicsBody2D> bodies2D = new List<PhysicsBody2D>();
         private readonly BodyRewindTargets rewindTargets = new BodyRewindTargets();
-        private readonly List<(BodyState State, BodyKind Kind)> movedStates = new List<(BodyState State, BodyKind Kind)>();
+        private readonly List<(BodyState State, BodyKind Kind, bool Enabled)> movedStates = new List<(BodyState State, BodyKind Kind, bool Enabled)>();
         private readonly List<(BodyState2D State, BodyKind Kind, bool Enabled)> movedStates2D = new List<(BodyState2D State, BodyKind Kind, bool Enabled)>();
         private bool childrenRead;
         private Vector3 position;
@@ -537,7 +537,7 @@ namespace Fomoxa.Networking.Standalone
             movedStates2D.Clear();
             foreach (PhysicsBody body in bodies)
             {
-                movedStates.Add((body.State, body.Kind));
+                movedStates.Add((body.State, body.Kind, body.Enabled));
             }
 
             foreach (PhysicsBody2D body in bodies2D)
@@ -557,6 +557,7 @@ namespace Fomoxa.Networking.Standalone
                 }
 
                 body.State = movedStates[index].State;
+                body.Enabled = movedStates[index].Enabled;
             }
 
             for (int index = 0; index < bodies2D.Count && index < movedStates2D.Count; index++)

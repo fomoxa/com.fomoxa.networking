@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BundleFixture;
+using Fomoxa.Networking;
 using Fomoxa.Networking.Simulation;
 using Fomoxa.Unity.Tests.Support;
 using NUnit.Framework;
@@ -712,6 +713,289 @@ namespace Fomoxa.Unity.Tests
             Assert.AreEqual(1, PhysicsSimulationOwner.Owners);
         }
 
+        [Test]
+        public void ADisabledBodyStaysStillIsNotHitDropsForcesAndKeepsItsVelocityAndItsKind()
+        {
+            PhysicsBody body = Body(new Vector3(0f, 0f, 5f), 1f);
+            Rigidbody rigidbody = (Rigidbody)world.ObjectOf(body.Handle).GetComponent(typeof(Rigidbody));
+            body.Velocity = new System.Numerics.Vector3(0f, 0f, 2f);
+            world.Step(0f);
+            Assert.IsTrue(body.Enabled);
+            Assert.IsTrue(world.IsEnabled(Ball(BodyKind.Dynamic, false, 0f)));
+
+            body.Enabled = false;
+            world.Step(0.5f);
+
+            Assert.IsFalse(body.Enabled);
+            Assert.IsTrue(rigidbody.isKinematic);
+            Assert.IsFalse(rigidbody.detectCollisions);
+            Assert.IsFalse(body.IsKinematic);
+            Assert.AreEqual(5f, body.Position.Z, 1e-4f);
+            Assert.AreEqual(2f, body.Velocity.Z, 1e-5f);
+            Assert.IsFalse(world.Raycast(System.Numerics.Vector3.Zero, System.Numerics.Vector3.UnitZ, 100f, QueryFilter.All, out _));
+            Assert.AreEqual(0, world.Overlap(BodyShape.Sphere(1f), new System.Numerics.Vector3(0f, 0f, 5f), System.Numerics.Quaternion.Identity, QueryFilter.All, new BodyHandle[4]));
+
+            body.AddImpulse(new System.Numerics.Vector3(0f, 0f, 10f));
+            body.AddForce(new System.Numerics.Vector3(0f, 0f, 10f));
+            body.AddImpulseAtPoint(new System.Numerics.Vector3(0f, 10f, 0f), new System.Numerics.Vector3(1f, 0f, 5f));
+            body.AddTorqueImpulse(new System.Numerics.Vector3(3f, 0f, 0f));
+            body.Position = new System.Numerics.Vector3(0f, 0f, 7f);
+            body.Kind = BodyKind.Kinematic;
+
+            Assert.IsFalse(body.Enabled);
+            Assert.IsTrue(body.IsKinematic);
+            Assert.AreEqual(7f, body.Position.Z, 1e-5f);
+            Assert.AreEqual(2f, body.Velocity.Z, 1e-5f);
+            Assert.AreEqual(System.Numerics.Vector3.Zero, body.AngularVelocity);
+
+            body.Kind = BodyKind.Dynamic;
+            body.Enabled = true;
+            world.Step(0.5f);
+
+            Assert.IsTrue(body.Enabled);
+            Assert.IsFalse(rigidbody.isKinematic);
+            Assert.IsTrue(rigidbody.detectCollisions);
+            Assert.AreEqual(8f, body.Position.Z, 1e-3f);
+            Assert.AreEqual(2f, body.Velocity.Z, 1e-4f);
+            AssertRay(QueryFilter.All, body.Handle, 7.5f);
+
+            BodyHandle cube = Cube(new Vector3(0f, 3f, 0f), 0, false);
+            world.SetEnabled(cube, false);
+            world.SetEnabled(cube, true);
+
+            Assert.AreEqual(BodyKind.Kinematic, world.GetKind(cube));
+        }
+
+        [Test]
+        public void TheSnapshotCarriesWhetherABodyIsEnabled()
+        {
+            Rigidbody rigidbody = Rigid(Vector3.zero, 1f);
+            var body = new PhysicsBody(world, world.Register(rigidbody));
+            body.Velocity = new System.Numerics.Vector3(1f, 0f, 0f);
+            PhysicsSnapshot enabled = world.CreateSnapshot();
+            world.Save(enabled);
+            body.Enabled = false;
+            PhysicsSnapshot disabled = world.CreateSnapshot();
+            world.Save(disabled);
+
+            Assert.AreEqual(1, UnityPhysicsWorld.EntryCount(disabled));
+
+            body.Enabled = true;
+            body.State = new BodyState { Position = new System.Numerics.Vector3(3f, 0f, 0f), Rotation = System.Numerics.Quaternion.Identity };
+            world.Load(disabled);
+
+            Assert.IsFalse(body.Enabled);
+            Assert.IsTrue(rigidbody.isKinematic);
+            Assert.IsFalse(rigidbody.detectCollisions);
+            Assert.AreEqual(0f, body.Position.X, 1e-5f);
+            Assert.AreEqual(1f, body.Velocity.X, 1e-5f);
+
+            world.Load(enabled);
+
+            Assert.IsTrue(body.Enabled);
+            Assert.IsFalse(rigidbody.isKinematic);
+            Assert.IsTrue(rigidbody.detectCollisions);
+            Assert.AreEqual(1f, body.Velocity.X, 1e-5f);
+        }
+
+        [Test]
+        public void TwoBodiesThatIgnoreEachOtherPassThroughAndRemovingOneForgetsThePair()
+        {
+            Rigidbody near = Rigid(Vector3.zero, 1f);
+            Rigidbody far = Rigid(new Vector3(0f, 0f, 3f), 1f);
+            var first = new PhysicsBody(world, world.Register(near));
+            var second = new PhysicsBody(world, world.Register(far));
+            first.Velocity = new System.Numerics.Vector3(0f, 0f, 5f);
+            second.Velocity = new System.Numerics.Vector3(0f, 0f, -5f);
+            first.Enabled = false;
+
+            world.SetCollisionIgnored(first.Handle, second.Handle, true);
+            first.Enabled = true;
+            for (int step = 0; step < 10; step++)
+            {
+                world.Step(0.1f);
+            }
+
+            Assert.AreEqual(5f, first.Position.Z, 1e-2f);
+            Assert.AreEqual(-2f, second.Position.Z, 1e-2f);
+            Assert.IsTrue(Physics.GetIgnoreCollision(near.GetComponent<Collider>(), far.GetComponent<Collider>()));
+
+            world.RemoveBody(first.Handle);
+
+            Assert.IsFalse(Physics.GetIgnoreCollision(near.GetComponent<Collider>(), far.GetComponent<Collider>()));
+            Assert.Throws<ArgumentException>(() => world.SetCollisionIgnored(second.Handle, second.Handle, true));
+            Assert.Throws<ArgumentException>(() => world.SetCollisionIgnored(second.Handle, first.Handle, true));
+        }
+
+        [Test]
+        public void BoundsCoverEveryColliderAtThePoseSetAndADisabledOrEmptyBodyIsAPoint()
+        {
+            Rigidbody rigidbody = Rigid(Vector3.zero, 1f);
+            var part = new GameObject("Trigger");
+            part.transform.SetParent(rigidbody.transform, false);
+            part.transform.localPosition = new Vector3(3f, 0f, 0f);
+            var trigger = part.AddComponent<BoxCollider>();
+            trigger.size = new Vector3(2f, 1f, 1f);
+            trigger.isTrigger = true;
+            var body = new PhysicsBody(world, world.Register(rigidbody));
+            world.Step(0f);
+
+            AssertBounds(world.GetBounds(body.Handle), new Vector3(-0.5f, -0.5f, -0.5f), new Vector3(4f, 0.5f, 0.5f));
+
+            body.Position = new System.Numerics.Vector3(10f, 0f, 0f);
+
+            AssertBounds(world.GetBounds(body.Handle), new Vector3(9.5f, -0.5f, -0.5f), new Vector3(14f, 0.5f, 0.5f));
+
+            world.SetQueryPose(body.Handle, new System.Numerics.Vector3(20f, 0f, 0f), System.Numerics.Quaternion.Identity);
+
+            AssertBounds(world.GetBounds(body.Handle), new Vector3(9.5f, -0.5f, -0.5f), new Vector3(14f, 0.5f, 0.5f));
+
+            world.ClearQueryPose(body.Handle);
+            body.Enabled = false;
+
+            AssertBounds(world.GetBounds(body.Handle), new Vector3(10f, 0f, 0f), new Vector3(10f, 0f, 0f));
+
+            var empty = new GameObject("Empty");
+            created.Add(empty);
+            SceneManager.MoveGameObjectToScene(empty, scene);
+            empty.transform.position = new Vector3(-4f, 2f, 1f);
+            var bare = empty.AddComponent<Rigidbody>();
+            bare.position = new Vector3(-4f, 2f, 1f);
+
+            AssertBounds(world.GetBounds(world.Register(bare)), new Vector3(-4f, 2f, 1f), new Vector3(-4f, 2f, 1f));
+        }
+
+        [Test]
+        public void AMovedObjectKeepsItsDisabledBodyAndItsVelocity()
+        {
+            NetworkObject networkObject = TestPrefabs.Create("Moved", PrefabId);
+            created.Add(networkObject.gameObject);
+            SceneManager.MoveGameObjectToScene(networkObject.gameObject, scene);
+            networkObject.gameObject.AddComponent<SphereCollider>().radius = 0.5f;
+            var rigidbody = networkObject.gameObject.AddComponent<Rigidbody>();
+            rigidbody.useGravity = false;
+            var worlds = new PhysicsWorlds();
+            PhysicsBody body = worlds.BodiesOf(networkObject)[0];
+            body.Velocity = new System.Numerics.Vector3(3f, 0f, 0f);
+            body.Enabled = false;
+            Scene other = EditorSceneManager.NewPreviewScene();
+            try
+            {
+                SceneManager.MoveGameObjectToScene(networkObject.gameObject, other);
+                worlds.MoveBodies(networkObject);
+
+                Assert.AreEqual(1, worlds.BodiesOf(networkObject).Count);
+                PhysicsBody moved = worlds.BodiesOf(networkObject)[0];
+                Assert.IsFalse(moved.Enabled);
+                Assert.IsFalse(moved.IsKinematic);
+                Assert.IsFalse(rigidbody.detectCollisions);
+                Assert.IsFalse(worlds.Of(scene).Contains(body.Handle));
+
+                moved.Enabled = true;
+
+                Assert.IsFalse(rigidbody.isKinematic);
+                Assert.IsTrue(rigidbody.detectCollisions);
+                Assert.AreEqual(3f, moved.Velocity.X, 1e-5f);
+            }
+            finally
+            {
+                SceneManager.MoveGameObjectToScene(networkObject.gameObject, scene);
+                EditorSceneManager.ClosePreviewScene(other);
+            }
+        }
+
+        [Test]
+        public void AProxyOfADisabledBodyKeepsItDisabledAndGivesBackItsKind()
+        {
+            NetworkObject networkObject = TestPrefabs.Create("DisabledProxy", PrefabId);
+            created.Add(networkObject.gameObject);
+            SceneManager.MoveGameObjectToScene(networkObject.gameObject, scene);
+            networkObject.gameObject.AddComponent<SphereCollider>().radius = 0.5f;
+            var rigidbody = networkObject.gameObject.AddComponent<Rigidbody>();
+            rigidbody.useGravity = false;
+            var worlds = new PhysicsWorlds();
+            PhysicsBody body = worlds.BodiesOf(networkObject)[0];
+
+            worlds.PlaceProxy(networkObject);
+            body.Enabled = false;
+            worlds.EndProxy(networkObject);
+
+            Assert.IsFalse(body.Enabled);
+            Assert.IsFalse(body.IsKinematic);
+            Assert.IsTrue(rigidbody.isKinematic);
+            Assert.IsFalse(rigidbody.detectCollisions);
+
+            worlds.PlaceProxy(networkObject);
+            body.Enabled = true;
+
+            Assert.IsTrue(rigidbody.isKinematic);
+            Assert.IsTrue(rigidbody.detectCollisions);
+
+            worlds.EndProxy(networkObject);
+
+            Assert.IsFalse(rigidbody.isKinematic);
+        }
+
+        [Test]
+        public void AChildWithADisabledDynamicBodyIsStillRefusedAParent()
+        {
+            NetworkObject prefab = TestPrefabs.Create("Child", PrefabId);
+            prefab.gameObject.AddComponent<SphereCollider>().radius = 0.5f;
+            prefab.gameObject.AddComponent<Rigidbody>().useGravity = false;
+            NetworkManager server = CreateManager(prefab, false);
+            server.ServerManager.StartConnection(1);
+            NetworkObject parent = UnityEngine.Object.Instantiate(prefab);
+            NetworkObject child = UnityEngine.Object.Instantiate(prefab);
+            server.ServerManager.Spawn(parent);
+            server.ServerManager.Spawn(child);
+            PhysicsBody body = child.Body.Core;
+
+            body.Enabled = false;
+
+            Assert.IsTrue(child.GetComponent<Rigidbody>().isKinematic);
+            Assert.Throws<InvalidOperationException>(() => server.ServerManager.SetParent(child, parent));
+
+            body.Kind = BodyKind.Kinematic;
+
+            Assert.IsTrue(server.ServerManager.SetParent(child, parent));
+        }
+
+        [Test]
+        public void AReusedPooledInstanceHasItsBodyEnabledAndNoIgnoredPairs()
+        {
+            NetworkObject prefab = TestPrefabs.CreatePooled("PooledBody", PrefabId, 0);
+            prefab.gameObject.AddComponent<SphereCollider>().radius = 0.5f;
+            prefab.gameObject.AddComponent<Rigidbody>().useGravity = false;
+            NetworkManager server = CreateManager(prefab, false);
+            server.ServerManager.StartConnection(1);
+            NetworkObject instance = server.Prefabs.Take(prefab, Vector3.zero, Quaternion.identity);
+            NetworkObject other = server.Prefabs.Take(prefab, new Vector3(3f, 0f, 0f), Quaternion.identity);
+            server.ServerManager.Spawn(instance);
+            server.ServerManager.Spawn(other);
+            PhysicsBody body = instance.Body.Core;
+            var worlds = ((RigidbodyPhysics)instance.PhysicsWorlds).Worlds;
+            UnityPhysicsWorld world = worlds.Of(instance.gameObject.scene);
+            world.SetCollisionIgnored(body.Handle, other.Body.Core.Handle, true);
+            body.Velocity = new System.Numerics.Vector3(4f, 0f, 0f);
+            body.Enabled = false;
+            var rigidbody = instance.GetComponent<Rigidbody>();
+            var collider = instance.GetComponent<Collider>();
+
+            server.ServerManager.Despawn(instance);
+
+            Assert.IsFalse(rigidbody.isKinematic);
+            Assert.IsTrue(rigidbody.detectCollisions);
+            Assert.IsFalse(world.Contains(body.Handle));
+            Assert.IsFalse(Physics.GetIgnoreCollision(collider, other.GetComponent<Collider>()));
+
+            NetworkObject reused = server.Prefabs.Take(prefab, new Vector3(0f, 5f, 0f), Quaternion.identity);
+            server.ServerManager.Spawn(reused);
+
+            Assert.AreSame(instance, reused);
+            Assert.IsTrue(reused.Body.Core.Enabled);
+            Assert.AreEqual(Vector3.zero, rigidbody.linearVelocity);
+        }
+
         private PhysicsBody Body(Vector3 position, float mass)
         {
             Rigidbody rigidbody = Rigid(position, mass);
@@ -736,6 +1020,16 @@ namespace Fomoxa.Unity.Tests
             Assert.IsTrue(world.Raycast(System.Numerics.Vector3.Zero, System.Numerics.Vector3.UnitZ, 100f, filter, out RayHit hit));
             Assert.AreEqual(body, hit.Body);
             Assert.AreEqual(distance, hit.Distance, 1e-2f);
+        }
+
+        private static void AssertBounds(BoundingBox bounds, Vector3 min, Vector3 max)
+        {
+            Assert.AreEqual(min.x, bounds.Min.X, 0.02f);
+            Assert.AreEqual(min.y, bounds.Min.Y, 0.02f);
+            Assert.AreEqual(min.z, bounds.Min.Z, 0.02f);
+            Assert.AreEqual(max.x, bounds.Max.X, 0.02f);
+            Assert.AreEqual(max.y, bounds.Max.Y, 0.02f);
+            Assert.AreEqual(max.z, bounds.Max.Z, 0.02f);
         }
 
         private Rigidbody Rigid(Vector3 position, float mass) => RigidIn(scene, position, mass);

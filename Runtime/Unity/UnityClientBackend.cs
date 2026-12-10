@@ -308,6 +308,7 @@ namespace Fomoxa.Unity
         {
             if (entry.Pooled && !instance.LostNested())
             {
+                Physics?.ForgetBodies(instance);
                 prefabs.ClientPool.Put(entry, instance);
                 return;
             }

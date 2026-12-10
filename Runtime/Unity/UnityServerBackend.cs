@@ -93,7 +93,7 @@ namespace Fomoxa.Unity
             var networkObject = (NetworkObject)entity;
             foreach (Rigidbody body in networkObject.OwnComponents<Rigidbody>())
             {
-                if (!body.isKinematic)
+                if (!body.isKinematic || (Physics as RigidbodyPhysics)?.Worlds.IsDisabledDynamic(body) == true)
                 {
                     return true;
                 }
@@ -165,6 +165,7 @@ namespace Fomoxa.Unity
 
             if (prefabs.TryGet(networkObject.PrefabId, out PrefabEntry entry) && entry.Pooled && !networkObject.LostNested())
             {
+                Physics?.ForgetBodies(networkObject);
                 prefabs.ServerPool.Put(entry, networkObject);
                 return;
             }

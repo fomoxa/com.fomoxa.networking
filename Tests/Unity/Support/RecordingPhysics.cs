@@ -52,6 +52,10 @@ namespace Fomoxa.Unity.Tests.Support
         {
         }
 
+        public override void ForgetBodies(NetworkObject networkObject)
+        {
+        }
+
         public override void WorldsToStep(List<IPhysicsSimulation> worlds) => Calls.Add("step");
 
         public override IContactTracker TrackerOf(IPhysicsSimulation world) => null;

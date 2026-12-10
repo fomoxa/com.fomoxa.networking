@@ -535,6 +535,28 @@ namespace Fomoxa.Networking.Standalone.Tests
         }
 
         [Test]
+        public void AMoved3DBodyKeepsWhetherItIsEnabled()
+        {
+            var physics = new FakePhysicsScenes();
+            var ragdoll = new Ragdoll();
+            ragdoll.AttachBodies(physics);
+            PhysicsBody limb = ragdoll.Bodies[1];
+            limb.Velocity = new Vector3(2f, 0f, 0f);
+            limb.Enabled = false;
+
+            ragdoll.MoveTo(new NetworkScene(7), physics);
+
+            Assert.IsTrue(ragdoll.Bodies[0].Enabled);
+            Assert.IsFalse(ragdoll.Bodies[1].Enabled);
+            Assert.AreNotEqual(limb.Handle, ragdoll.Bodies[1].Handle);
+            Assert.AreEqual(new Vector3(2f, 0f, 0f), ragdoll.Bodies[1].Velocity);
+            PhysicsBody moved = ragdoll.Bodies[1];
+            moved.Enabled = true;
+            ragdoll.MoveTo(new NetworkScene(8), physics);
+            Assert.IsTrue(ragdoll.Bodies[1].Enabled);
+        }
+
+        [Test]
         public void AChildPoseComesFromItsBodyOrFromItsDeclarationAndAnUnknownIndexThrows()
         {
             var physics = new FakePhysicsScenes();
@@ -1137,6 +1159,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             private readonly Dictionary<int, BodyState> states = new Dictionary<int, BodyState>();
             private readonly Dictionary<int, BodyDesc> descs = new Dictionary<int, BodyDesc>();
             private readonly Dictionary<int, BodyKind> kinds = new Dictionary<int, BodyKind>();
+            private readonly HashSet<int> disabled = new HashSet<int>();
             private int next = 1;
 
             public int Count => states.Count;
@@ -1182,7 +1205,11 @@ namespace Fomoxa.Networking.Standalone.Tests
                 return new BodyHandle(handle);
             }
 
-            public bool RemoveBody(BodyHandle body) => states.Remove(body.Value) & descs.Remove(body.Value);
+            public bool RemoveBody(BodyHandle body)
+            {
+                disabled.Remove(body.Value);
+                return states.Remove(body.Value) & descs.Remove(body.Value);
+            }
 
             public bool Contains(BodyHandle body) => states.ContainsKey(body.Value);
 
@@ -1199,6 +1226,26 @@ namespace Fomoxa.Networking.Standalone.Tests
             public void SetRewindable(BodyHandle body, bool rewindable)
             {
             }
+
+            public void SetEnabled(BodyHandle body, bool enabled)
+            {
+                if (enabled)
+                {
+                    disabled.Remove(body.Value);
+                }
+                else
+                {
+                    disabled.Add(body.Value);
+                }
+            }
+
+            public bool IsEnabled(BodyHandle body) => states.ContainsKey(body.Value) && !disabled.Contains(body.Value);
+
+            public void SetCollisionIgnored(BodyHandle a, BodyHandle b, bool ignored)
+            {
+            }
+
+            public BoundingBox GetBounds(BodyHandle body) => new BoundingBox(states[body.Value].Position, states[body.Value].Position);
 
             public Dictionary<int, (Vector3 Position, Quaternion Rotation)> QueryPoses { get; } = new Dictionary<int, (Vector3 Position, Quaternion Rotation)>();
 

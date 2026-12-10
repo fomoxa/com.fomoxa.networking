@@ -132,6 +132,7 @@ namespace Fomoxa.Unity
         private readonly List<NetworkObject> unbound = new List<NetworkObject>();
         private readonly List<Rigidbody> treeBodies = new List<Rigidbody>();
         private readonly List<Rigidbody2D> treeBodies2D = new List<Rigidbody2D>();
+        private readonly List<(Rigidbody Rigidbody, UnityPhysicsWorld.DisabledBody Held)> carried = new List<(Rigidbody Rigidbody, UnityPhysicsWorld.DisabledBody Held)>();
         private readonly List<(Rigidbody2D Rigidbody, UnityPhysicsWorld2D.DisabledBody2D Held)> carried2D = new List<(Rigidbody2D Rigidbody, UnityPhysicsWorld2D.DisabledBody2D Held)>();
         private int nextStatic = 1;
 
@@ -372,9 +373,10 @@ namespace Fomoxa.Unity
             {
                 if (rigidbody != null && proxies.Remove(rigidbody, out bool wasKinematic))
                 {
-                    rigidbody.isKinematic = wasKinematic;
                     UnityPhysicsWorld world = Of(networkObject.gameObject.scene);
-                    world.SetRewindable(world.Register(rigidbody), true);
+                    BodyHandle handle = world.Register(rigidbody);
+                    world.SetKind(handle, wasKinematic ? BodyKind.Kinematic : BodyKind.Dynamic);
+                    world.SetRewindable(handle, true);
                 }
             }
 
@@ -439,9 +441,28 @@ namespace Fomoxa.Unity
             {
                 if (world.PhysicsScene != current)
                 {
+                    foreach (Rigidbody rigidbody in treeBodies)
+                    {
+                        if (world.TakeDisabled(rigidbody, out UnityPhysicsWorld.DisabledBody held))
+                        {
+                            carried.Add((rigidbody, held));
+                        }
+                    }
+
                     treeBodies.ForEach(world.Forget);
                 }
             }
+
+            if (carried.Count > 0)
+            {
+                UnityPhysicsWorld target = Of(scene);
+                foreach ((Rigidbody rigidbody, UnityPhysicsWorld.DisabledBody held) in carried)
+                {
+                    target.HoldDisabled(rigidbody, held);
+                }
+            }
+
+            carried.Clear();
 
             PhysicsScene2D current2D = scene.GetPhysicsScene2D();
             networkObject.GetComponentsInChildren(true, treeBodies2D);
@@ -555,14 +576,14 @@ namespace Fomoxa.Unity
 
         private void PlaceProxy(NetworkObject networkObject, Rigidbody rigidbody)
         {
-            if (!proxies.ContainsKey(rigidbody))
-            {
-                proxies.Add(rigidbody, rigidbody.isKinematic);
-                rigidbody.isKinematic = true;
-            }
-
             UnityPhysicsWorld world = Of(networkObject.gameObject.scene);
             BodyHandle handle = world.Register(rigidbody);
+            if (!proxies.ContainsKey(rigidbody))
+            {
+                proxies.Add(rigidbody, world.GetKind(handle) == BodyKind.Kinematic);
+                world.SetKind(handle, BodyKind.Kinematic);
+            }
+
             world.SetRewindable(handle, false);
             Transform placed = rigidbody.transform;
             world.SetBody(handle, new BodyState
@@ -661,6 +682,44 @@ namespace Fomoxa.Unity
         {
             rigidbody = null;
             return networkObject != null && networkObject.TryGetComponent(out rigidbody) && IsBody2D(rigidbody);
+        }
+
+        public void ForgetBodies(NetworkObject networkObject)
+        {
+            if (networkObject == null)
+            {
+                return;
+            }
+
+            sets.Remove(networkObject);
+            foreach (Rigidbody rigidbody in networkObject.OwnComponents<Rigidbody>())
+            {
+                foreach (UnityPhysicsWorld world in worlds.Values)
+                {
+                    world.Release(rigidbody);
+                }
+            }
+
+            foreach (Rigidbody2D rigidbody in networkObject.OwnComponents<Rigidbody2D>())
+            {
+                foreach (UnityPhysicsWorld2D world in worlds2D.Values)
+                {
+                    world.Release(rigidbody);
+                }
+            }
+        }
+
+        internal bool IsDisabledDynamic(Rigidbody rigidbody)
+        {
+            foreach (UnityPhysicsWorld world in worlds.Values)
+            {
+                if (world.IsDisabledDynamic(rigidbody))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         internal bool IsDisabled2D(Rigidbody2D rigidbody)

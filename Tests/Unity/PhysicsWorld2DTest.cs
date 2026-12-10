@@ -856,6 +856,41 @@ namespace Fomoxa.Unity.Tests
             Assert.IsTrue(server.ServerManager.SetParent(child, parent));
         }
 
+        [Test]
+        public void AReusedPooledInstanceHasItsBodyEnabledAndNoIgnoredPairs()
+        {
+            NetworkObject prefab = TestPrefabs.CreatePooled("PooledBody2D", PrefabId, 0);
+            prefab.gameObject.AddComponent<CircleCollider2D>().radius = 0.5f;
+            prefab.gameObject.AddComponent<Rigidbody2D>().gravityScale = 0f;
+            NetworkManager server = CreateManager(prefab, false);
+            server.ServerManager.StartConnection(1);
+            NetworkObject instance = server.Prefabs.Take(prefab, Vector3.zero, Quaternion.identity);
+            NetworkObject other = server.Prefabs.Take(prefab, new Vector3(3f, 0f, 0f), Quaternion.identity);
+            server.ServerManager.Spawn(instance);
+            server.ServerManager.Spawn(other);
+            PhysicsBody2D body = instance.Body2D.Core;
+            var worlds = ((RigidbodyPhysics)instance.PhysicsWorlds).Worlds;
+            UnityPhysicsWorld2D world = worlds.Of2D(instance.gameObject.scene);
+            world.SetCollisionIgnored(body.Handle, other.Body2D.Core.Handle, true);
+            body.Velocity = new System.Numerics.Vector2(4f, 0f);
+            body.Enabled = false;
+            var rigidbody = instance.GetComponent<Rigidbody2D>();
+            var collider = instance.GetComponent<Collider2D>();
+
+            server.ServerManager.Despawn(instance);
+
+            Assert.IsTrue(rigidbody.simulated);
+            Assert.IsFalse(world.Contains(body.Handle));
+            Assert.IsFalse(Physics2D.GetIgnoreCollision(collider, other.GetComponent<Collider2D>()));
+
+            NetworkObject reused = server.Prefabs.Take(prefab, new Vector3(0f, 5f, 0f), Quaternion.identity);
+            server.ServerManager.Spawn(reused);
+
+            Assert.AreSame(instance, reused);
+            Assert.IsTrue(reused.Body2D.Core.Enabled);
+            Assert.AreEqual(Vector2.zero, rigidbody.linearVelocity);
+        }
+
         private PhysicsBody2D Body(Vector2 position, float mass)
         {
             Rigidbody2D rigidbody = Rigid(position, mass);

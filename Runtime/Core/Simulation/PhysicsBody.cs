@@ -68,6 +68,12 @@ namespace Fomoxa.Networking.Simulation
 
         public bool IsKinematic => world.GetKind(handle) == BodyKind.Kinematic;
 
+        public bool Enabled
+        {
+            get => world.IsEnabled(handle);
+            set => world.SetEnabled(handle, value);
+        }
+
         internal BodyKind Kind
         {
             get => world.GetKind(handle);
