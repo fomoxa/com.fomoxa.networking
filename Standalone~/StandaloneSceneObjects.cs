@@ -53,6 +53,7 @@ namespace Fomoxa.Networking.Standalone
                     SceneFileGeometry.TryGetBody2D(sceneObject, out BodyDesc2D body2D) ? body2D : (BodyDesc2D?)null,
                     children,
                     children2D);
+                behaviours.Represent?.Invoke(entity);
                 built.Add(entity);
             }
 

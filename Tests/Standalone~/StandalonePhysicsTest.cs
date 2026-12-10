@@ -827,6 +827,72 @@ namespace Fomoxa.Networking.Standalone.Tests
             return 0;
         }
 
+        [Test]
+        public void ANetworkObjectOfAPooledPrefabGetsItsBodyAtEachSpawnAndReadsTheWorldOfItsScene()
+        {
+            var manager = new NetworkManager(registry, new NetworkSettings { PhysicsBackend = PhysicsBackend.Rapier }, new LoopbackFactory(), files, () => now, new NetworkLog(logged.Add, message => { }), serverPhysics);
+            var body = new BodyDesc(BodyKind.Dynamic, BodyShape.Sphere(0.5f), Vector3.Zero, Quaternion.Identity, 1f);
+            manager.Prefabs.Register(BallPrefabId, BallFingerprint, () => new NetworkBehaviour[0], new PrefabOptions { Body = body, Pooled = true });
+            manager.ServerManager.StartConnection(7777);
+            NetworkObject ball = manager.Prefabs.Take(BallPrefabId, new Vector3(1, 2, 3), Quaternion.Identity);
+
+            Assert.IsFalse(ball.PhysicsBody.IsValid);
+            Assert.AreSame(serverPhysics.World, ball.PhysicsWorld);
+            Assert.AreSame(serverPhysics.World2D, ball.PhysicsWorld2D);
+
+            manager.ServerManager.Spawn(ball);
+            PhysicsBody first = ball.PhysicsBody;
+
+            Assert.IsTrue(first.IsValid);
+            Assert.AreEqual(new Vector3(1, 2, 3), first.Position);
+            Assert.AreEqual(first.Handle, ball.PhysicsBodies.Single().Handle);
+            Assert.IsEmpty(ball.PhysicsBodies2D);
+
+            first.Enabled = false;
+            manager.ServerManager.Despawn(ball);
+
+            Assert.IsFalse(first.IsValid);
+            Assert.AreEqual(0, serverPhysics.World.Count);
+
+            NetworkObject again = manager.Prefabs.Take(BallPrefabId, new Vector3(5, 0, 0), Quaternion.Identity);
+            manager.ServerManager.Spawn(again);
+
+            Assert.AreSame(ball, again);
+            Assert.IsTrue(again.PhysicsBody.IsValid);
+            Assert.IsTrue(again.PhysicsBody.Enabled);
+            Assert.AreEqual(new Vector3(5, 0, 0), again.PhysicsBody.Position);
+        }
+
+        [Test]
+        public void TryGetObjectFindsTheNetworkObjectOfABodyOnlyInTheWorldThatGaveTheBody()
+        {
+            var manager = new NetworkManager(registry, new NetworkSettings { PhysicsBackend = PhysicsBackend.Rapier }, new LoopbackFactory(), files, () => now, new NetworkLog(logged.Add, message => { }), serverPhysics);
+            var body = new BodyDesc(BodyKind.Dynamic, BodyShape.Sphere(0.5f), Vector3.Zero, Quaternion.Identity, 1f);
+            var body2D = new BodyDesc2D(BodyKind.Dynamic, BodyShape2D.Circle(0.5f), Vector2.Zero, 0f, 1f);
+            manager.Prefabs.Register(BallPrefabId, BallFingerprint, () => new NetworkBehaviour[0], new PrefabOptions { Body = body });
+            manager.Prefabs.Register(CratePrefabId, CrateFingerprint, () => new NetworkBehaviour[0], new PrefabOptions { Body2D = body2D });
+            manager.ServerManager.StartConnection(7777);
+            NetworkObject ball = manager.Prefabs.Take(BallPrefabId, Vector3.Zero, Quaternion.Identity);
+            NetworkObject disc = manager.Prefabs.Take(CratePrefabId, Vector3.Zero, Quaternion.Identity);
+            manager.ServerManager.Spawn(ball);
+            manager.ServerManager.Spawn(disc);
+
+            Assert.AreEqual(ball.PhysicsBody.Handle, disc.PhysicsBody2D.Handle);
+            Assert.IsTrue(manager.TryGetObject(serverPhysics.World, ball.PhysicsBody.Handle, out NetworkObject found));
+            Assert.AreSame(ball, found);
+            Assert.IsTrue(manager.TryGetObject(serverPhysics.World2D, disc.PhysicsBody2D.Handle, out found));
+            Assert.AreSame(disc, found);
+            Assert.IsFalse(manager.TryGetObject(clientPhysics.World, ball.PhysicsBody.Handle, out found));
+            Assert.IsNull(found);
+            Assert.IsFalse(manager.TryGetObject((IPhysicsWorld)null, ball.PhysicsBody.Handle, out found));
+
+            BodyHandle handle = ball.PhysicsBody.Handle;
+            manager.ServerManager.Despawn(ball);
+
+            Assert.IsFalse(manager.TryGetObject(serverPhysics.World, handle, out found));
+            Assert.IsNull(found);
+        }
+
         private void Connect()
         {
             var factory = new LoopbackFactory();
@@ -1056,6 +1122,27 @@ namespace Fomoxa.Networking.Standalone.Tests
             }
 
             public void UnloadScene(NetworkScene scene) => Calls.Add($"unload {scene.Id}");
+
+            public IPhysicsWorld WorldOf(NetworkScene scene) => World;
+
+            public IPhysicsWorld2D WorldOf2D(NetworkScene scene) => World2D;
+
+            public INetworkEntity EntityOf(IPhysicsSimulation world, BodyHandle body)
+            {
+                Dictionary<INetworkEntity, List<BodyHandle>> owned = world == World ? bodies : world == World2D ? bodies2D : null;
+                if (owned != null)
+                {
+                    foreach (KeyValuePair<INetworkEntity, List<BodyHandle>> entry in owned)
+                    {
+                        if (entry.Value.Contains(body))
+                        {
+                            return entry.Key;
+                        }
+                    }
+                }
+
+                return null;
+            }
 
             public PhysicsBody AddBody(INetworkEntity entity, NetworkScene scene, in BodyDesc body)
             {

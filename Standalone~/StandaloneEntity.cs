@@ -57,8 +57,15 @@ namespace Fomoxa.Networking.Standalone
             }
 
             signalsPose = !OverridesPose(GetType());
+            Representation = this;
             EntityBehaviour.Attach(this);
         }
+
+        internal INetworkEntity Representation { get; set; }
+
+        internal bool ActivateOnSpawn { get; set; }
+
+        internal static StandaloneEntity Of(INetworkEntity entity) => entity as StandaloneEntity ?? (entity as IStandaloneRepresentation)?.Entity;
 
         public uint PrefabId { get; }
 
@@ -468,13 +475,13 @@ namespace Fomoxa.Networking.Standalone
             ReadChildren();
             if (TryGetBody(out BodyDesc body))
             {
-                Body = physics.AddBody(this, Scene, new BodyDesc(body.Kind, body.Colliders, at, facing, body.Mass, body.Motion));
+                Body = physics.AddBody(Representation, Scene, new BodyDesc(body.Kind, body.Colliders, at, facing, body.Mass, body.Motion));
                 bodies.Add(Body);
             }
 
             if (TryGetBody2D(out BodyDesc2D body2D))
             {
-                Body2D = physics.AddBody2D(this, Scene, new BodyDesc2D(body2D.Kind, body2D.Colliders, new Vector2(at.X, at.Y), angle, body2D.Mass, body2D.Motion));
+                Body2D = physics.AddBody2D(Representation, Scene, new BodyDesc2D(body2D.Kind, body2D.Colliders, new Vector2(at.X, at.Y), angle, body2D.Mass, body2D.Motion));
                 bodies2D.Add(Body2D);
             }
 
@@ -483,7 +490,7 @@ namespace Fomoxa.Networking.Standalone
                 BodyDesc described = child.Body;
                 Vector3 childPosition = at + Vector3.Transform(child.LocalPosition, facing);
                 Quaternion childRotation = Quaternion.Normalize(facing * child.LocalRotation);
-                PhysicsBody created = physics.AddBody(this, Scene, new BodyDesc(described.Kind, described.Colliders, childPosition, childRotation, described.Mass, described.Motion));
+                PhysicsBody created = physics.AddBody(Representation, Scene, new BodyDesc(described.Kind, described.Colliders, childPosition, childRotation, described.Mass, described.Motion));
                 childBodies.Add(created);
                 bodies.Add(created);
             }
@@ -492,7 +499,7 @@ namespace Fomoxa.Networking.Standalone
             {
                 BodyDesc2D described = child.Body;
                 Vector2 childPosition = new Vector2(at.X, at.Y) + Rotate(child.LocalPosition, angle);
-                PhysicsBody2D created = physics.AddBody2D(this, Scene, new BodyDesc2D(described.Kind, described.Colliders, childPosition, angle + child.LocalRotation, described.Mass, described.Motion));
+                PhysicsBody2D created = physics.AddBody2D(Representation, Scene, new BodyDesc2D(described.Kind, described.Colliders, childPosition, angle + child.LocalRotation, described.Mass, described.Motion));
                 childBodies2D.Add(created);
                 bodies2D.Add(created);
             }
@@ -515,7 +522,7 @@ namespace Fomoxa.Networking.Standalone
                 rotation = Rotation;
             }
 
-            physics.RemoveBodies(this);
+            physics.RemoveBodies(Representation);
             Body = default;
             Body2D = default;
             childBodies.Clear();
@@ -580,19 +587,19 @@ namespace Fomoxa.Networking.Standalone
         {
             if (Body.IsValid)
             {
-                physics.PlaceProxy(this, Body);
+                physics.PlaceProxy(Representation, Body);
             }
 
             if (Body2D.IsValid)
             {
-                physics.PlaceProxy(this, Body2D);
+                physics.PlaceProxy(Representation, Body2D);
             }
 
             for (int index = 0; index < childBodies.Count; index++)
             {
                 if (Synchronizes(ChildBody.Of(index)))
                 {
-                    physics.PlaceProxy(this, childBodies[index]);
+                    physics.PlaceProxy(Representation, childBodies[index]);
                 }
             }
 
@@ -600,7 +607,7 @@ namespace Fomoxa.Networking.Standalone
             {
                 if (Synchronizes(ChildBody.Of2D(index)))
                 {
-                    physics.PlaceProxy(this, childBodies2D[index]);
+                    physics.PlaceProxy(Representation, childBodies2D[index]);
                 }
             }
         }

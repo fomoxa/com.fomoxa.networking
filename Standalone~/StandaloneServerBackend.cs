@@ -24,9 +24,9 @@ namespace Fomoxa.Networking.Standalone
 
         public void ValidateSpawn(INetworkEntity entity)
         {
-            if (!(entity is StandaloneEntity))
+            if (StandaloneEntity.Of(entity) == null)
             {
-                throw new ArgumentException($"{entity.GetType().Name} is not a StandaloneEntity; the standalone backend spawns StandaloneEntity and its subclasses", nameof(entity));
+                throw new ArgumentException($"{entity.GetType().Name} is not a StandaloneEntity or a NetworkObject; the standalone backend spawns StandaloneEntity, its subclasses and NetworkObject", nameof(entity));
             }
         }
 
@@ -34,7 +34,7 @@ namespace Fomoxa.Networking.Standalone
         {
             if (isSceneObject)
             {
-                return ((StandaloneEntity)entity).SceneFingerprint;
+                return StandaloneEntity.Of(entity).SceneFingerprint;
             }
 
             if (prefabs.TryGet(entity.PrefabId, out uint fingerprint, out Func<StandaloneEntity> _))
@@ -45,7 +45,7 @@ namespace Fomoxa.Networking.Standalone
             throw new ArgumentException($"prefab id 0x{entity.PrefabId:X8} is not registered with StandalonePrefabs", nameof(entity));
         }
 
-        public NetworkScene SceneOf(INetworkEntity entity) => ((StandaloneEntity)entity).Scene;
+        public NetworkScene SceneOf(INetworkEntity entity) => StandaloneEntity.Of(entity).Scene;
 
         public Func<NetworkScene, bool> HasScene { get; set; }
 
@@ -56,15 +56,15 @@ namespace Fomoxa.Networking.Standalone
                 throw new InvalidOperationException($"{scene} is still loading; move objects into it once it has loaded");
             }
 
-            ((StandaloneEntity)entity).MoveTo(scene, physics);
+            StandaloneEntity.Of(entity).MoveTo(scene, physics);
         }
 
-        public bool HasDynamicBody(INetworkEntity entity) => ((StandaloneEntity)entity).HasDynamicBody();
+        public bool HasDynamicBody(INetworkEntity entity) => StandaloneEntity.Of(entity).HasDynamicBody();
 
         public void SetParent(INetworkEntity entity, INetworkEntity parent, bool worldPositionStays)
         {
-            var standalone = (StandaloneEntity)entity;
-            standalone.SetParent((StandaloneEntity)parent, worldPositionStays);
+            var standalone = StandaloneEntity.Of(entity);
+            standalone.SetParent(StandaloneEntity.Of(parent), worldPositionStays);
             if (parent != null)
             {
                 parented.Add(standalone);
@@ -85,7 +85,13 @@ namespace Fomoxa.Networking.Standalone
 
         public void PrepareSpawn(INetworkEntity entity)
         {
-            var standalone = (StandaloneEntity)entity;
+            var standalone = StandaloneEntity.Of(entity);
+            if (standalone.ActivateOnSpawn)
+            {
+                standalone.ActivateOnSpawn = false;
+                standalone.Active = true;
+            }
+
             if (standalone.NestedParent != null)
             {
                 parented.Add(standalone);
@@ -97,11 +103,11 @@ namespace Fomoxa.Networking.Standalone
             }
         }
 
-        public void Activate(INetworkEntity entity) => ((StandaloneEntity)entity).Active = true;
+        public void Activate(INetworkEntity entity) => StandaloneEntity.Of(entity).Active = true;
 
         public void End(INetworkEntity entity, bool isSceneObject)
         {
-            var standalone = (StandaloneEntity)entity;
+            var standalone = StandaloneEntity.Of(entity);
             if (parented.Remove(standalone))
             {
                 standalone.SetParent(null);
@@ -109,31 +115,36 @@ namespace Fomoxa.Networking.Standalone
 
             if (physics != null)
             {
-                ((StandaloneEntity)entity).DetachBodies(physics);
+                StandaloneEntity.Of(entity).DetachBodies(physics);
+            }
+
+            if (!isSceneObject)
+            {
+                prefabs.Ended?.Invoke(entity);
             }
         }
 
         public INetworkEntity NestedParentOf(INetworkEntity entity, out ushort index)
         {
-            var standalone = (StandaloneEntity)entity;
+            var standalone = StandaloneEntity.Of(entity);
             index = standalone.NestedIndex;
-            return standalone.NestedParent;
+            return standalone.NestedParent?.Representation;
         }
 
         public void CollectNestedToSpawn(INetworkEntity entity, List<INetworkEntity> nested)
         {
-            foreach (StandaloneEntity child in ((StandaloneEntity)entity).Nested)
+            foreach (StandaloneEntity child in StandaloneEntity.Of(entity).Nested)
             {
                 if (child.Active)
                 {
-                    nested.Add(child);
+                    nested.Add(child.Representation);
                 }
             }
         }
 
         public void EndNested(INetworkEntity entity, bool alone)
         {
-            var standalone = (StandaloneEntity)entity;
+            var standalone = StandaloneEntity.Of(entity);
             parented.Remove(standalone);
             if (alone)
             {
@@ -176,7 +187,10 @@ namespace Fomoxa.Networking.Standalone
             {
                 List<StandaloneEntity> sceneObjects = StandaloneSceneObjects.Build(file, behaviours);
                 bootObjects.AddRange(sceneObjects);
-                found.AddRange(sceneObjects);
+                foreach (StandaloneEntity sceneObject in sceneObjects)
+                {
+                    found.Add(sceneObject.Representation);
+                }
             }
         }
 
@@ -232,12 +246,15 @@ namespace Fomoxa.Networking.Standalone
         {
             if (scenes.TryGetValue(scene, out List<StandaloneEntity> sceneObjects))
             {
-                found.AddRange(sceneObjects);
+                foreach (StandaloneEntity sceneObject in sceneObjects)
+                {
+                    found.Add(sceneObject.Representation);
+                }
             }
         }
 
         public bool Holds(NetworkScene scene, INetworkEntity entity) =>
-            entity is StandaloneEntity standalone
+            StandaloneEntity.Of(entity) is StandaloneEntity standalone
             && scenes.TryGetValue(scene, out List<StandaloneEntity> sceneObjects)
             && sceneObjects.Contains(standalone);
     }

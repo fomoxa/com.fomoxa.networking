@@ -51,7 +51,7 @@ namespace Fomoxa.Networking.Standalone
 
         public SpawnResult PlaceNested(in SpawnedObject spawned, INetworkEntity parent, out INetworkEntity entity)
         {
-            var owner = (StandaloneEntity)parent;
+            var owner = StandaloneEntity.Of(parent);
             if (spawned.NestedIndex >= owner.Nested.Count)
             {
                 entity = null;
@@ -103,7 +103,7 @@ namespace Fomoxa.Networking.Standalone
 
         public void End(INetworkEntity entity)
         {
-            var standalone = (StandaloneEntity)entity;
+            var standalone = StandaloneEntity.Of(entity);
             if (standalone.NestedParent != null)
             {
                 parented.Remove(standalone);
@@ -123,14 +123,14 @@ namespace Fomoxa.Networking.Standalone
 
             if (physics != null)
             {
-                ((StandaloneEntity)entity).DetachBodies(physics);
+                StandaloneEntity.Of(entity).DetachBodies(physics);
             }
         }
 
         public void SetParent(INetworkEntity entity, INetworkEntity parent)
         {
-            var standalone = (StandaloneEntity)entity;
-            standalone.SetParent((StandaloneEntity)parent);
+            var standalone = StandaloneEntity.Of(entity);
+            standalone.SetParent(StandaloneEntity.Of(parent));
             if (parent != null)
             {
                 parented.Add(standalone);
@@ -176,7 +176,7 @@ namespace Fomoxa.Networking.Standalone
                 throw new InvalidOperationException($"{scene} is not loaded on this client");
             }
 
-            ((StandaloneEntity)entity).MoveTo(scene, physics);
+            StandaloneEntity.Of(entity).MoveTo(scene, physics);
         }
 
         public void AddScene(NetworkScene scene, List<StandaloneEntity> loaded)
@@ -321,7 +321,7 @@ namespace Fomoxa.Networking.Standalone
         {
             if (physics != null)
             {
-                ((StandaloneEntity)entity).PlaceProxies(physics);
+                StandaloneEntity.Of(entity).PlaceProxies(physics);
             }
         }
 

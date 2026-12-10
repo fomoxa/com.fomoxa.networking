@@ -1,3 +1,5 @@
+using Fomoxa.Networking;
+
 namespace Fomoxa.Unity.Editor
 {
     public readonly struct FomoxaPrefab

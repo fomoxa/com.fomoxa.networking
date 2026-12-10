@@ -9,6 +9,8 @@ namespace Fomoxa.Networking.Standalone
 
         public void Register(string typeName, Func<EntityBehaviour> create) => Add(typeName, create);
 
+        internal Action<StandaloneEntity> Represent { get; set; }
+
         public void Register(string typeName, Func<BehaviourSite, EntityBehaviour> create) => Add(typeName, create);
 
         internal EntityBehaviour Create(string typeName, BehaviourSite site)

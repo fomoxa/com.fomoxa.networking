@@ -7,12 +7,12 @@ using Fomoxa.Networking.Prediction;
 using Fomoxa.Networking.Sessions;
 using Fomoxa.Networking.Simulation;
 using Fomoxa.Networking.Timing;
-using Fomoxa.Networking;
+using Fomoxa.Unity;
 using UnityEngine.LowLevel;
 using UnityEngine.PlayerLoop;
 using UnityEngine;
 
-namespace Fomoxa.Unity
+namespace Fomoxa.Networking
 {
     [DisallowMultipleComponent]
     [Icon(FomoxaIcon.Path)]

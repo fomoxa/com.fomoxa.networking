@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using Fomoxa.Networking;
+using Fomoxa.Unity;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace Fomoxa.Unity
+namespace Fomoxa.Networking
 {
     public sealed class PrefabRegistry
     {

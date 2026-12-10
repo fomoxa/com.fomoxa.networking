@@ -1,13 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using Fomoxa.Networking;
+using Fomoxa.Unity;
 using Fomoxa.Networking.Messaging;
 using Fomoxa.Networking.Objects;
 using Fomoxa.Networking.Sessions;
 using UnityEngine;
 
-namespace Fomoxa.Unity
+namespace Fomoxa.Networking
 {
     [Icon(FomoxaIcon.Path)]
     public abstract class NetworkBehaviour : MonoBehaviour

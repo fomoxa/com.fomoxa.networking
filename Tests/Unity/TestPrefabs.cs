@@ -1,3 +1,4 @@
+using Fomoxa.Networking;
 using Fomoxa.Unity.Tests.Support;
 using UnityEditor;
 using UnityEngine;

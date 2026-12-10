@@ -8,7 +8,10 @@ namespace Fomoxa.Networking.Standalone
 {
     public static class StandaloneRuntime
     {
-        public static NetworkRuntime Create(FomoxaRegistry registry, NetworkSettings settings, ITransportFactory transport, StandalonePrefabs prefabs, StandaloneBehaviours behaviours, ISceneFiles scenes, Func<TimeSpan> clock, NetworkLog log, IPhysicsScenes physics = null, IReadOnlyList<uint> bootScenes = null)
+        public static NetworkRuntime Create(FomoxaRegistry registry, NetworkSettings settings, ITransportFactory transport, StandalonePrefabs prefabs, StandaloneBehaviours behaviours, ISceneFiles scenes, Func<TimeSpan> clock, NetworkLog log, IPhysicsScenes physics = null, IReadOnlyList<uint> bootScenes = null) =>
+            Create(registry, settings, transport, prefabs, behaviours, scenes, clock, log, physics, bootScenes, false);
+
+        internal static NetworkRuntime Create(FomoxaRegistry registry, NetworkSettings settings, ITransportFactory transport, StandalonePrefabs prefabs, StandaloneBehaviours behaviours, ISceneFiles scenes, Func<TimeSpan> clock, NetworkLog log, IPhysicsScenes physics, IReadOnlyList<uint> bootScenes, bool serverOnly)
         {
             if (prefabs == null)
             {
@@ -54,7 +57,7 @@ namespace Fomoxa.Networking.Standalone
                 serverEntities,
                 serverScenes,
                 clientEntities,
-                new StandaloneClientSceneHost(registry, scenes, behaviours, clientEntities, log, physics, boot),
+                new StandaloneClientSceneHost(registry, scenes, behaviours, clientEntities, log, physics, serverOnly ? new List<SceneFile>() : boot),
                 new StandalonePredictionBackend(physics));
             var runtime = new NetworkRuntime(registry, settings, transport, backends, clock, log);
             if (physics != null)
