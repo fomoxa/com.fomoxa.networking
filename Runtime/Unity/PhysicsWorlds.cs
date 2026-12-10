@@ -132,6 +132,7 @@ namespace Fomoxa.Unity
         private readonly List<NetworkObject> unbound = new List<NetworkObject>();
         private readonly List<Rigidbody> treeBodies = new List<Rigidbody>();
         private readonly List<Rigidbody2D> treeBodies2D = new List<Rigidbody2D>();
+        private readonly List<(Rigidbody2D Rigidbody, UnityPhysicsWorld2D.DisabledBody2D Held)> carried2D = new List<(Rigidbody2D Rigidbody, UnityPhysicsWorld2D.DisabledBody2D Held)>();
         private int nextStatic = 1;
 
         public PhysicsBackend Backend => PhysicsBackend.Rigidbody;
@@ -287,7 +288,7 @@ namespace Fomoxa.Unity
 
         public PhysicsBody2D Body2DOf(Transform part)
         {
-            if (part == null || !part.TryGetComponent(out Rigidbody2D rigidbody) || !rigidbody.simulated)
+            if (part == null || !part.TryGetComponent(out Rigidbody2D rigidbody) || !IsBody2D(rigidbody))
             {
                 return default;
             }
@@ -448,10 +449,28 @@ namespace Fomoxa.Unity
             {
                 if (world.PhysicsScene != current2D)
                 {
+                    foreach (Rigidbody2D rigidbody in treeBodies2D)
+                    {
+                        if (world.TakeDisabled(rigidbody, out UnityPhysicsWorld2D.DisabledBody2D held))
+                        {
+                            carried2D.Add((rigidbody, held));
+                        }
+                    }
+
                     treeBodies2D.ForEach(world.Forget);
                 }
             }
 
+            if (carried2D.Count > 0)
+            {
+                UnityPhysicsWorld2D target = Of2D(scene);
+                foreach ((Rigidbody2D rigidbody, UnityPhysicsWorld2D.DisabledBody2D held) in carried2D)
+                {
+                    target.HoldDisabled(rigidbody, held);
+                }
+            }
+
+            carried2D.Clear();
             treeBodies.Clear();
             treeBodies2D.Clear();
         }
@@ -485,7 +504,7 @@ namespace Fomoxa.Unity
             networkObject.GetComponentsInChildren(true, treeBodies2D);
             foreach (Rigidbody2D rigidbody in treeBodies2D)
             {
-                if (rigidbody.simulated && ActiveInTree(rigidbody.transform, root) && networkObject.Owns(rigidbody))
+                if (IsBody2D(rigidbody) && ActiveInTree(rigidbody.transform, root) && networkObject.Owns(rigidbody))
                 {
                     UnityPhysicsWorld2D world = Of2D(scene);
                     set.Rigidbodies2D.Add(rigidbody);
@@ -638,11 +657,26 @@ namespace Fomoxa.Unity
             return networkObject != null && networkObject.TryGetComponent(out rigidbody);
         }
 
-        private static bool TryGetRigidbody2D(NetworkObject networkObject, out Rigidbody2D rigidbody)
+        private bool TryGetRigidbody2D(NetworkObject networkObject, out Rigidbody2D rigidbody)
         {
             rigidbody = null;
-            return networkObject != null && networkObject.TryGetComponent(out rigidbody) && rigidbody.simulated;
+            return networkObject != null && networkObject.TryGetComponent(out rigidbody) && IsBody2D(rigidbody);
         }
+
+        internal bool IsDisabled2D(Rigidbody2D rigidbody)
+        {
+            foreach (UnityPhysicsWorld2D world in worlds2D.Values)
+            {
+                if (world.IsDisabled(rigidbody))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool IsBody2D(Rigidbody2D rigidbody) => rigidbody.simulated || IsDisabled2D(rigidbody);
 
         private StaticGroup Remember(GameObject root, List<Mesh> meshes, int count)
         {

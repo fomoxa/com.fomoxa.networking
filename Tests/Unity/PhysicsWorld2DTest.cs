@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BundleFixture;
+using Fomoxa.Networking;
 using Fomoxa.Networking.Simulation;
 using Fomoxa.Unity.Tests.Support;
 using NUnit.Framework;
@@ -657,6 +658,204 @@ namespace Fomoxa.Unity.Tests
             Assert.IsFalse(UnityEngine.Object.Instantiate(prefab).Body2D.IsValid);
         }
 
+        [Test]
+        public void ADisabledBodyStaysStillIsNotHitDropsForcesAndKeepsItsVelocity()
+        {
+            PhysicsBody2D body = Body(new Vector2(5f, 0f), 1f);
+            body.Velocity = new System.Numerics.Vector2(2f, 0f);
+            world.Step(0f);
+            Assert.IsTrue(body.Enabled);
+            Assert.IsTrue(world.IsEnabled(Disc(BodyKind.Dynamic, false, 0f)));
+
+            body.Enabled = false;
+            world.Step(0.5f);
+
+            Assert.IsFalse(body.Enabled);
+            Assert.AreEqual(5f, body.Position.X, 1e-4f);
+            Assert.AreEqual(2f, body.Velocity.X, 1e-5f);
+            Assert.IsFalse(world.Raycast(System.Numerics.Vector2.Zero, System.Numerics.Vector2.UnitX, 100f, out _));
+            Assert.AreEqual(0, world.Overlap(new System.Numerics.Vector2(5f, 0f), 1f, new BodyHandle[4]));
+            Assert.AreEqual(0, world.GetContactPoints(body.Handle, default, new List<ContactPointInfo2D>()));
+
+            body.AddImpulse(new System.Numerics.Vector2(10f, 0f));
+            body.AddForce(new System.Numerics.Vector2(10f, 0f));
+            body.AddImpulseAtPoint(new System.Numerics.Vector2(0f, 10f), new System.Numerics.Vector2(5f, 1f));
+            body.AddTorqueImpulse(3f);
+            body.Position = new System.Numerics.Vector2(7f, 0f);
+
+            Assert.IsFalse(body.Enabled);
+            Assert.AreEqual(7f, body.Position.X, 1e-5f);
+            Assert.AreEqual(2f, body.Velocity.X, 1e-5f);
+            Assert.AreEqual(0f, body.AngularVelocity, 1e-5f);
+
+            body.Enabled = true;
+            world.Step(0.5f);
+
+            Assert.IsTrue(body.Enabled);
+            Assert.AreEqual(8f, body.Position.X, 1e-3f);
+            Assert.AreEqual(2f, body.Velocity.X, 1e-4f);
+            AssertRay(QueryFilter.All, body.Handle, 7.5f);
+        }
+
+        [Test]
+        public void TheSnapshotCarriesWhetherABodyIsEnabled()
+        {
+            Rigidbody2D rigidbody = Rigid(new Vector2(0f, 0f), 1f);
+            var body = new PhysicsBody2D(world, world.Register(rigidbody));
+            body.Velocity = new System.Numerics.Vector2(1f, 0f);
+            PhysicsSnapshot enabled = world.CreateSnapshot();
+            world.Save(enabled);
+            body.Enabled = false;
+            PhysicsSnapshot disabled = world.CreateSnapshot();
+            world.Save(disabled);
+
+            Assert.AreEqual(1, UnityPhysicsWorld2D.EntryCount(disabled));
+
+            body.Enabled = true;
+            body.State = new BodyState2D { Position = new System.Numerics.Vector2(3f, 0f) };
+            world.Load(disabled);
+
+            Assert.IsFalse(body.Enabled);
+            Assert.IsFalse(rigidbody.simulated);
+            Assert.AreEqual(0f, body.Position.X, 1e-5f);
+            Assert.AreEqual(1f, body.Velocity.X, 1e-5f);
+
+            world.Load(enabled);
+
+            Assert.IsTrue(body.Enabled);
+            Assert.IsTrue(rigidbody.simulated);
+            Assert.AreEqual(1f, body.Velocity.X, 1e-5f);
+        }
+
+        [Test]
+        public void TwoBodiesThatIgnoreEachOtherPassThroughAndRemovingOneForgetsThePair()
+        {
+            Rigidbody2D left = Rigid(new Vector2(0f, 0f), 1f);
+            Rigidbody2D right = Rigid(new Vector2(3f, 0f), 1f);
+            var first = new PhysicsBody2D(world, world.Register(left));
+            var second = new PhysicsBody2D(world, world.Register(right));
+            first.Velocity = new System.Numerics.Vector2(5f, 0f);
+            second.Velocity = new System.Numerics.Vector2(-5f, 0f);
+            first.Enabled = false;
+
+            world.SetCollisionIgnored(first.Handle, second.Handle, true);
+            first.Enabled = true;
+            for (int step = 0; step < 10; step++)
+            {
+                world.Step(0.1f);
+            }
+
+            Assert.AreEqual(5f, first.Position.X, 1e-2f);
+            Assert.AreEqual(-2f, second.Position.X, 1e-2f);
+            Assert.IsTrue(Physics2D.GetIgnoreCollision(left.GetComponent<Collider2D>(), right.GetComponent<Collider2D>()));
+
+            world.RemoveBody(first.Handle);
+
+            Assert.IsFalse(Physics2D.GetIgnoreCollision(left.GetComponent<Collider2D>(), right.GetComponent<Collider2D>()));
+            Assert.Throws<ArgumentException>(() => world.SetCollisionIgnored(second.Handle, second.Handle, true));
+            Assert.Throws<ArgumentException>(() => world.SetCollisionIgnored(second.Handle, first.Handle, true));
+        }
+
+        [Test]
+        public void BoundsCoverEveryColliderAtThePoseSetAndADisabledOrEmptyBodyIsAPoint()
+        {
+            Rigidbody2D rigidbody = Rigid(new Vector2(0f, 0f), 1f);
+            var part = new GameObject("Trigger");
+            part.transform.SetParent(rigidbody.transform, false);
+            part.transform.localPosition = new Vector3(3f, 0f, 0f);
+            var trigger = part.AddComponent<BoxCollider2D>();
+            trigger.size = new Vector2(2f, 1f);
+            trigger.isTrigger = true;
+            var body = new PhysicsBody2D(world, world.Register(rigidbody));
+            world.Step(0f);
+
+            AssertBounds(world.GetBounds(body.Handle), -0.5f, -0.5f, 4f, 0.5f);
+
+            body.Position = new System.Numerics.Vector2(10f, 0f);
+
+            AssertBounds(world.GetBounds(body.Handle), 9.5f, -0.5f, 14f, 0.5f);
+
+            world.SetQueryPose(body.Handle, new System.Numerics.Vector2(20f, 0f), 0f);
+
+            AssertBounds(world.GetBounds(body.Handle), 9.5f, -0.5f, 14f, 0.5f);
+
+            world.ClearQueryPose(body.Handle);
+            body.Enabled = false;
+
+            AssertBounds(world.GetBounds(body.Handle), 10f, 0f, 10f, 0f);
+
+            var empty = new GameObject("Empty");
+            created.Add(empty);
+            SceneManager.MoveGameObjectToScene(empty, scene);
+            empty.transform.position = new Vector3(-4f, 2f, 0f);
+            var bare = empty.AddComponent<Rigidbody2D>();
+            bare.position = new Vector2(-4f, 2f);
+
+            AssertBounds(world.GetBounds(world.Register(bare)), -4f, 2f, -4f, 2f);
+        }
+
+        [Test]
+        public void AMovedObjectKeepsItsDisabledBodyInItsBodySetAndItsVelocity()
+        {
+            NetworkObject networkObject = TestPrefabs.Create("Moved2D", PrefabId);
+            created.Add(networkObject.gameObject);
+            SceneManager.MoveGameObjectToScene(networkObject.gameObject, scene);
+            networkObject.gameObject.AddComponent<CircleCollider2D>().radius = 0.5f;
+            var rigidbody = networkObject.gameObject.AddComponent<Rigidbody2D>();
+            rigidbody.gravityScale = 0f;
+            var worlds = new PhysicsWorlds();
+            PhysicsBody2D body = worlds.Bodies2DOf(networkObject)[0];
+            body.Velocity = new System.Numerics.Vector2(3f, 0f);
+            body.Enabled = false;
+            Scene other = EditorSceneManager.NewPreviewScene();
+            try
+            {
+                SceneManager.MoveGameObjectToScene(networkObject.gameObject, other);
+                worlds.MoveBodies(networkObject);
+
+                Assert.AreEqual(1, worlds.Bodies2DOf(networkObject).Count);
+                PhysicsBody2D moved = worlds.Bodies2DOf(networkObject)[0];
+                Assert.IsFalse(moved.Enabled);
+                Assert.IsTrue(worlds.Body2DOf(networkObject).IsValid);
+                Assert.IsFalse(rigidbody.simulated);
+                Assert.IsFalse(worlds.Of2D(scene).Contains(body.Handle));
+
+                moved.Enabled = true;
+
+                Assert.IsTrue(rigidbody.simulated);
+                Assert.AreEqual(3f, moved.Velocity.X, 1e-5f);
+            }
+            finally
+            {
+                SceneManager.MoveGameObjectToScene(networkObject.gameObject, scene);
+                EditorSceneManager.ClosePreviewScene(other);
+            }
+        }
+
+        [Test]
+        public void AChildWithADisabledDynamicBodyIsStillRefusedAParent()
+        {
+            NetworkObject prefab = TestPrefabs.Create("Child2D", PrefabId);
+            prefab.gameObject.AddComponent<CircleCollider2D>().radius = 0.5f;
+            prefab.gameObject.AddComponent<Rigidbody2D>().gravityScale = 0f;
+            NetworkManager server = CreateManager(prefab, false);
+            server.ServerManager.StartConnection(1);
+            NetworkObject parent = UnityEngine.Object.Instantiate(prefab);
+            NetworkObject child = UnityEngine.Object.Instantiate(prefab);
+            server.ServerManager.Spawn(parent);
+            server.ServerManager.Spawn(child);
+            PhysicsBody2D body = child.Body2D.Core;
+
+            body.Enabled = false;
+
+            Assert.AreEqual(1, child.Bodies2D.Count);
+            Assert.Throws<InvalidOperationException>(() => server.ServerManager.SetParent(child, parent));
+
+            child.GetComponent<Rigidbody2D>().bodyType = RigidbodyType2D.Kinematic;
+
+            Assert.IsTrue(server.ServerManager.SetParent(child, parent));
+        }
+
         private PhysicsBody2D Body(Vector2 position, float mass)
         {
             Rigidbody2D rigidbody = Rigid(position, mass);
@@ -681,6 +880,14 @@ namespace Fomoxa.Unity.Tests
             Assert.IsTrue(world.Raycast(System.Numerics.Vector2.Zero, System.Numerics.Vector2.UnitX, 100f, filter, out RayHit2D hit));
             Assert.AreEqual(body, hit.Body);
             Assert.AreEqual(distance, hit.Distance, 1e-2f);
+        }
+
+        private static void AssertBounds(BoundingBox2D bounds, float minX, float minY, float maxX, float maxY)
+        {
+            Assert.AreEqual(minX, bounds.Min.X, 0.02f);
+            Assert.AreEqual(minY, bounds.Min.Y, 0.02f);
+            Assert.AreEqual(maxX, bounds.Max.X, 0.02f);
+            Assert.AreEqual(maxY, bounds.Max.Y, 0.02f);
         }
 
         private static void AssertPoints(List<ContactPointInfo2D> points, System.Numerics.Vector2 normal, float height)

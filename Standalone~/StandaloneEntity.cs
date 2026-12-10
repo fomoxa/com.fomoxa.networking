@@ -20,7 +20,7 @@ namespace Fomoxa.Networking.Standalone
         private readonly List<PhysicsBody2D> bodies2D = new List<PhysicsBody2D>();
         private readonly BodyRewindTargets rewindTargets = new BodyRewindTargets();
         private readonly List<(BodyState State, BodyKind Kind)> movedStates = new List<(BodyState State, BodyKind Kind)>();
-        private readonly List<(BodyState2D State, BodyKind Kind)> movedStates2D = new List<(BodyState2D State, BodyKind Kind)>();
+        private readonly List<(BodyState2D State, BodyKind Kind, bool Enabled)> movedStates2D = new List<(BodyState2D State, BodyKind Kind, bool Enabled)>();
         private bool childrenRead;
         private Vector3 position;
         private Quaternion rotation = Quaternion.Identity;
@@ -542,7 +542,7 @@ namespace Fomoxa.Networking.Standalone
 
             foreach (PhysicsBody2D body in bodies2D)
             {
-                movedStates2D.Add((body.State, body.Kind));
+                movedStates2D.Add((body.State, body.Kind, body.Enabled));
             }
 
             DetachBodies(physics);
@@ -568,6 +568,7 @@ namespace Fomoxa.Networking.Standalone
                 }
 
                 body.State = movedStates2D[index].State;
+                body.Enabled = movedStates2D[index].Enabled;
             }
 
             movedStates.Clear();

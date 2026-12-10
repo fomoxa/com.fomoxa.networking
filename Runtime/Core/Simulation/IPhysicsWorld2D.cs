@@ -23,6 +23,14 @@ namespace Fomoxa.Networking.Simulation
 
         void SetRewindable(BodyHandle body, bool rewindable);
 
+        void SetEnabled(BodyHandle body, bool enabled);
+
+        bool IsEnabled(BodyHandle body);
+
+        void SetCollisionIgnored(BodyHandle a, BodyHandle b, bool ignored);
+
+        BoundingBox2D GetBounds(BodyHandle body);
+
         void SetQueryPose(BodyHandle body, Vector2 position, float rotation);
 
         void ClearQueryPose(BodyHandle body);

@@ -101,7 +101,7 @@ namespace Fomoxa.Unity
 
             foreach (Rigidbody2D body in networkObject.OwnComponents<Rigidbody2D>())
             {
-                if (body.simulated && body.bodyType == RigidbodyType2D.Dynamic)
+                if ((body.simulated || (Physics as RigidbodyPhysics)?.Worlds.IsDisabled2D(body) == true) && body.bodyType == RigidbodyType2D.Dynamic)
                 {
                     return true;
                 }

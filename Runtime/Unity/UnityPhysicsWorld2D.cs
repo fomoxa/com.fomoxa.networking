@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Fomoxa.Networking;
 using Fomoxa.Networking.Simulation;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -15,6 +16,10 @@ namespace Fomoxa.Unity
         private readonly Dictionary<Rigidbody2D, int> handles = new Dictionary<Rigidbody2D, int>();
         private readonly HashSet<int> created = new HashSet<int>();
         private readonly HashSet<Rigidbody2D> pinned = new HashSet<Rigidbody2D>();
+        private readonly Dictionary<Rigidbody2D, DisabledBody2D> disabled = new Dictionary<Rigidbody2D, DisabledBody2D>();
+        private readonly Dictionary<int, HashSet<int>> ignoredPairs = new Dictionary<int, HashSet<int>>();
+        private readonly List<Collider2D> ownColliders = new List<Collider2D>();
+        private readonly List<Collider2D> otherColliders = new List<Collider2D>();
         private readonly List<GameObject> roots = new List<GameObject>();
         private readonly List<Rigidbody2D> found = new List<Rigidbody2D>();
         private readonly HashSet<int> overlapped = new HashSet<int>();
@@ -113,11 +118,13 @@ namespace Fomoxa.Unity
                 return false;
             }
 
+            ForgetIgnoredPairs(body.Value, rigidbody);
             bodies.Remove(body.Value);
             if (rigidbody != null)
             {
                 handles.Remove(rigidbody);
                 pinned.Remove(rigidbody);
+                disabled.Remove(rigidbody);
                 if (created.Remove(body.Value))
                 {
                     UnityEngine.Object.DestroyImmediate(rigidbody.gameObject);
@@ -132,6 +139,17 @@ namespace Fomoxa.Unity
         public BodyState2D GetBody(BodyHandle body)
         {
             Rigidbody2D rigidbody = Require(body);
+            if (disabled.TryGetValue(rigidbody, out DisabledBody2D held))
+            {
+                return new BodyState2D
+                {
+                    Position = held.Position.ToNumerics(),
+                    Rotation = ToRadians(held.Rotation),
+                    Velocity = held.Velocity.ToNumerics(),
+                    AngularVelocity = ToRadians(held.AngularVelocity),
+                };
+            }
+
             return new BodyState2D
             {
                 Position = rigidbody.position.ToNumerics(),
@@ -177,6 +195,14 @@ namespace Fomoxa.Unity
         {
             Rigidbody2D rigidbody = Require(body);
             Place(rigidbody, state.Position.ToUnity(), ToDegrees(state.Rotation));
+            if (disabled.TryGetValue(rigidbody, out DisabledBody2D held))
+            {
+                disabled[rigidbody] = rigidbody.bodyType == RigidbodyType2D.Dynamic
+                    ? new DisabledBody2D(state.Position.ToUnity(), ToDegrees(state.Rotation), state.Velocity.ToUnity(), ToDegrees(state.AngularVelocity))
+                    : new DisabledBody2D(state.Position.ToUnity(), ToDegrees(state.Rotation), held.Velocity, held.AngularVelocity);
+                return;
+            }
+
             if (rigidbody.bodyType == RigidbodyType2D.Dynamic)
             {
                 rigidbody.linearVelocity = state.Velocity.ToUnity();
@@ -208,6 +234,11 @@ namespace Fomoxa.Unity
             queryPoses.Remove(rigidbody);
             rigidbody.position = saved.Position;
             rigidbody.rotation = saved.Rotation;
+            if (disabled.TryGetValue(rigidbody, out DisabledBody2D held))
+            {
+                disabled[rigidbody] = new DisabledBody2D(saved.Position, saved.Rotation, held.Velocity, held.AngularVelocity);
+            }
+
             if (saved.Sleeping)
             {
                 rigidbody.Sleep();
@@ -227,9 +258,75 @@ namespace Fomoxa.Unity
             }
         }
 
+        public void SetEnabled(BodyHandle body, bool enabled)
+        {
+            Rigidbody2D rigidbody = Require(body);
+            if (enabled)
+            {
+                Enable(rigidbody);
+            }
+            else
+            {
+                Disable(rigidbody);
+            }
+        }
+
+        public bool IsEnabled(BodyHandle body) => !disabled.ContainsKey(Require(body));
+
+        public void SetCollisionIgnored(BodyHandle a, BodyHandle b, bool ignored)
+        {
+            Rigidbody2D first = Require(a);
+            Rigidbody2D second = Require(b);
+            if (a.Value == b.Value)
+            {
+                throw new ArgumentException("a body cannot ignore collisions with itself", nameof(b));
+            }
+
+            if (ignored)
+            {
+                PairsOf(a.Value).Add(b.Value);
+                PairsOf(b.Value).Add(a.Value);
+            }
+            else
+            {
+                PairsOf(a.Value).Remove(b.Value);
+                PairsOf(b.Value).Remove(a.Value);
+            }
+
+            IgnoreColliders(first, second, ignored);
+        }
+
+        public BoundingBox2D GetBounds(BodyHandle body)
+        {
+            Rigidbody2D rigidbody = Require(body);
+            if (disabled.TryGetValue(rigidbody, out DisabledBody2D held))
+            {
+                return new BoundingBox2D(held.Position.ToNumerics(), held.Position.ToNumerics());
+            }
+
+            if (!queryPoses.TryGetValue(rigidbody, out QueryPose2D saved))
+            {
+                return BoundsAtCurrentPose(rigidbody);
+            }
+
+            Vector2 queryPosition = rigidbody.position;
+            float queryRotation = rigidbody.rotation;
+            rigidbody.position = saved.Position;
+            rigidbody.rotation = saved.Rotation;
+            BoundingBox2D bounds = BoundsAtCurrentPose(rigidbody);
+            rigidbody.position = queryPosition;
+            rigidbody.rotation = queryRotation;
+            return bounds;
+        }
+
         public void AddForce(BodyHandle body, System.Numerics.Vector2 force)
         {
             Rigidbody2D rigidbody = Require(body);
+            if (disabled.ContainsKey(rigidbody))
+            {
+                return;
+            }
+
             rigidbody.AddForce(force.ToUnity(), ForceMode2D.Force);
             rigidbody.WakeUp();
         }
@@ -237,6 +334,11 @@ namespace Fomoxa.Unity
         public void AddImpulse(BodyHandle body, System.Numerics.Vector2 impulse)
         {
             Rigidbody2D rigidbody = Require(body);
+            if (disabled.ContainsKey(rigidbody))
+            {
+                return;
+            }
+
             if (rigidbody.bodyType == RigidbodyType2D.Dynamic)
             {
                 rigidbody.linearVelocity += impulse.ToUnity() / rigidbody.mass;
@@ -248,6 +350,11 @@ namespace Fomoxa.Unity
         public void AddTorque(BodyHandle body, float torque)
         {
             Rigidbody2D rigidbody = Require(body);
+            if (disabled.ContainsKey(rigidbody))
+            {
+                return;
+            }
+
             rigidbody.AddTorque(torque, ForceMode2D.Force);
             rigidbody.WakeUp();
         }
@@ -255,6 +362,11 @@ namespace Fomoxa.Unity
         public void AddTorqueImpulse(BodyHandle body, float torqueImpulse)
         {
             Rigidbody2D rigidbody = Require(body);
+            if (disabled.ContainsKey(rigidbody))
+            {
+                return;
+            }
+
             if (rigidbody.bodyType == RigidbodyType2D.Dynamic && rigidbody.inertia > 0f)
             {
                 rigidbody.angularVelocity += ToDegrees(torqueImpulse / rigidbody.inertia);
@@ -266,6 +378,11 @@ namespace Fomoxa.Unity
         public void AddForceAtPoint(BodyHandle body, System.Numerics.Vector2 force, System.Numerics.Vector2 point)
         {
             Rigidbody2D rigidbody = Require(body);
+            if (disabled.ContainsKey(rigidbody))
+            {
+                return;
+            }
+
             rigidbody.AddForceAtPosition(force.ToUnity(), point.ToUnity(), ForceMode2D.Force);
             rigidbody.WakeUp();
         }
@@ -273,6 +390,11 @@ namespace Fomoxa.Unity
         public void AddImpulseAtPoint(BodyHandle body, System.Numerics.Vector2 impulse, System.Numerics.Vector2 point)
         {
             Rigidbody2D rigidbody = Require(body);
+            if (disabled.ContainsKey(rigidbody))
+            {
+                return;
+            }
+
             if (rigidbody.bodyType == RigidbodyType2D.Dynamic)
             {
                 Vector2 push = impulse.ToUnity();
@@ -317,7 +439,7 @@ namespace Fomoxa.Unity
                     {
                         if (IsRewound(rigidbody))
                         {
-                            snapshot.Entries.Add(new Rigidbody2DEntry(rigidbody));
+                            snapshot.Entries.Add(disabled.TryGetValue(rigidbody, out DisabledBody2D held) ? new Rigidbody2DEntry(rigidbody, held) : new Rigidbody2DEntry(rigidbody));
                         }
                     }
                 }
@@ -340,6 +462,23 @@ namespace Fomoxa.Unity
                 if (rigidbody == null || rigidbody.gameObject.scene.GetPhysicsScene2D() != physicsScene || !IsRewound(rigidbody))
                 {
                     continue;
+                }
+
+                if (!entry.Enabled)
+                {
+                    if (handles.ContainsKey(rigidbody))
+                    {
+                        rigidbody.simulated = false;
+                        disabled[rigidbody] = new DisabledBody2D(entry.Position, entry.Rotation, entry.Velocity, entry.AngularVelocity);
+                        Place(rigidbody, entry.Position, entry.Rotation);
+                    }
+
+                    continue;
+                }
+
+                if (disabled.Remove(rigidbody))
+                {
+                    Resimulate(rigidbody);
                 }
 
                 Place(rigidbody, entry.Position, entry.Rotation);
@@ -423,7 +562,7 @@ namespace Fomoxa.Unity
             }
 
             into.Clear();
-            if (!bodies.TryGetValue(body.Value, out Rigidbody2D rigidbody) || rigidbody == null)
+            if (!bodies.TryGetValue(body.Value, out Rigidbody2D rigidbody) || rigidbody == null || disabled.ContainsKey(rigidbody))
             {
                 return 0;
             }
@@ -468,8 +607,9 @@ namespace Fomoxa.Unity
             int written = 0;
             for (int index = 0; index < count && written < results.Length; index++)
             {
-                BodyHandle handle = HandleOf(overlapBuffer[index].attachedRigidbody);
-                if (handle.IsValid && !Excluded(handle, filter) && overlapped.Add(handle.Value))
+                Rigidbody2D owner = overlapBuffer[index].attachedRigidbody;
+                BodyHandle handle = HandleOf(owner);
+                if (handle.IsValid && !Skipped(owner, handle, filter) && overlapped.Add(handle.Value))
                 {
                     results[written++] = handle;
                 }
@@ -495,8 +635,151 @@ namespace Fomoxa.Unity
             return scenes.Count > 0;
         }
 
+        internal bool IsDisabled(Rigidbody2D rigidbody) => rigidbody != null && disabled.ContainsKey(rigidbody);
+
+        internal bool TakeDisabled(Rigidbody2D rigidbody, out DisabledBody2D held)
+        {
+            held = default;
+            return rigidbody != null && handles.ContainsKey(rigidbody) && disabled.TryGetValue(rigidbody, out held);
+        }
+
+        internal void HoldDisabled(Rigidbody2D rigidbody, in DisabledBody2D held)
+        {
+            Register(rigidbody);
+            disabled[rigidbody] = held;
+            rigidbody.simulated = false;
+        }
+
         private bool IsRewound(Rigidbody2D rigidbody) =>
-            rigidbody.bodyType == RigidbodyType2D.Dynamic && rigidbody.simulated && !pinned.Contains(rigidbody);
+            rigidbody.bodyType == RigidbodyType2D.Dynamic && (rigidbody.simulated || disabled.ContainsKey(rigidbody)) && !pinned.Contains(rigidbody);
+
+        private void Disable(Rigidbody2D rigidbody)
+        {
+            if (disabled.ContainsKey(rigidbody))
+            {
+                return;
+            }
+
+            disabled.Add(rigidbody, new DisabledBody2D(rigidbody.position, rigidbody.rotation, rigidbody.linearVelocity, rigidbody.angularVelocity));
+            rigidbody.simulated = false;
+        }
+
+        private void Enable(Rigidbody2D rigidbody)
+        {
+            if (!disabled.Remove(rigidbody, out DisabledBody2D held))
+            {
+                return;
+            }
+
+            Resimulate(rigidbody);
+            Place(rigidbody, held.Position, held.Rotation);
+            if (rigidbody.bodyType != RigidbodyType2D.Static)
+            {
+                rigidbody.linearVelocity = held.Velocity;
+                rigidbody.angularVelocity = held.AngularVelocity;
+            }
+
+            rigidbody.WakeUp();
+        }
+
+        private void Resimulate(Rigidbody2D rigidbody)
+        {
+            rigidbody.simulated = true;
+            if (!handles.TryGetValue(rigidbody, out int handle) || !ignoredPairs.TryGetValue(handle, out HashSet<int> partners))
+            {
+                return;
+            }
+
+            foreach (int partner in partners)
+            {
+                if (bodies.TryGetValue(partner, out Rigidbody2D other) && other != null)
+                {
+                    IgnoreColliders(rigidbody, other, true);
+                }
+            }
+        }
+
+        private HashSet<int> PairsOf(int body)
+        {
+            if (!ignoredPairs.TryGetValue(body, out HashSet<int> partners))
+            {
+                partners = new HashSet<int>();
+                ignoredPairs.Add(body, partners);
+            }
+
+            return partners;
+        }
+
+        private void ForgetIgnoredPairs(int body, Rigidbody2D rigidbody)
+        {
+            if (!ignoredPairs.Remove(body, out HashSet<int> partners))
+            {
+                return;
+            }
+
+            foreach (int partner in partners)
+            {
+                if (ignoredPairs.TryGetValue(partner, out HashSet<int> back))
+                {
+                    back.Remove(body);
+                }
+
+                if (rigidbody != null && bodies.TryGetValue(partner, out Rigidbody2D other) && other != null)
+                {
+                    IgnoreColliders(rigidbody, other, false);
+                }
+            }
+        }
+
+        private void IgnoreColliders(Rigidbody2D first, Rigidbody2D second, bool ignored)
+        {
+            CollidersOf(first, ownColliders);
+            CollidersOf(second, otherColliders);
+            foreach (Collider2D own in ownColliders)
+            {
+                foreach (Collider2D other in otherColliders)
+                {
+                    Physics2D.IgnoreCollision(own, other, ignored);
+                }
+            }
+
+            ownColliders.Clear();
+            otherColliders.Clear();
+        }
+
+        private static void CollidersOf(Rigidbody2D rigidbody, List<Collider2D> into)
+        {
+            rigidbody.GetComponentsInChildren(true, into);
+            into.RemoveAll(collider => collider.GetComponentInParent<Rigidbody2D>(true) != rigidbody);
+        }
+
+        private BoundingBox2D BoundsAtCurrentPose(Rigidbody2D rigidbody)
+        {
+            CollidersOf(rigidbody, ownColliders);
+            bool any = false;
+            Bounds union = default;
+            foreach (Collider2D collider in ownColliders)
+            {
+                if (!collider.enabled || !collider.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+
+                if (any)
+                {
+                    union.Encapsulate(collider.bounds);
+                }
+                else
+                {
+                    union = collider.bounds;
+                    any = true;
+                }
+            }
+
+            ownColliders.Clear();
+            System.Numerics.Vector2 position = rigidbody.position.ToNumerics();
+            return any ? new BoundingBox2D(new System.Numerics.Vector2(union.min.x, union.min.y), new System.Numerics.Vector2(union.max.x, union.max.y)) : new BoundingBox2D(position, position);
+        }
 
         private Scene FirstLoadedScene()
         {
@@ -621,8 +904,9 @@ namespace Fomoxa.Unity
             bool found = false;
             for (int index = 0; index < count && !found; index++)
             {
-                BodyHandle body = HandleOf(overlapBuffer[index].attachedRigidbody);
-                if (!Excluded(body, filter))
+                Rigidbody2D owner = overlapBuffer[index].attachedRigidbody;
+                BodyHandle body = HandleOf(owner);
+                if (!Skipped(owner, body, filter))
                 {
                     hit = new RayHit2D(body, start.ToNumerics(), (-along).ToNumerics(), 0f);
                     found = true;
@@ -638,7 +922,7 @@ namespace Fomoxa.Unity
             int best = -1;
             for (int index = 0; index < count; index++)
             {
-                if (!Excluded(HandleOf(castBuffer[index].rigidbody), filter) && (best < 0 || castBuffer[index].distance < castBuffer[best].distance))
+                if (!Skipped(castBuffer[index].rigidbody, HandleOf(castBuffer[index].rigidbody), filter) && (best < 0 || castBuffer[index].distance < castBuffer[best].distance))
                 {
                     best = index;
                 }
@@ -665,7 +949,7 @@ namespace Fomoxa.Unity
             into.Clear();
             foreach (KeyValuePair<int, Rigidbody2D> pair in bodies)
             {
-                if (pair.Value == null)
+                if (pair.Value == null || disabled.ContainsKey(pair.Value))
                 {
                     continue;
                 }
@@ -700,10 +984,12 @@ namespace Fomoxa.Unity
             }
 
             BodyHandle farBody = HandleOf(far.attachedRigidbody);
-            return farBody.Equals(other) && !Excluded(farBody, filter);
+            return farBody.Equals(other) && !Skipped(far.attachedRigidbody, farBody, filter);
         }
 
         private static bool Excluded(BodyHandle body, in QueryFilter filter) => filter.ExcludeBody.IsValid && body.Equals(filter.ExcludeBody);
+
+        private bool Skipped(Rigidbody2D owner, BodyHandle body, in QueryFilter filter) => (owner != null && disabled.ContainsKey(owner)) || Excluded(body, filter);
 
         private static ContactFilter2D ContactsOf(in QueryFilter filter)
         {
@@ -781,6 +1067,18 @@ namespace Fomoxa.Unity
                 Velocity = rigidbody.linearVelocity;
                 AngularVelocity = rigidbody.angularVelocity;
                 Sleeping = rigidbody.IsSleeping();
+                Enabled = true;
+            }
+
+            public Rigidbody2DEntry(Rigidbody2D rigidbody, in DisabledBody2D held)
+            {
+                Rigidbody = rigidbody;
+                Position = held.Position;
+                Rotation = held.Rotation;
+                Velocity = held.Velocity;
+                AngularVelocity = held.AngularVelocity;
+                Sleeping = false;
+                Enabled = false;
             }
 
             public Rigidbody2D Rigidbody { get; }
@@ -794,6 +1092,27 @@ namespace Fomoxa.Unity
             public float AngularVelocity { get; }
 
             public bool Sleeping { get; }
+
+            public bool Enabled { get; }
+        }
+
+        internal readonly struct DisabledBody2D
+        {
+            public DisabledBody2D(Vector2 position, float rotation, Vector2 velocity, float angularVelocity)
+            {
+                Position = position;
+                Rotation = rotation;
+                Velocity = velocity;
+                AngularVelocity = angularVelocity;
+            }
+
+            public Vector2 Position { get; }
+
+            public float Rotation { get; }
+
+            public Vector2 Velocity { get; }
+
+            public float AngularVelocity { get; }
         }
 
         private readonly struct QueryPose2D

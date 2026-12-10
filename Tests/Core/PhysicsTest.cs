@@ -206,6 +206,13 @@ namespace Fomoxa.Networking.Tests
             Assert.AreEqual(new Vector2(3f, 2f), world.Points);
             Assert.AreEqual(2f, world.Turned);
 
+            Assert.IsTrue(body.Enabled);
+            body.Enabled = false;
+            Assert.IsFalse(body.Enabled);
+            CollectionAssert.AreEqual(new[] { handle.Value }, world.Disabled);
+            body.Enabled = true;
+            Assert.IsTrue(body.Enabled);
+
             world.RemoveBody(handle);
 
             Assert.IsFalse(body.IsValid);
@@ -560,6 +567,38 @@ namespace Fomoxa.Networking.Tests
             public void SetRewindable(BodyHandle body, bool rewindable)
             {
             }
+
+            public HashSet<int> Disabled { get; } = new HashSet<int>();
+
+            public void SetEnabled(BodyHandle body, bool enabled)
+            {
+                if (enabled)
+                {
+                    Disabled.Remove(body.Value);
+                }
+                else
+                {
+                    Disabled.Add(body.Value);
+                }
+            }
+
+            public bool IsEnabled(BodyHandle body) => bodies.ContainsKey(body.Value) && !Disabled.Contains(body.Value);
+
+            public HashSet<(int, int)> Ignored { get; } = new HashSet<(int, int)>();
+
+            public void SetCollisionIgnored(BodyHandle a, BodyHandle b, bool ignored)
+            {
+                if (ignored)
+                {
+                    Ignored.Add((a.Value, b.Value));
+                }
+                else
+                {
+                    Ignored.Remove((a.Value, b.Value));
+                }
+            }
+
+            public BoundingBox2D GetBounds(BodyHandle body) => new BoundingBox2D(bodies[body.Value].Position, bodies[body.Value].Position);
 
             public Dictionary<int, (Vector2 Position, float Rotation)> QueryPoses { get; } = new Dictionary<int, (Vector2 Position, float Rotation)>();
 
