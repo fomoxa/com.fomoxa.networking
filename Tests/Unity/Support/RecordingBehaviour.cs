@@ -6,7 +6,7 @@ namespace Fomoxa.Unity.Tests.Support
 {
     public sealed class RecordingBehaviour : NetworkBehaviour
     {
-        public static readonly List<string> Log = new List<string>();
+        public static readonly new List<string> Log = new List<string>();
 
         public static readonly List<NetworkManager> Managers = new List<NetworkManager>();
 

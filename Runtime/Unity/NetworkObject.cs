@@ -101,6 +101,64 @@ namespace Fomoxa.Networking
 
         public IReadOnlyList<NetworkBody2D> Bodies2D => bodies2D.Over(PhysicsWorlds?.Bodies2DOf(this));
 
+        public System.Numerics.Vector3 Position
+        {
+            get => transform.position.ToNumerics();
+            set => transform.position = value.ToUnity();
+        }
+
+        public System.Numerics.Quaternion Rotation
+        {
+            get => transform.rotation.ToNumerics();
+            set => transform.rotation = value.ToUnity();
+        }
+
+        public System.Numerics.Vector3 LocalPosition
+        {
+            get => transform.localPosition.ToNumerics();
+            set => transform.localPosition = value.ToUnity();
+        }
+
+        public System.Numerics.Quaternion LocalRotation
+        {
+            get => transform.localRotation.ToNumerics();
+            set => transform.localRotation = value.ToUnity();
+        }
+
+        public System.Numerics.Vector3 LocalScale
+        {
+            get => transform.localScale.ToNumerics();
+            set => transform.localScale = value.ToUnity();
+        }
+
+        public NetworkObject Parent => ParentObjectOf(this);
+
+        public bool Active
+        {
+            get => gameObject.activeSelf;
+            set => gameObject.SetActive(value);
+        }
+
+        public bool ActiveInTree => gameObject.activeInHierarchy;
+
+        public NetworkScene Scene
+        {
+            get
+            {
+                if (Server != null && Server.Objects.TryGet(ObjectId, out ObjectRow row))
+                {
+                    return row.Scene;
+                }
+
+                if (Client != null && Client.Objects.TryGet(ObjectId, out row))
+                {
+                    return row.Scene;
+                }
+
+                return TakenScene;
+            }
+        }
+
         internal ClientManager Client => record?.Client?.Owner as ClientManager;
 
         internal NetworkPhysics PhysicsWorlds => (Server?.EntityBackend as UnityServerEntityBackend)?.Physics ?? (Client?.PredictionBackend as UnityPredictionBackend)?.Physics;
@@ -202,6 +260,8 @@ namespace Fomoxa.Networking
         }
 
         internal bool TakenFromPool { get; set; }
+
+        internal NetworkScene TakenScene { get; set; }
 
         internal bool DespawnedAlone { get; set; }
 
@@ -328,6 +388,57 @@ namespace Fomoxa.Networking
             placed.localScale = scale;
             placed.SetParent(parent, true);
             placed.SetSiblingIndex(sibling);
+        }
+
+        public void SetParent(NetworkObject parent, bool keepWorldPose = true)
+        {
+            ServerManager server = Server;
+            if (server == null || !server.SetParent(this, parent, keepWorldPose))
+            {
+                throw new InvalidOperationException($"{name}: the NetworkObject is not spawned on this server; spawn it before SetParent");
+            }
+        }
+
+        public void SetLocalPose(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) =>
+            transform.SetLocalPositionAndRotation(position.ToUnity(), rotation.ToUnity());
+
+        public T GetBehaviour<T>()
+            where T : class
+        {
+            foreach (NetworkBehaviour behaviour in behaviours)
+            {
+                if (behaviour is T found)
+                {
+                    return found;
+                }
+            }
+
+            return null;
+        }
+
+        public bool TryGetBehaviour<T>(out T behaviour)
+            where T : class
+        {
+            behaviour = GetBehaviour<T>();
+            return behaviour != null;
+        }
+
+        public void GetBehaviours<T>(List<T> into)
+            where T : class
+        {
+            if (into == null)
+            {
+                throw new ArgumentNullException(nameof(into));
+            }
+
+            into.Clear();
+            foreach (NetworkBehaviour behaviour in behaviours)
+            {
+                if (behaviour is T found)
+                {
+                    into.Add(found);
+                }
+            }
         }
 
         private static NetworkObject ParentObjectOf(NetworkObject networkObject)

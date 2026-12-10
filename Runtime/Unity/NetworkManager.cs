@@ -68,6 +68,7 @@ namespace Fomoxa.Networking
         private PlayerLoopSystem.UpdateFunction ownFixedStep;
         private PlayerLoopSystem.UpdateFunction ownFrameStep;
         private readonly OwnSceneWorlds ownWorlds = new OwnSceneWorlds();
+        private readonly List<uint> objectIds = new List<uint>();
 
         public FomoxaRegistry Registry { get; set; } = FomoxaRegistry.Default;
 
@@ -82,6 +83,45 @@ namespace Fomoxa.Networking
         public PrefabRegistry Prefabs { get; } = new PrefabRegistry();
 
         public SceneRegistry Scenes { get; } = new SceneRegistry();
+
+        public NetworkLog Log => UnityNetworkLog.Instance;
+
+        public void FindBehaviours<T>(List<T> into)
+            where T : class
+        {
+            if (into == null)
+            {
+                throw new ArgumentNullException(nameof(into));
+            }
+
+            into.Clear();
+            ServerManager server = ServerManager;
+            if (server == null)
+            {
+                return;
+            }
+
+            objectIds.Clear();
+            objectIds.AddRange(server.Spawned.Keys);
+            objectIds.Sort();
+            foreach (uint objectId in objectIds)
+            {
+                if (!(server.Spawned[objectId] is NetworkObject networkObject))
+                {
+                    continue;
+                }
+
+                foreach (NetworkBehaviour behaviour in networkObject.Behaviours)
+                {
+                    if (behaviour is T found)
+                    {
+                        into.Add(found);
+                    }
+                }
+            }
+
+            objectIds.Clear();
+        }
 
         internal bool CollectPrefabs => collectPrefabs;
 

@@ -18,6 +18,8 @@ namespace Fomoxa.Networking
 
         public NetworkManager NetworkManager => NetworkObject != null ? NetworkObject.NetworkManager : null;
 
+        public NetworkLog Log => NetworkManager != null ? NetworkManager.Log : null;
+
         public byte BehaviourIndex => Core.BehaviourIndex;
 
         public bool IsPredicting => Core.IsPredicting;
@@ -35,6 +37,33 @@ namespace Fomoxa.Networking
         internal StateSlot StateSlot => Core.StateSlot;
 
         internal InputSlot InputSlot => Core.InputSlot;
+
+        public T GetBehaviour<T>()
+            where T : class => NetworkObject != null ? NetworkObject.GetBehaviour<T>() : null;
+
+        public bool TryGetBehaviour<T>(out T behaviour)
+            where T : class
+        {
+            behaviour = GetBehaviour<T>();
+            return behaviour != null;
+        }
+
+        public void GetBehaviours<T>(List<T> into)
+            where T : class
+        {
+            if (into == null)
+            {
+                throw new ArgumentNullException(nameof(into));
+            }
+
+            if (NetworkObject == null)
+            {
+                into.Clear();
+                return;
+            }
+
+            NetworkObject.GetBehaviours(into);
+        }
 
         public virtual void OnStartServer()
         {

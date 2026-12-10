@@ -123,18 +123,22 @@ namespace Fomoxa.Networking
                 throw new ArgumentException($"{prefab.name} is not the registered prefab of id 0x{entry.PrefabId:X8}", nameof(prefab));
             }
 
-            Scene target = TargetOf(scene, prefab);
-            NetworkObject instance = ServerPool.Take(entry);
-            instance.transform.SetParent(null, false);
-            if (instance.gameObject.scene != target)
+            return TakeOf(entry, position, rotation, scene);
+        }
+
+        public NetworkObject Take(uint prefabId, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, NetworkScene scene = default)
+        {
+            if (!entries.TryGetValue(prefabId, out PrefabEntry entry))
             {
-                SceneManager.MoveGameObjectToScene(instance.gameObject, target);
+                throw new ArgumentException($"prefab id 0x{prefabId:X8} is not registered", nameof(prefabId));
             }
 
-            instance.PrepareReuse(position, rotation, prefab.transform.localScale);
-            instance.ShowNestedDespawnedAlone();
-            instance.TakenFromPool = true;
-            return instance;
+            if (entry.Prefab == null)
+            {
+                throw new ArgumentException($"prefab id 0x{prefabId:X8} is registered with a factory, not a prefab", nameof(prefabId));
+            }
+
+            return TakeOf(entry, position.ToUnity(), rotation.ToUnity(), scene);
         }
 
         public void Return(NetworkObject instance)
@@ -176,6 +180,24 @@ namespace Fomoxa.Networking
             }
 
             return entry;
+        }
+
+        private NetworkObject TakeOf(PrefabEntry entry, Vector3 position, Quaternion rotation, NetworkScene scene)
+        {
+            Scene target = TargetOf(scene, entry.Prefab);
+            NetworkObject instance = ServerPool.Take(entry);
+            instance.transform.SetParent(null, false);
+            if (instance.gameObject.scene != target)
+            {
+                SceneManager.MoveGameObjectToScene(instance.gameObject, target);
+            }
+
+            instance.PrepareReuse(position, rotation, entry.Prefab.transform.localScale);
+            instance.ShowNestedDespawnedAlone();
+            instance.TakenFromPool = true;
+            instance.TakenScene = scene;
+            instance.CollectBehaviours();
+            return instance;
         }
 
         private Scene TargetOf(NetworkScene scene, NetworkObject prefab)
