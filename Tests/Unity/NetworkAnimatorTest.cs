@@ -376,6 +376,16 @@ namespace Fomoxa.Unity.Tests
             Assert.Throws<ArgumentException>(() => onServer.SetTrigger("Fly"));
         }
 
+        [Test]
+        public void TheLayoutHashesParameterNamesWithFomoxaKindCodesAndTheLayerCount()
+        {
+            NetworkAnimator onServer = Instantiate();
+
+            onServer.SetTrigger("Jump");
+
+            Assert.AreEqual(Fnv1a.Of("Speed:1;Count:2;Running:3;Jump:4;1"), onServer.State.Layout);
+        }
+
         private static AnimatorController Controller(bool extraParameter)
         {
             var controller = new AnimatorController();

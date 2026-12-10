@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using Fomoxa.Networking.Objects;
 using Fomoxa.Networking.Sessions;
+using Fomoxa.Networking.Standalone;
 
 namespace Fomoxa.Networking
 {
@@ -25,6 +26,8 @@ namespace Fomoxa.Networking
         public int ReconcileCount => Core.ReconcileCount;
 
         internal EntityBehaviour Core => core ??= new Forwarder(this);
+
+        internal BehaviourSite Site { get; set; }
 
         public T GetBehaviour<T>()
             where T : class => NetworkObject?.GetBehaviour<T>();
@@ -148,7 +151,15 @@ namespace Fomoxa.Networking
 
         internal static NetworkBehaviour OwnerOf(EntityBehaviour behaviour) => (behaviour as Forwarder)?.Owner;
 
-        internal void Attach(NetworkObject networkObject) => NetworkObject = networkObject;
+        internal void Attach(NetworkObject networkObject)
+        {
+            NetworkObject = networkObject;
+            OnAttached();
+        }
+
+        internal virtual void OnAttached()
+        {
+        }
 
         internal void ResetForReuse()
         {

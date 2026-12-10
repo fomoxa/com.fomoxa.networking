@@ -50,7 +50,12 @@ namespace Fomoxa.Networking
             }
 
             string typeName = typeof(T).FullName;
-            Behaviours.Register(typeName, () => (create() ?? throw new InvalidOperationException($"the factory of scene behaviour {typeName} returned no behaviour")).Core);
+            Behaviours.Register(typeName, site =>
+            {
+                T created = create() ?? throw new InvalidOperationException($"the factory of scene behaviour {typeName} returned no behaviour");
+                created.Site = site;
+                return created.Core;
+            });
         }
 
         public NetworkObject Take(uint prefabId, Vector3 position, Quaternion rotation, NetworkScene scene = default)

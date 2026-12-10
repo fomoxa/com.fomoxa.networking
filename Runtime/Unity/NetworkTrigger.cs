@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
 using Fomoxa.Networking.Simulation;
+using Fomoxa.Unity;
 using UnityEngine;
 
-namespace Fomoxa.Unity
+namespace Fomoxa.Networking
 {
     [Icon(FomoxaIcon.Path)]
-    public sealed class NetworkTrigger : MonoBehaviour, IContactSource<Collider>
+    public sealed class NetworkTrigger : NetworkBehaviour, IContactSource<Collider>
     {
         [SerializeField] private float additionalSize;
 

@@ -1,6 +1,5 @@
 using Fomoxa.Networking;
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 
 namespace Fomoxa.Unity
@@ -9,19 +8,7 @@ namespace Fomoxa.Unity
     {
         public const int MaxBehaviours = 256;
 
-        private const uint OffsetBasis = 2166136261;
-        private const uint Prime = 16777619;
-
-        public static uint Fnv1a(string text)
-        {
-            uint hash = OffsetBasis;
-            foreach (byte value in Encoding.UTF8.GetBytes(text))
-            {
-                hash = unchecked((hash ^ value) * Prime);
-            }
-
-            return hash;
-        }
+        public static uint Fnv1a(string text) => Networking.Fnv1a.Of(text);
 
         public static bool TryDescribe(NetworkObject prefab, out uint fingerprint, out string error)
         {

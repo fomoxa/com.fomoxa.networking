@@ -1,10 +1,10 @@
 using System;
 using System.ComponentModel;
-using Fomoxa.Networking;
 using Fomoxa.Networking.Sessions;
+using Fomoxa.Unity;
 using UnityEngine;
 
-namespace Fomoxa.Unity
+namespace Fomoxa.Networking
 {
     [Icon(FomoxaIcon.Path)]
     public abstract class NetworkAuthenticator : MonoBehaviour, IServerAuthenticator, IClientAuthenticator

@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using Fomoxa.Networking;
 using Fomoxa.Networking.Messaging;
+using Fomoxa.Unity;
 using UnityEngine;
 
-namespace Fomoxa.Unity
+namespace Fomoxa.Networking
 {
     [RequireComponent(typeof(Animator))]
     [Icon(FomoxaIcon.Path)]
@@ -234,22 +234,25 @@ namespace Fomoxa.Unity
             var description = new StringBuilder();
             foreach (AnimatorControllerParameter parameter in target.parameters)
             {
-                description.Append(parameter.name).Append(':').Append((int)parameter.type).Append(';');
                 switch (parameter.type)
                 {
                     case AnimatorControllerParameterType.Float:
+                        AnimatorLayoutHash.Append(description, parameter.name, AnimatorParameterKind.Float);
                         floatHashes.Add(parameter.nameHash);
                         State.Floats.Add(0f);
                         break;
                     case AnimatorControllerParameterType.Int:
+                        AnimatorLayoutHash.Append(description, parameter.name, AnimatorParameterKind.Integer);
                         intHashes.Add(parameter.nameHash);
                         State.Ints.Add(0);
                         break;
                     case AnimatorControllerParameterType.Bool:
+                        AnimatorLayoutHash.Append(description, parameter.name, AnimatorParameterKind.Bool);
                         boolHashes.Add(parameter.nameHash);
                         State.Bools.Add(false);
                         break;
                     default:
+                        AnimatorLayoutHash.Append(description, parameter.name, AnimatorParameterKind.Trigger);
                         triggerIndexes[parameter.nameHash] = triggerHashes.Count;
                         triggerHashes.Add(parameter.nameHash);
                         State.Triggers.Add(0);
@@ -258,7 +261,6 @@ namespace Fomoxa.Unity
             }
 
             layerCount = target.layerCount;
-            description.Append(layerCount);
             for (int layer = 0; layer < layerCount; layer++)
             {
                 State.LayerStates.Add(0);
@@ -268,7 +270,7 @@ namespace Fomoxa.Unity
                 }
             }
 
-            layout = PrefabHash.Fnv1a(description.ToString());
+            layout = AnimatorLayoutHash.Finish(description, layerCount);
             State.Layout = layout;
         }
 

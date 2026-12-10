@@ -7,7 +7,7 @@ using Fomoxa.Networking.Standalone;
 
 namespace Fomoxa.Networking
 {
-    public sealed class NetworkObject : INetworkEntity, IPoseSignals, IChildBodyPoses, IEntityPoseTarget, IRewindTargets, IStandaloneRepresentation
+    public sealed class NetworkObject : INetworkEntity, IPoseSignals, IChildBodyPoses, IEntityPoseTarget, IRewindTargets, IStandaloneRepresentation, IObserverRadius
     {
         private readonly StandaloneEntity entity;
         private readonly NetworkBehaviour[] behaviours;
@@ -159,6 +159,8 @@ namespace Fomoxa.Networking
 
         internal StandaloneEntity Entity => entity;
 
+        internal NetworkManager Manager => manager;
+
         public void SetParent(NetworkObject parent, bool keepWorldPose = true)
         {
             if (!manager.ServerManager.SetParent(this, parent, keepWorldPose))
@@ -224,6 +226,13 @@ namespace Fomoxa.Networking
             {
                 behaviour.ResetForReuse();
             }
+        }
+
+        bool IObserverRadius.TryGetObserverRadius(out float radius)
+        {
+            ObserverRange range = GetBehaviour<ObserverRange>();
+            radius = range != null ? range.Radius : 0f;
+            return range != null;
         }
 
         Vector3 INetworkEntity.ReadWorldPosition() => ((INetworkEntity)entity).ReadWorldPosition();

@@ -1,10 +1,11 @@
+using Fomoxa.Unity;
 using UnityEngine;
 
-namespace Fomoxa.Unity
+namespace Fomoxa.Networking
 {
     [DisallowMultipleComponent]
     [Icon(FomoxaIcon.Path)]
-    public sealed class ObserverRange : MonoBehaviour
+    public sealed class ObserverRange : NetworkBehaviour
     {
         [SerializeField] private float radius = 50f;
 

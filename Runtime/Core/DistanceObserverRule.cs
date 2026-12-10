@@ -59,6 +59,7 @@ namespace Fomoxa.Networking
             return false;
         }
 
-        protected virtual float RadiusOf(INetworkEntity entity) => radius;
+        protected virtual float RadiusOf(INetworkEntity entity) =>
+            entity is IObserverRadius ranged && ranged.TryGetObserverRadius(out float own) ? own : radius;
     }
 }

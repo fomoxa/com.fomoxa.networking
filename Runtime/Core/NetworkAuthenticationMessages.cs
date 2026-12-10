@@ -1,28 +1,23 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using Fomoxa.Networking;
 using Fomoxa.Networking.Messaging;
 
-namespace Fomoxa.Unity
+namespace Fomoxa.Networking
 {
-    public sealed class NetworkMessages
+    public sealed class NetworkAuthenticationMessages
     {
-        private readonly List<Registration> server = new List<Registration>();
-        private readonly List<Registration> client = new List<Registration>();
+        private readonly List<Action<ServerAuthentication>> server = new List<Action<ServerAuthentication>>();
+        private readonly List<Action<ClientAuthentication>> client = new List<Action<ClientAuthentication>>();
         private readonly MessagePackers packers;
 
-        internal NetworkMessages(Type declaringType)
+        internal NetworkAuthenticationMessages(Type declaringType)
         {
             packers = new MessagePackers(declaringType);
         }
 
-        internal IReadOnlyList<Registration> Server => server;
-
-        internal IReadOnlyList<Registration> Client => client;
-
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public void OnServer<T>(IMessageCodec<T> codec, Action<ulong, T> handler)
+        public void OnServer<T>(IMessageCodec<T> codec, Action<ServerAuthenticationContext, T> handler)
             where T : new()
         {
             if (codec == null)
@@ -35,11 +30,11 @@ namespace Fomoxa.Unity
                 throw new ArgumentNullException(nameof(handler));
             }
 
-            server.Add(new Registration(codec.MessageId, dispatcher => dispatcher.Register(codec, handler)));
+            server.Add(authentication => authentication.On(codec, handler));
         }
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public void OnClient<T>(IMessageCodec<T> codec, Action<T> handler)
+        public void OnClient<T>(IMessageCodec<T> codec, Action<ClientAuthenticationContext, T> handler)
             where T : new()
         {
             if (codec == null)
@@ -52,7 +47,7 @@ namespace Fomoxa.Unity
                 throw new ArgumentNullException(nameof(handler));
             }
 
-            client.Add(new Registration(codec.MessageId, dispatcher => dispatcher.Register(codec, (ulong peerId, T value) => handler(value))));
+            client.Add(authentication => authentication.On(codec, handler));
         }
 
         [EditorBrowsable(EditorBrowsableState.Never)]
@@ -60,19 +55,22 @@ namespace Fomoxa.Unity
             where TModel : class, new() =>
             packers.Add(message, codec, pack);
 
-        internal RpcPacker<TValues> PackerOf<TValues>(string message) => packers.Of<TValues>(message);
-
-        internal readonly struct Registration
+        internal void RegisterServer(ServerAuthentication authentication)
         {
-            public Registration(uint messageId, Action<MessageDispatcher> register)
+            foreach (Action<ServerAuthentication> register in server)
             {
-                MessageId = messageId;
-                Register = register;
+                register(authentication);
             }
-
-            public uint MessageId { get; }
-
-            public Action<MessageDispatcher> Register { get; }
         }
+
+        internal void RegisterClient(ClientAuthentication authentication)
+        {
+            foreach (Action<ClientAuthentication> register in client)
+            {
+                register(authentication);
+            }
+        }
+
+        internal RpcPacker<TValues> PackerOf<TValues>(string message) => packers.Of<TValues>(message);
     }
 }

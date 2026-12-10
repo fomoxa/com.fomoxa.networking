@@ -1102,7 +1102,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             }
         }
 
-        private class FakePhysicsScenes : IPhysicsScenes
+        internal class FakePhysicsScenes : IPhysicsScenes
         {
             public readonly List<string> Calls = new List<string>();
             public readonly List<SceneFile> Loaded = new List<SceneFile>();
@@ -1112,6 +1112,9 @@ namespace Fomoxa.Networking.Standalone.Tests
             private readonly Dictionary<INetworkEntity, List<BodyHandle>> bodies = new Dictionary<INetworkEntity, List<BodyHandle>>();
             private readonly Dictionary<INetworkEntity, List<BodyHandle>> bodies2D = new Dictionary<INetworkEntity, List<BodyHandle>>();
             private readonly Dictionary<IPhysicsSimulation, PhysicsHistory> histories = new Dictionary<IPhysicsSimulation, PhysicsHistory>();
+            private readonly Dictionary<IPhysicsSimulation, IContactTracker> trackers = new Dictionary<IPhysicsSimulation, IContactTracker>();
+
+            public Dictionary<(IPhysicsSimulation World, BodyHandle Body, int Collider), List<BodyHandle>> Touching { get; } = new Dictionary<(IPhysicsSimulation World, BodyHandle Body, int Collider), List<BodyHandle>>();
 
             public PhysicsBackend Backend => PhysicsBackend.Rapier;
 
@@ -1225,7 +1228,17 @@ namespace Fomoxa.Networking.Standalone.Tests
                 worlds.Add(World2D);
             }
 
-            public IContactTracker TrackerOf(IPhysicsSimulation world) => null;
+            public IContactTracker TrackerOf(IPhysicsSimulation world) => trackers.TryGetValue(world, out IContactTracker tracker) ? tracker : null;
+
+            public void SetContactTracker(IPhysicsSimulation world, IContactTracker tracker) => trackers[world] = tracker;
+
+            public void CollectTouching(IPhysicsSimulation world, BodyHandle body, int collider, List<BodyHandle> into)
+            {
+                if (Touching.TryGetValue((world, body, collider), out List<BodyHandle> touched))
+                {
+                    into.AddRange(touched);
+                }
+            }
 
             public bool HasBodies(INetworkEntity entity) => bodies.ContainsKey(entity) || bodies2D.ContainsKey(entity);
 
@@ -1241,7 +1254,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             }
         }
 
-        private sealed class FakeWorld : IPhysicsWorld
+        internal sealed class FakeWorld : IPhysicsWorld
         {
             private readonly Dictionary<int, BodyState> states = new Dictionary<int, BodyState>();
             private readonly Dictionary<int, BodyDesc> descs = new Dictionary<int, BodyDesc>();
@@ -1393,7 +1406,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             }
         }
 
-        private sealed class FakeWorld2D : IPhysicsWorld2D
+        internal sealed class FakeWorld2D : IPhysicsWorld2D
         {
             private readonly Dictionary<int, BodyState2D> states = new Dictionary<int, BodyState2D>();
             private readonly Dictionary<int, BodyDesc2D> descs = new Dictionary<int, BodyDesc2D>();

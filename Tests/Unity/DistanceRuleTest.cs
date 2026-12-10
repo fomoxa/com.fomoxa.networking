@@ -14,6 +14,7 @@ namespace Fomoxa.Unity.Tests
     public sealed class DistanceRuleTest
     {
         private const uint PrefabId = 0xB2;
+        private const uint RangedPrefabId = 0xB3;
         private const double FrameSeconds = 1.0 / 30;
 
         private readonly List<GameObject> created = new List<GameObject>();
@@ -21,6 +22,7 @@ namespace Fomoxa.Unity.Tests
         private InMemoryNetworkTransport network;
         private NetworkManager server;
         private NetworkObject prefab;
+        private NetworkObject rangedPrefab;
         private DistanceRule rule;
         private TimeSpan now;
 
@@ -34,6 +36,8 @@ namespace Fomoxa.Unity.Tests
             rule = ScriptableObject.CreateInstance<DistanceRule>();
             rule.Radius = 10;
             prefab = TestPrefabs.Create("Prefab", PrefabId);
+            rangedPrefab = TestPrefabs.Create("RangedPrefab", RangedPrefabId);
+            rangedPrefab.gameObject.AddComponent<ObserverRange>();
             server = CreateManager(network);
             server.ServerManager.StartConnection(1);
         }
@@ -79,11 +83,11 @@ namespace Fomoxa.Unity.Tests
         {
             (NetworkManager client, ulong peerId) = Connect();
             Spawn(Vector3.zero, peerId);
-            NetworkObject wide = UnityEngine.Object.Instantiate(prefab, new Vector3(30, 0, 0), Quaternion.identity);
-            wide.gameObject.AddComponent<ObserverRange>().Radius = 40;
+            NetworkObject wide = UnityEngine.Object.Instantiate(rangedPrefab, new Vector3(30, 0, 0), Quaternion.identity);
+            wide.GetComponent<ObserverRange>().Radius = 40;
             server.ServerManager.Spawn(wide);
-            NetworkObject narrow = UnityEngine.Object.Instantiate(prefab, new Vector3(5, 0, 0), Quaternion.identity);
-            narrow.gameObject.AddComponent<ObserverRange>().Radius = 2;
+            NetworkObject narrow = UnityEngine.Object.Instantiate(rangedPrefab, new Vector3(5, 0, 0), Quaternion.identity);
+            narrow.GetComponent<ObserverRange>().Radius = 2;
             server.ServerManager.Spawn(narrow);
             RunFrames(3);
 
@@ -263,6 +267,7 @@ namespace Fomoxa.Unity.Tests
             manager.FindServerSceneObjects = () => new List<NetworkObject>();
             manager.FindClientSceneObjects = () => new List<NetworkObject>();
             manager.Prefabs.Register(prefab);
+            manager.Prefabs.Register(rangedPrefab);
             created.Add(manager.gameObject);
             managers.Add(manager);
             return manager;

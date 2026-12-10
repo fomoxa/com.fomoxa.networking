@@ -1,16 +1,15 @@
 using System;
-using Fomoxa.Networking;
 
-namespace Fomoxa.Unity
+namespace Fomoxa.Networking
 {
     [AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
-    public sealed class ClientMessageAttribute : Attribute
+    public sealed class ServerMessageAttribute : Attribute
     {
-        public ClientMessageAttribute()
+        public ServerMessageAttribute()
         {
         }
 
-        public ClientMessageAttribute(string model)
+        public ServerMessageAttribute(string model)
         {
             Model = model;
         }

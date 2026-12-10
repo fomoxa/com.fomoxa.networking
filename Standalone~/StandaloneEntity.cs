@@ -730,6 +730,32 @@ namespace Fomoxa.Networking.Standalone
             }
         }
 
+        internal PhysicsBody SiteBody(BehaviourSite site) =>
+            !site.TryGetBody(out ChildBody child) ? Body : child.Is2D ? default : ChildBodyAt(child);
+
+        internal PhysicsBody2D SiteBody2D(BehaviourSite site) =>
+            !site.TryGetBody(out ChildBody child) ? Body2D : child.Is2D ? ChildBody2DAt(child) : default;
+
+        internal IReadOnlyList<ColliderDesc> SiteColliders(BehaviourSite site)
+        {
+            if (!site.TryGetBody(out ChildBody child))
+            {
+                return TryGetBody(out BodyDesc body) ? body.Colliders : Array.Empty<ColliderDesc>();
+            }
+
+            return !child.Is2D && child.Index < childDescs.Count ? childDescs[child.Index].Body.Colliders : Array.Empty<ColliderDesc>();
+        }
+
+        internal IReadOnlyList<ColliderDesc2D> SiteColliders2D(BehaviourSite site)
+        {
+            if (!site.TryGetBody(out ChildBody child))
+            {
+                return TryGetBody2D(out BodyDesc2D body) ? body.Colliders : Array.Empty<ColliderDesc2D>();
+            }
+
+            return child.Is2D && child.Index < childDescs2D.Count ? childDescs2D[child.Index].Body.Colliders : Array.Empty<ColliderDesc2D>();
+        }
+
         private PhysicsBody ChildBodyAt(ChildBody body) =>
             body.Index < childBodies.Count ? childBodies[body.Index] : default;
 

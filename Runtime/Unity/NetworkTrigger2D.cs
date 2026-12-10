@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
 using Fomoxa.Networking.Simulation;
+using Fomoxa.Unity;
 using UnityEngine;
 
-namespace Fomoxa.Unity
+namespace Fomoxa.Networking
 {
     [Icon(FomoxaIcon.Path)]
-    public sealed class NetworkTrigger2D : MonoBehaviour, IContactSource<Collider2D>
+    public sealed class NetworkTrigger2D : NetworkBehaviour, IContactSource<Collider2D>
     {
         private readonly List<Collider2D> colliders = new List<Collider2D>();
         private readonly ContactSet<Collider2D> contacts = new ContactSet<Collider2D>();

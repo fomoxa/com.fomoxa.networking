@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using Fomoxa.Networking;
 using Fomoxa.Networking.Objects;
 using Fomoxa.Networking.Simulation;
+using Fomoxa.Unity;
 using UnityEngine;
 
-namespace Fomoxa.Unity
+namespace Fomoxa.Networking
 {
     [Icon(FomoxaIcon.Path)]
     public sealed class NetworkTransform : NetworkBehaviour, ITransformSource, ITransformReceiver, ITransformWriter, IOwnerBodies

@@ -1,9 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Fomoxa.Networking;
 using Fomoxa.Networking.Messaging;
 
-namespace Fomoxa.Unity
+namespace Fomoxa.Networking
 {
     internal sealed class MessagePackers
     {
