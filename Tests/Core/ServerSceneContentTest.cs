@@ -391,7 +391,7 @@ namespace Fomoxa.Networking.Tests
             }
         }
 
-        internal sealed class SceneEntity : INetworkEntity
+        internal sealed class SceneEntity : INetworkEntity, IEntityBehaviours
         {
             public SceneEntity(NetworkScene scene, uint sceneId, ulong sceneObjectId)
             {

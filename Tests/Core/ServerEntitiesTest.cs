@@ -209,7 +209,7 @@ namespace Fomoxa.Networking.Tests
             public void EndNested(INetworkEntity entity, bool alone) => Calls.Add(alone ? "end nested alone" : "end nested");
         }
 
-        private sealed class FakeEntity : INetworkEntity
+        private sealed class FakeEntity : INetworkEntity, IEntityBehaviours
         {
             private readonly EntityBehaviour[] behaviours;
 

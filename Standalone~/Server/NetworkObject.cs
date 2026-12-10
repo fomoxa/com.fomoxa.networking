@@ -7,7 +7,7 @@ using Fomoxa.Networking.Standalone;
 
 namespace Fomoxa.Networking
 {
-    public sealed class NetworkObject : INetworkEntity, IPoseSignals, IChildBodyPoses, IEntityPoseTarget, IRewindTargets, IStandaloneRepresentation, IObserverRadius
+    public sealed class NetworkObject : INetworkEntity, IEntityBehaviours, IPoseSignals, IChildBodyPoses, IEntityPoseTarget, IRewindTargets, IStandaloneRepresentation, IObserverRadius
     {
         private readonly StandaloneEntity entity;
         private readonly NetworkBehaviour[] behaviours;
@@ -145,7 +145,7 @@ namespace Fomoxa.Networking
 
         StandaloneEntity IStandaloneRepresentation.Entity => entity;
 
-        IReadOnlyList<EntityBehaviour> INetworkEntity.EntityBehaviours => entity.EntityBehaviours;
+        IReadOnlyList<EntityBehaviour> IEntityBehaviours.EntityBehaviours => entity.EntityBehaviours;
 
         EntityRecord INetworkEntity.Record => entity.Record;
 

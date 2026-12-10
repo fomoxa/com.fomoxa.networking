@@ -1,6 +1,6 @@
 namespace Fomoxa.Networking.Standalone
 {
-    public interface ISceneFiles
+    internal interface ISceneFiles
     {
         bool Knows(uint sceneId);
 

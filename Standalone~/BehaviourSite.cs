@@ -1,6 +1,6 @@
 namespace Fomoxa.Networking.Standalone
 {
-    public readonly struct BehaviourSite
+    internal readonly struct BehaviourSite
     {
         private readonly ChildBody body;
         private readonly bool hasBody;

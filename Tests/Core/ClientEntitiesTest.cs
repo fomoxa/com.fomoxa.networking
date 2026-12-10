@@ -542,7 +542,7 @@ namespace Fomoxa.Networking.Tests
             }
         }
 
-        internal sealed class FakeEntity : INetworkEntity, IBehaviourLink, IRewindTargets
+        internal sealed class FakeEntity : INetworkEntity, IEntityBehaviours, IBehaviourLink, IRewindTargets
         {
             private readonly EntityBehaviour[] behaviours;
 

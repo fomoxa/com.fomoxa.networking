@@ -3,7 +3,7 @@ using Fomoxa.Networking.Simulation;
 
 namespace Fomoxa.Networking.Standalone
 {
-    public readonly struct ChildBodyDesc
+    internal readonly struct ChildBodyDesc
     {
         public ChildBodyDesc(in BodyDesc body, Vector3 localPosition, Quaternion localRotation)
         {
@@ -19,7 +19,7 @@ namespace Fomoxa.Networking.Standalone
         public Quaternion LocalRotation { get; }
     }
 
-    public readonly struct ChildBodyDesc2D
+    internal readonly struct ChildBodyDesc2D
     {
         public ChildBodyDesc2D(in BodyDesc2D body, Vector2 localPosition, float localRotation)
         {

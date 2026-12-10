@@ -4,7 +4,7 @@ using Fomoxa.Networking.Objects;
 
 namespace Fomoxa.Networking.Standalone
 {
-    public sealed class SceneFileDirectory : ISceneFiles
+    internal sealed class SceneFileDirectory : ISceneFiles
     {
         private readonly string directory;
 

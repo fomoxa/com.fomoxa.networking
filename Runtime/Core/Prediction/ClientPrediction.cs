@@ -55,7 +55,7 @@ namespace Fomoxa.Networking.Prediction
             backend.ForgetDestroyedProxies();
             foreach (EntityRecord record in entities.Spawned.Values)
             {
-                if (ClientEntities.IsPredicting(record.Representation.EntityBehaviours))
+                if (ClientEntities.IsPredicting(record.Representation.EntityBehaviourList()))
                 {
                     backend.EndProxy(record.Representation);
                 }
@@ -139,7 +139,7 @@ namespace Fomoxa.Networking.Prediction
                 }
 
                 bool capturedAny = false;
-                foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviours)
+                foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviourList())
                 {
                     InputSlot slot = behaviour.InputSlot;
                     if (slot?.Reconcile != null && slot.Predicting)
@@ -184,7 +184,7 @@ namespace Fomoxa.Networking.Prediction
                 return;
             }
 
-            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
             if (behaviourIndex >= behaviours.Count)
             {
                 return;
@@ -207,7 +207,7 @@ namespace Fomoxa.Networking.Prediction
 
         private void Reconcile(EntityRecord record)
         {
-            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
             bool correcting = false;
             bool replayedAny = false;
             uint correctedTick = 0;
@@ -326,7 +326,7 @@ namespace Fomoxa.Networking.Prediction
             bool mismatched = false;
             foreach (EntityRecord record in records)
             {
-                IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+                IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
                 for (int index = 0; index < behaviours.Count; index++)
                 {
                     InputSlot slot = behaviours[index].InputSlot;
@@ -385,7 +385,7 @@ namespace Fomoxa.Networking.Prediction
             {
                 if (!held.Behaviour.InputSlot.Predicting)
                 {
-                    ClientEntities.ResetReceive(held.Record.Representation.EntityBehaviours);
+                    ClientEntities.ResetReceive(held.Record.Representation.EntityBehaviourList());
                     backend.EndProxy(held.Record.Representation);
                 }
             }
@@ -421,7 +421,7 @@ namespace Fomoxa.Networking.Prediction
             {
                 foreach (EntityRecord record in records)
                 {
-                    foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviours)
+                    foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviourList())
                     {
                         InputSlot slot = behaviour.InputSlot;
                         if (slot?.Reconcile != null && slot.Predicting)
@@ -448,7 +448,7 @@ namespace Fomoxa.Networking.Prediction
 
                 foreach (EntityRecord record in records)
                 {
-                    foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviours)
+                    foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviourList())
                     {
                         InputSlot slot = behaviour.InputSlot;
                         if (slot?.Reconcile != null && slot.Predicting)
@@ -512,7 +512,7 @@ namespace Fomoxa.Networking.Prediction
             bool found = false;
             foreach (EntityRecord record in records)
             {
-                foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviours)
+                foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviourList())
                 {
                     InputSlot slot = behaviour.InputSlot;
                     if (slot?.Reconcile != null && slot.HasPending && (!found || slot.PendingTick > target))
@@ -531,7 +531,7 @@ namespace Fomoxa.Networking.Prediction
             uint newest = target;
             foreach (EntityRecord record in records)
             {
-                foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviours)
+                foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviourList())
                 {
                     InputSlot slot = behaviour.InputSlot;
                     if (slot?.Reconcile != null && slot.Predicting && slot.HistoryCount > 0 && slot.NewestTick > newest)
@@ -570,7 +570,7 @@ namespace Fomoxa.Networking.Prediction
 
         private void PredictOwned(EntityRecord record, uint predictionTick)
         {
-            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
             for (int index = 0; index < behaviours.Count; index++)
             {
                 InputSlot slot = behaviours[index].InputSlot;
@@ -606,7 +606,7 @@ namespace Fomoxa.Networking.Prediction
         private void EndPrediction(EntityRecord record)
         {
             backend.EndProxy(record.Representation);
-            foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviours)
+            foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviourList())
             {
                 behaviour.InputSlot?.ClearHistory();
             }
@@ -614,7 +614,7 @@ namespace Fomoxa.Networking.Prediction
 
         private static void StopPredicting(EntityRecord record)
         {
-            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
             bool wasPredicting = ClientEntities.IsPredicting(behaviours);
             foreach (EntityBehaviour behaviour in behaviours)
             {

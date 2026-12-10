@@ -1,0 +1,33 @@
+<Project>
+
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)../Build~/$(MSBuildProjectName)/obj/</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)../Build~/$(MSBuildProjectName)/bin/</BaseOutputPath>
+  </PropertyGroup>
+
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <AssemblyName>Fomoxa.Networking.Rapier</AssemblyName>
+    <RootNamespace>Fomoxa.Networking.Rapier</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(FomoxaRapierPackage)Runtime/Rapier/**/*.cs" />
+    <ProjectReference Include="Fomoxa.Networking.Console.csproj" GlobalPropertiesToRemove="FomoxaRapierPackage" />
+    <Reference Include="Fomoxa.Attributes">
+      <HintPath>$(MSBuildThisFileDirectory)../Runtime/Plugins/Fomoxa.Attributes.dll</HintPath>
+    </Reference>
+    <Reference Include="Fomoxa.Net">
+      <HintPath>$(MSBuildThisFileDirectory)../Runtime/Plugins/Fomoxa.Net.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+
+</Project>

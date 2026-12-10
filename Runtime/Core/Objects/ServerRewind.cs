@@ -158,7 +158,7 @@ namespace Fomoxa.Networking.Objects
 
         private static int InterpolationTicksOf(EntityRecord record)
         {
-            foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviours)
+            foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviourList())
             {
                 if (behaviour.TransformSlot != null)
                 {

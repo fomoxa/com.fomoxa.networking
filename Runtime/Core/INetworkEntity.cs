@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Numerics;
 
 namespace Fomoxa.Networking
@@ -12,8 +11,6 @@ namespace Fomoxa.Networking
         bool DespawnWithOwner { get; }
 
         NetworkVisibility Visibility { get; }
-
-        IReadOnlyList<EntityBehaviour> EntityBehaviours { get; }
 
         EntityRecord Record { get; }
 

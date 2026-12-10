@@ -199,7 +199,7 @@ namespace Fomoxa.Unity
             long total = 0;
             foreach (INetworkEntity entity in spawned.Values)
             {
-                foreach (EntityBehaviour behaviour in entity.EntityBehaviours)
+                foreach (EntityBehaviour behaviour in entity.EntityBehaviourList())
                 {
                     total += behaviour.ReconcileCount;
                 }

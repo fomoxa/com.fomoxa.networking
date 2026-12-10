@@ -11,7 +11,7 @@ namespace Fomoxa.Networking
 {
     [DisallowMultipleComponent]
     [Icon(FomoxaIcon.Path)]
-    public sealed class NetworkObject : MonoBehaviour, IBehaviourLink, INetworkEntity, IRewindTargets
+    public sealed class NetworkObject : MonoBehaviour, IBehaviourLink, INetworkEntity, IEntityBehaviours, IRewindTargets
     {
         [SerializeField] private uint prefabId;
         [SerializeField] private bool explicitPrefabId;
@@ -446,7 +446,7 @@ namespace Fomoxa.Networking
         SendResult IBehaviourLink.SendToObserver(ulong peerId, uint messageId, byte behaviourIndex, ReadOnlySpan<byte> body) =>
             Server.SendToObserver(peerId, messageId, ObjectId, behaviourIndex, body);
 
-        IReadOnlyList<EntityBehaviour> INetworkEntity.EntityBehaviours => entityBehaviours;
+        IReadOnlyList<EntityBehaviour> IEntityBehaviours.EntityBehaviours => entityBehaviours;
 
         EntityRecord INetworkEntity.Record => record;
 

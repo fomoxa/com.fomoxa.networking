@@ -509,7 +509,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             server.ServerManager.Spawn(new StandaloneEntity(PrefabId + 1, new EntityBehaviour[] { primitives }));
             Run(5);
 
-            var onClient = (Primitives)clients[0].ClientManager.Spawned.Values.Single().EntityBehaviours[0];
+            var onClient = (Primitives)clients[0].ClientManager.Spawned.Values.Single().EntityBehaviourList()[0];
             Assert.AreEqual(primitives.Describe(), onClient.Describe());
         }
 

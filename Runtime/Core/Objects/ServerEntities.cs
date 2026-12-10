@@ -216,7 +216,7 @@ namespace Fomoxa.Networking.Objects
             uint fingerprint = isNested ? 0 : backend.FingerprintOf(entity, isSceneObject);
             backend.PrepareSpawn(entity);
             var record = new EntityRecord(entity, fingerprint);
-            IReadOnlyList<EntityBehaviour> behaviours = entity.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = entity.EntityBehaviourList();
             bool comparesState = false;
             foreach (EntityBehaviour behaviour in behaviours)
             {
@@ -424,7 +424,7 @@ namespace Fomoxa.Networking.Objects
             heldSlots.Clear();
             foreach (EntityRecord member in tree)
             {
-                ReleaseHeldBodies(member.Representation.EntityBehaviours);
+                ReleaseHeldBodies(member.Representation.EntityBehaviourList());
             }
 
             try
@@ -448,7 +448,7 @@ namespace Fomoxa.Networking.Objects
 
             foreach (EntityRecord member in tree)
             {
-                foreach (EntityBehaviour behaviour in member.Representation.EntityBehaviours)
+                foreach (EntityBehaviour behaviour in member.Representation.EntityBehaviourList())
                 {
                     behaviour.OnSceneChangedServer(previousScene, scene);
                 }
@@ -513,7 +513,7 @@ namespace Fomoxa.Networking.Objects
 
             record.ServerParent = parentRecord;
 
-            foreach (EntityBehaviour behaviour in entity.EntityBehaviours)
+            foreach (EntityBehaviour behaviour in entity.EntityBehaviourList())
             {
                 behaviour.TransformSlot?.Sync.Teleport();
             }
@@ -650,7 +650,7 @@ namespace Fomoxa.Networking.Objects
 
             INetworkEntity entity = record.Representation;
             spawnStates.Clear();
-            IReadOnlyList<EntityBehaviour> behaviours = entity.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = entity.EntityBehaviourList();
             if (record.StatesStale)
             {
                 CaptureStates(behaviours, false);
@@ -677,7 +677,7 @@ namespace Fomoxa.Networking.Objects
                     continue;
                 }
 
-                IReadOnlyList<EntityBehaviour> enteredBehaviours = enteredRecord.Representation.EntityBehaviours;
+                IReadOnlyList<EntityBehaviour> enteredBehaviours = enteredRecord.Representation.EntityBehaviourList();
                 bool ownerEntered = Objects.TryGet(entered.ObjectId, out ObjectRow enteredRow) && enteredRow.OwnerId == entered.PeerId;
                 for (int index = 0; index < enteredBehaviours.Count; index++)
                 {
@@ -797,7 +797,7 @@ namespace Fomoxa.Networking.Objects
             ulong ownerId = Objects.TryGet(record.ObjectId, out ObjectRow row) ? row.OwnerId : 0;
             bool polled = false;
             bool moving = false;
-            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
             for (int index = 0; index < behaviours.Count; index++)
             {
                 TransformSlot slot = behaviours[index].TransformSlot;
@@ -885,7 +885,7 @@ namespace Fomoxa.Networking.Objects
 
         private void QueueSpawnedTransforms(EntityRecord record)
         {
-            foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviours)
+            foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviourList())
             {
                 if (behaviour.TransformSlot != null)
                 {
@@ -964,7 +964,7 @@ namespace Fomoxa.Networking.Objects
             for (LinkedListNode<EntityRecord> node = markedOrder.First; node != null; node = node.Next)
             {
                 EntityRecord record = node.Value;
-                foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviours)
+                foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviourList())
                 {
                     StateSlot slot = behaviour.StateSlot;
                     if (slot == null || !slot.OnlyWhenDirty || slot.MarkWarned)
@@ -1025,7 +1025,7 @@ namespace Fomoxa.Networking.Objects
 
         private void SyncState(EntityRecord record)
         {
-            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
             if (Objects.ObserversOf(record.ObjectId).Count == 0)
             {
                 record.StatesStale = true;
@@ -1141,7 +1141,7 @@ namespace Fomoxa.Networking.Objects
                     continue;
                 }
 
-                IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+                IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
                 for (int index = 0; index < behaviours.Count; index++)
                 {
                     InputSlot slot = behaviours[index].InputSlot;
@@ -1187,7 +1187,7 @@ namespace Fomoxa.Networking.Objects
 
                 try
                 {
-                    SendReconcileState(record.Representation.EntityBehaviours[send.BehaviourIndex].InputSlot, send.OwnerId, record.ObjectId, send.BehaviourIndex, tick);
+                    SendReconcileState(record.Representation.EntityBehaviourList()[send.BehaviourIndex].InputSlot, send.OwnerId, record.ObjectId, send.BehaviourIndex, tick);
                 }
                 catch (Exception exception)
                 {
@@ -1246,7 +1246,7 @@ namespace Fomoxa.Networking.Objects
             try
             {
                 OnUnspawning?.Invoke(record);
-                foreach (EntityBehaviour behaviour in entity.EntityBehaviours)
+                foreach (EntityBehaviour behaviour in entity.EntityBehaviourList())
                 {
                     behaviour.OnStopServer();
                 }
@@ -1416,7 +1416,7 @@ namespace Fomoxa.Networking.Objects
                 return;
             }
 
-            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
             if (behaviourIndex >= behaviours.Count || !behaviours[behaviourIndex].TryGetServerRpc(messageId, out ServerRpc rpc))
             {
                 return;
@@ -1438,7 +1438,7 @@ namespace Fomoxa.Networking.Objects
                 return;
             }
 
-            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
             if (behaviourIndex >= behaviours.Count)
             {
                 return;
@@ -1460,7 +1460,7 @@ namespace Fomoxa.Networking.Objects
                 return;
             }
 
-            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
             if (behaviourIndex >= behaviours.Count)
             {
                 return;
@@ -1573,7 +1573,7 @@ namespace Fomoxa.Networking.Objects
             bool ownerLeft = args.PreviousOwnerId != 0 && session.PeerState(args.PreviousOwnerId) != ConnectionState.Started;
             try
             {
-                foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviours)
+                foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviourList())
                 {
                     behaviour.OnOwnerChangedServer(args.PreviousOwnerId);
                 }
@@ -1776,7 +1776,7 @@ namespace Fomoxa.Networking.Objects
 
         private void CheckOwnerAuthority(EntityRecord record, TransformSlot slot)
         {
-            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
             foreach (EntityBehaviour behaviour in behaviours)
             {
                 if (behaviour.InputSlot != null)
@@ -1806,7 +1806,7 @@ namespace Fomoxa.Networking.Objects
 
         private void StartOwnerStreams(EntityRecord record)
         {
-            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
             for (int index = 0; index < behaviours.Count; index++)
             {
                 TransformSlot slot = behaviours[index].TransformSlot;
@@ -1832,7 +1832,7 @@ namespace Fomoxa.Networking.Objects
 
         private void EndOwnerStreams(EntityRecord record)
         {
-            foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviours)
+            foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviourList())
             {
                 TransformSlot slot = behaviour.TransformSlot;
                 if (slot != null && slot.Sync.OwnerDriven)
@@ -1858,7 +1858,7 @@ namespace Fomoxa.Networking.Objects
 
         private void MoveOwnerStreams(EntityRecord record, ulong ownerId)
         {
-            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
             for (int index = 0; index < behaviours.Count; index++)
             {
                 TransformSlot slot = behaviours[index].TransformSlot;
@@ -1972,7 +1972,7 @@ namespace Fomoxa.Networking.Objects
                 return;
             }
 
-            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
             if (behaviourIndex >= behaviours.Count)
             {
                 return;
@@ -2137,7 +2137,7 @@ namespace Fomoxa.Networking.Objects
 
         private void StartOwnerStates(EntityRecord record, ulong ownerId)
         {
-            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
             for (int index = 0; index < behaviours.Count; index++)
             {
                 StateSlot slot = behaviours[index].StateSlot;
@@ -2178,7 +2178,7 @@ namespace Fomoxa.Networking.Objects
 
         private static void EndOwnerStates(EntityRecord record)
         {
-            foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviours)
+            foreach (EntityBehaviour behaviour in record.Representation.EntityBehaviourList())
             {
                 StateSlot slot = behaviour.StateSlot;
                 if (slot != null)
@@ -2193,7 +2193,7 @@ namespace Fomoxa.Networking.Objects
 
         private void MoveOwnerStates(EntityRecord record, ulong previousOwnerId, ulong ownerId)
         {
-            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
             for (int index = 0; index < behaviours.Count; index++)
             {
                 StateSlot slot = behaviours[index].StateSlot;
@@ -2300,7 +2300,7 @@ namespace Fomoxa.Networking.Objects
                 return false;
             }
 
-            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
             if (behaviourIndex >= behaviours.Count)
             {
                 return false;
@@ -2326,7 +2326,7 @@ namespace Fomoxa.Networking.Objects
 
         private static byte StateIndexOf(EntityRecord record, StateSlot slot)
         {
-            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
             for (int index = 0; index < behaviours.Count; index++)
             {
                 if (behaviours[index].StateSlot == slot)
@@ -2340,7 +2340,7 @@ namespace Fomoxa.Networking.Objects
 
         private static byte IndexOf(EntityRecord record, TransformSlot slot)
         {
-            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
             for (int index = 0; index < behaviours.Count; index++)
             {
                 if (behaviours[index].TransformSlot == slot)

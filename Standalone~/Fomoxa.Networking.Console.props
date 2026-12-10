@@ -7,8 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="$(FomoxaNetworkingPackage)Runtime/Core/**/*.cs" />
-    <Compile Include="$(FomoxaNetworkingPackage)Standalone~/**/*.cs" />
+    <ProjectReference Include="$(FomoxaNetworkingPackage)Standalone~/Fomoxa.Networking.Console.csproj" />
     <Analyzer Include="$(FomoxaNetworkingPackage)Runtime/Core/Generators/Fomoxa.Networking.Generators.dll" />
     <Reference Include="Fomoxa.Attributes">
       <HintPath>$(FomoxaNetworkingPackage)Runtime/Plugins/Fomoxa.Attributes.dll</HintPath>
@@ -38,7 +37,7 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(FomoxaRapier)' != ''">
-    <Compile Include="$(FomoxaRapierPackage)Runtime/Rapier/**/*.cs" />
+    <ProjectReference Include="$(FomoxaNetworkingPackage)Standalone~/Fomoxa.Networking.Rapier.csproj" AdditionalProperties="FomoxaRapierPackage=$(FomoxaRapierPackage)" />
     <None Include="$(FomoxaRapierPackage)Runtime/Plugins/$(FomoxaRapierNative)" Link="$([System.IO.Path]::GetFileName('$(FomoxaRapierNative)'))" CopyToOutputDirectory="PreserveNewest" Condition="'$(FomoxaRapierNative)' != ''" />
   </ItemGroup>
 

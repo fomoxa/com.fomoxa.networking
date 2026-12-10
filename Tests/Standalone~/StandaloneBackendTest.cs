@@ -141,7 +141,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             var player = new StandaloneEntity(PlayerPrefabId, new[] { counter });
             server.ServerManager.Spawn(player);
             Run(5);
-            var onClient = (CounterBehaviour)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviours[0];
+            var onClient = (CounterBehaviour)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviourList()[0];
 
             onClient.Add(3);
             Run(5);
@@ -164,8 +164,8 @@ namespace Fomoxa.Networking.Standalone.Tests
             var puppet = new StandaloneEntity(PuppetPrefabId, new EntityBehaviour[] { onServer });
             server.ServerManager.Spawn(puppet, client.ClientManager.Objects.LocalPeerId);
             Run(5);
-            var onOwner = (ConsoleAnimator)client.ClientManager.Spawned[puppet.Record.ObjectId].EntityBehaviours[0];
-            var onObserver = (ConsoleAnimator)observer.ClientManager.Spawned[puppet.Record.ObjectId].EntityBehaviours[0];
+            var onOwner = (ConsoleAnimator)client.ClientManager.Spawned[puppet.Record.ObjectId].EntityBehaviourList()[0];
+            var onObserver = (ConsoleAnimator)observer.ClientManager.Spawned[puppet.Record.ObjectId].EntityBehaviourList()[0];
 
             Assert.AreEqual(0u, onObserver.State.Layout);
             onOwner.Layout = 0x1234_5678;
@@ -425,7 +425,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             server.ServerManager.RebuildObservers();
             Run(5);
 
-            var onClient = (CounterBehaviour)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviours[0];
+            var onClient = (CounterBehaviour)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviourList()[0];
             Assert.AreEqual(7, onClient.StartedWith);
             Assert.AreEqual(7, onClient.State.Value);
         }
@@ -439,7 +439,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             var player = new StandaloneEntity(PlayerPrefabId, new[] { counter });
             server.ServerManager.Spawn(player);
             Run(5);
-            var onClient = (MarkedCounter)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviours[0];
+            var onClient = (MarkedCounter)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviourList()[0];
 
             counter.State.Value = 3;
             Run(5);
@@ -469,7 +469,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             server.ServerManager.Spawn(player);
             Run(5);
 
-            var onClient = (MarkedCounter)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviours[0];
+            var onClient = (MarkedCounter)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviourList()[0];
             Assert.AreEqual(4, onClient.StartedWith);
         }
 
@@ -492,7 +492,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             server.ServerManager.RebuildObservers();
             Run(5);
 
-            var onClient = (MarkedCounter)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviours[0];
+            var onClient = (MarkedCounter)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviourList()[0];
             Assert.AreEqual(7, onClient.StartedWith);
         }
 
@@ -514,7 +514,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             server.ServerManager.RebuildObservers();
             Run(5);
 
-            var onClient = (MarkedCounter)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviours[0];
+            var onClient = (MarkedCounter)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviourList()[0];
             Assert.AreEqual(0, onClient.StartedWith);
         }
 
@@ -527,7 +527,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             var player = new StandaloneEntity(PlayerPrefabId, new[] { counter });
             server.ServerManager.Spawn(player);
             Run(5);
-            var onClient = (MarkedCounter)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviours[0];
+            var onClient = (MarkedCounter)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviourList()[0];
 
             counter.State.Value = 3;
             Run(20);
@@ -565,7 +565,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             }
 
             CollectionAssert.IsEmpty(warnings);
-            var onClient = (MarkedCounter)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviours[0];
+            var onClient = (MarkedCounter)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviourList()[0];
             Assert.AreEqual(6, onClient.State.Value);
         }
 
@@ -663,7 +663,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             server.ServerManager.RebuildObservers();
             Run(5);
 
-            var onClient = (MarkedCounter)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviours[0];
+            var onClient = (MarkedCounter)client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviourList()[0];
             Assert.AreEqual(7, onClient.StartedWith);
         }
 
@@ -677,7 +677,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             var player = new StandaloneEntity(PlayerPrefabId, new EntityBehaviour[] { compared, marked });
             server.ServerManager.Spawn(player);
             Run(5);
-            IReadOnlyList<EntityBehaviour> onClient = client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> onClient = client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviourList();
 
             compared.State.Value = 3;
             marked.State.Value = 4;
@@ -717,7 +717,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             server.ServerManager.RebuildObservers();
             Run(5);
 
-            IReadOnlyList<EntityBehaviour> onClient = client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> onClient = client.ClientManager.Spawned[player.Record.ObjectId].EntityBehaviourList();
             Assert.AreEqual(3, ((CounterBehaviour)onClient[0]).StartedWith);
             Assert.AreEqual(0, ((MarkedCounter)onClient[1]).StartedWith);
         }
@@ -1346,7 +1346,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             }
         }
 
-        private sealed class ForeignEntity : INetworkEntity
+        private sealed class ForeignEntity : INetworkEntity, IEntityBehaviours
         {
             public uint PrefabId => PlayerPrefabId;
 

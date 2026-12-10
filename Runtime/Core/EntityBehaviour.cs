@@ -7,7 +7,7 @@ using Fomoxa.Networking.Sessions;
 
 namespace Fomoxa.Networking
 {
-    public abstract class EntityBehaviour
+    internal abstract class EntityBehaviour
     {
         private const int MaxBehaviours = 256;
 
@@ -197,7 +197,7 @@ namespace Fomoxa.Networking
                 throw new ArgumentNullException(nameof(entity));
             }
 
-            IReadOnlyList<EntityBehaviour> behaviours = entity.EntityBehaviours;
+            IReadOnlyList<EntityBehaviour> behaviours = entity.EntityBehaviourList();
             if (behaviours.Count > MaxBehaviours)
             {
                 throw new ArgumentException($"{behaviours.Count} behaviours exceed the limit of {MaxBehaviours}", nameof(entity));

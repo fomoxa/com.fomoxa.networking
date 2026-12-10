@@ -295,7 +295,7 @@ namespace Fomoxa.Unity.Tests
             return instance;
         }
 
-        private static IReadOnlyList<EntityBehaviour> Behaviours(NetworkObject instance) => ((INetworkEntity)instance).EntityBehaviours;
+        private static IReadOnlyList<EntityBehaviour> Behaviours(NetworkObject instance) => ((INetworkEntity)instance).EntityBehaviourList();
 
         private (NetworkManager Manager, ulong PeerId) Connect()
         {

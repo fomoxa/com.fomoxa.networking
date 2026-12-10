@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Fomoxa.Networking.Standalone
 {
-    public sealed class StandaloneBehaviours
+    internal sealed class StandaloneBehaviours
     {
         private readonly Dictionary<string, Delegate> factories = new Dictionary<string, Delegate>(StringComparer.Ordinal);
 

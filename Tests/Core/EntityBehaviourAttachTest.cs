@@ -63,7 +63,7 @@ namespace Fomoxa.Networking.Tests
         {
         }
 
-        private sealed class ListEntity : INetworkEntity
+        private sealed class ListEntity : INetworkEntity, IEntityBehaviours
         {
             public ListEntity(IReadOnlyList<EntityBehaviour> behaviours)
             {

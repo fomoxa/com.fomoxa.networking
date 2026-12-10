@@ -1,0 +1,38 @@
+<Project>
+
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)../Build~/$(MSBuildProjectName)/obj/</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)../Build~/$(MSBuildProjectName)/bin/</BaseOutputPath>
+  </PropertyGroup>
+
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <AssemblyName>Fomoxa.Networking</AssemblyName>
+    <RootNamespace>Fomoxa.Networking</RootNamespace>
+    <FomoxaNetworkingPackage>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</FomoxaNetworkingPackage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(FomoxaNetworkingPackage)Runtime/Core/**/*.cs" />
+    <Compile Include="$(FomoxaNetworkingPackage)Standalone~/**/*.cs" />
+    <Reference Include="Fomoxa.Attributes">
+      <HintPath>$(FomoxaNetworkingPackage)Runtime/Plugins/Fomoxa.Attributes.dll</HintPath>
+    </Reference>
+    <Reference Include="Fomoxa.Net">
+      <HintPath>$(FomoxaNetworkingPackage)Runtime/Plugins/Fomoxa.Net.dll</HintPath>
+    </Reference>
+    <Reference Include="Fomoxa.Net.WebSockets">
+      <HintPath>$(FomoxaNetworkingPackage)Runtime/Plugins/Fomoxa.Net.WebSockets.dll</HintPath>
+    </Reference>
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
+  </ItemGroup>
+
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+
+</Project>

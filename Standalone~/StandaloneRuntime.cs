@@ -6,7 +6,7 @@ using Fomoxa.Networking.Transports;
 
 namespace Fomoxa.Networking.Standalone
 {
-    public static class StandaloneRuntime
+    internal static class StandaloneRuntime
     {
         public static NetworkRuntime Create(FomoxaRegistry registry, NetworkSettings settings, ITransportFactory transport, StandalonePrefabs prefabs, StandaloneBehaviours behaviours, ISceneFiles scenes, Func<TimeSpan> clock, NetworkLog log, IPhysicsScenes physics = null, IReadOnlyList<uint> bootScenes = null) =>
             Create(registry, settings, transport, prefabs, behaviours, scenes, clock, log, physics, bootScenes, false);
