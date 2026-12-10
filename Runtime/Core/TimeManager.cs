@@ -38,6 +38,8 @@ namespace Fomoxa.Networking
 
         public double TickDelta => 1.0 / TickRate;
 
+        public double TickTime => Tick * TickDelta;
+
         public int MaxTicksPerFrame { get; }
 
         public TimingMode Mode { get; }
