@@ -1,0 +1,196 @@
+console-only type Fomoxa.Networking.AnimatorLayout class sealed
+console-only member Fomoxa.Networking.AnimatorLayout public ctor()
+console-only member Fomoxa.Networking.AnimatorLayout public method System.Void AddBool(System.String name)
+console-only member Fomoxa.Networking.AnimatorLayout public method System.Void AddFloat(System.String name)
+console-only member Fomoxa.Networking.AnimatorLayout public method System.Void AddInteger(System.String name)
+console-only member Fomoxa.Networking.AnimatorLayout public method System.Void AddTrigger(System.String name)
+console-only member Fomoxa.Networking.AnimatorLayout public property System.Int32 LayerCount { get; set; }
+type Fomoxa.Networking.NetworkAnimator class sealed
+base Fomoxa.Networking.NetworkAnimator : Fomoxa.Networking.NetworkBehaviour
+console-only member Fomoxa.Networking.NetworkAnimator public ctor(Fomoxa.Networking.AnimatorLayout layout, System.Single floatStep = 0.01, System.Boolean ownerAuthority = false)
+member Fomoxa.Networking.NetworkAnimator public method System.Boolean GetBool(System.String name)
+member Fomoxa.Networking.NetworkAnimator public method System.Int32 GetInteger(System.String name)
+member Fomoxa.Networking.NetworkAnimator public method System.Single GetFloat(System.String name)
+member Fomoxa.Networking.NetworkAnimator public method System.Void ResetTrigger(System.String name)
+member Fomoxa.Networking.NetworkAnimator public method System.Void SetBool(System.String name, System.Boolean value)
+member Fomoxa.Networking.NetworkAnimator public method System.Void SetFloat(System.String name, System.Single value)
+member Fomoxa.Networking.NetworkAnimator public method System.Void SetInteger(System.String name, System.Int32 value)
+member Fomoxa.Networking.NetworkAnimator public method System.Void SetLayerWeight(System.Int32 layer, System.Single weight)
+member Fomoxa.Networking.NetworkAnimator public method System.Void SetTrigger(System.String name)
+member Fomoxa.Networking.NetworkAnimator public property System.Boolean OwnerAuthority { get; set; }
+member Fomoxa.Networking.NetworkAnimator public property System.Single FloatStep { get; }
+member Fomoxa.Networking.NetworkAnimator public property System.Single Speed { get; set; }
+type Fomoxa.Networking.NetworkAuthenticator class abstract
+implements Fomoxa.Networking.NetworkAuthenticator : Fomoxa.Networking.IClientAuthenticator
+implements Fomoxa.Networking.NetworkAuthenticator : Fomoxa.Networking.IServerAuthenticator
+member Fomoxa.Networking.NetworkAuthenticator protected ctor()
+member Fomoxa.Networking.NetworkAuthenticator protected method Fomoxa.Networking.Sessions.SendResult SendClientAuthenticationMessage(Fomoxa.Networking.ServerAuthenticationContext context, System.String message)
+member Fomoxa.Networking.NetworkAuthenticator protected method Fomoxa.Networking.Sessions.SendResult SendClientAuthenticationMessage<TValues>(Fomoxa.Networking.ServerAuthenticationContext context, System.String message, TValues values)
+member Fomoxa.Networking.NetworkAuthenticator protected method Fomoxa.Networking.Sessions.SendResult SendServerAuthenticationMessage(Fomoxa.Networking.ClientAuthenticationContext context, System.String message)
+member Fomoxa.Networking.NetworkAuthenticator protected method Fomoxa.Networking.Sessions.SendResult SendServerAuthenticationMessage<TValues>(Fomoxa.Networking.ClientAuthenticationContext context, System.String message, TValues values)
+member Fomoxa.Networking.NetworkAuthenticator protected virtual method System.Void OnRegisterGeneratedAuthenticationMessages(Fomoxa.Networking.NetworkAuthenticationMessages messages)
+member Fomoxa.Networking.NetworkAuthenticator public virtual method System.Void OnClientAuthenticating(Fomoxa.Networking.ClientAuthenticationContext context)
+member Fomoxa.Networking.NetworkAuthenticator public virtual method System.Void OnServerAuthenticating(Fomoxa.Networking.ServerAuthenticationContext context)
+member Fomoxa.Networking.NetworkAuthenticator public virtual method System.Void RegisterClient(Fomoxa.Networking.ClientAuthentication client)
+member Fomoxa.Networking.NetworkAuthenticator public virtual method System.Void RegisterServer(Fomoxa.Networking.ServerAuthentication server)
+type Fomoxa.Networking.NetworkBehaviour class abstract
+member Fomoxa.Networking.NetworkBehaviour protected ctor()
+member Fomoxa.Networking.NetworkBehaviour protected method Fomoxa.Networking.Sessions.SendResult SendServerRpc(System.String rpc)
+member Fomoxa.Networking.NetworkBehaviour protected method Fomoxa.Networking.Sessions.SendResult SendServerRpc<TValues>(System.String rpc, TValues values)
+member Fomoxa.Networking.NetworkBehaviour protected method Fomoxa.Networking.Sessions.SendResult SendTargetRpc(System.UInt64 peerId, System.String rpc)
+member Fomoxa.Networking.NetworkBehaviour protected method Fomoxa.Networking.Sessions.SendResult SendTargetRpc<TValues>(System.UInt64 peerId, System.String rpc, TValues values)
+member Fomoxa.Networking.NetworkBehaviour protected method System.Int32 SendObserversRpc(System.String rpc)
+member Fomoxa.Networking.NetworkBehaviour protected method System.Int32 SendObserversRpc<TValues>(System.String rpc, TValues values)
+member Fomoxa.Networking.NetworkBehaviour protected method System.Void SetStateDirty()
+member Fomoxa.Networking.NetworkBehaviour protected virtual method System.Void OnApplyInput(Fomoxa.Networking.InputContext context)
+member Fomoxa.Networking.NetworkBehaviour protected virtual method System.Void OnCaptureState()
+member Fomoxa.Networking.NetworkBehaviour protected virtual method System.Void OnGatherInput()
+member Fomoxa.Networking.NetworkBehaviour protected virtual method System.Void OnReconciled(System.UInt32 tick)
+member Fomoxa.Networking.NetworkBehaviour protected virtual method System.Void OnRegisterGeneratedInput(Fomoxa.Networking.NetworkInput input)
+member Fomoxa.Networking.NetworkBehaviour protected virtual method System.Void OnRegisterGeneratedRpcs(Fomoxa.Networking.NetworkRpcs rpc)
+member Fomoxa.Networking.NetworkBehaviour protected virtual method System.Void OnRegisterGeneratedState(Fomoxa.Networking.NetworkState state)
+member Fomoxa.Networking.NetworkBehaviour protected virtual method System.Void OnRestoreState()
+member Fomoxa.Networking.NetworkBehaviour public method System.Boolean TryGetBehaviour<T>(out T behaviour) where T : class
+member Fomoxa.Networking.NetworkBehaviour public method System.Void GetBehaviours<T>(System.Collections.Generic.List<T> into) where T : class
+member Fomoxa.Networking.NetworkBehaviour public method T GetBehaviour<T>() where T : class
+member Fomoxa.Networking.NetworkBehaviour public property Fomoxa.Networking.NetworkLog Log { get; }
+member Fomoxa.Networking.NetworkBehaviour public property Fomoxa.Networking.NetworkManager NetworkManager { get; }
+member Fomoxa.Networking.NetworkBehaviour public property Fomoxa.Networking.NetworkObject NetworkObject { get; }
+member Fomoxa.Networking.NetworkBehaviour public property System.Boolean IsPredicting { get; }
+member Fomoxa.Networking.NetworkBehaviour public property System.Boolean IsReplaying { get; }
+member Fomoxa.Networking.NetworkBehaviour public property System.Byte BehaviourIndex { get; }
+member Fomoxa.Networking.NetworkBehaviour public property System.Int32 ReconcileCount { get; }
+member Fomoxa.Networking.NetworkBehaviour public virtual method System.Void OnOwnerChangedClient(System.UInt64 previousOwnerId)
+member Fomoxa.Networking.NetworkBehaviour public virtual method System.Void OnOwnerChangedServer(System.UInt64 previousOwnerId)
+member Fomoxa.Networking.NetworkBehaviour public virtual method System.Void OnSceneChangedClient(Fomoxa.Networking.NetworkScene previous, Fomoxa.Networking.NetworkScene current)
+member Fomoxa.Networking.NetworkBehaviour public virtual method System.Void OnSceneChangedServer(Fomoxa.Networking.NetworkScene previous, Fomoxa.Networking.NetworkScene current)
+member Fomoxa.Networking.NetworkBehaviour public virtual method System.Void OnStartClient()
+member Fomoxa.Networking.NetworkBehaviour public virtual method System.Void OnStartServer()
+member Fomoxa.Networking.NetworkBehaviour public virtual method System.Void OnStopClient()
+member Fomoxa.Networking.NetworkBehaviour public virtual method System.Void OnStopServer()
+type Fomoxa.Networking.NetworkCollision class sealed
+base Fomoxa.Networking.NetworkCollision : Fomoxa.Networking.NetworkBehaviour
+member Fomoxa.Networking.NetworkCollision public ctor()
+member Fomoxa.Networking.NetworkCollision public event System.Action<Fomoxa.Networking.NetworkContact> OnContactEnter
+member Fomoxa.Networking.NetworkCollision public event System.Action<Fomoxa.Networking.NetworkContact> OnContactExit
+member Fomoxa.Networking.NetworkCollision public method System.Int32 GetContactPoints(in Fomoxa.Networking.NetworkContact other, System.Collections.Generic.List<Fomoxa.Networking.Simulation.ContactPointInfo> into)
+member Fomoxa.Networking.NetworkCollision public virtual method System.Void OnStartServer()
+member Fomoxa.Networking.NetworkCollision public virtual method System.Void OnStopServer()
+type Fomoxa.Networking.NetworkCollision2D class sealed
+base Fomoxa.Networking.NetworkCollision2D : Fomoxa.Networking.NetworkBehaviour
+member Fomoxa.Networking.NetworkCollision2D public ctor()
+member Fomoxa.Networking.NetworkCollision2D public event System.Action<Fomoxa.Networking.NetworkContact> OnContactEnter
+member Fomoxa.Networking.NetworkCollision2D public event System.Action<Fomoxa.Networking.NetworkContact> OnContactExit
+member Fomoxa.Networking.NetworkCollision2D public method System.Int32 GetContactPoints(in Fomoxa.Networking.NetworkContact other, System.Collections.Generic.List<Fomoxa.Networking.Simulation.ContactPointInfo2D> into)
+member Fomoxa.Networking.NetworkCollision2D public virtual method System.Void OnStartServer()
+member Fomoxa.Networking.NetworkCollision2D public virtual method System.Void OnStopServer()
+type Fomoxa.Networking.NetworkContact struct
+member Fomoxa.Networking.NetworkContact public property Fomoxa.Networking.NetworkObject Object { get; }
+member Fomoxa.Networking.NetworkContact public property Fomoxa.Networking.Simulation.BodyHandle Body { get; }
+type Fomoxa.Networking.NetworkManager class sealed
+member Fomoxa.Networking.NetworkManager public method System.Boolean TryGetObject(Fomoxa.Networking.Simulation.IPhysicsWorld world, Fomoxa.Networking.Simulation.BodyHandle body, out Fomoxa.Networking.NetworkObject networkObject)
+member Fomoxa.Networking.NetworkManager public method System.Boolean TryGetObject(Fomoxa.Networking.Simulation.IPhysicsWorld2D world, Fomoxa.Networking.Simulation.BodyHandle body, out Fomoxa.Networking.NetworkObject networkObject)
+member Fomoxa.Networking.NetworkManager public method System.Void FindBehaviours<T>(System.Collections.Generic.List<T> into) where T : class
+member Fomoxa.Networking.NetworkManager public property Fomoxa.Networking.NetworkLog Log { get; }
+member Fomoxa.Networking.NetworkManager public property Fomoxa.Networking.PrefabRegistry Prefabs { get; }
+member Fomoxa.Networking.NetworkManager public property Fomoxa.Networking.ServerManager ServerManager { get; }
+member Fomoxa.Networking.NetworkManager public property Fomoxa.Networking.TimeManager TimeManager { get; }
+type Fomoxa.Networking.NetworkMessageBehaviour class abstract
+member Fomoxa.Networking.NetworkMessageBehaviour protected ctor()
+member Fomoxa.Networking.NetworkMessageBehaviour protected method Fomoxa.Networking.Sessions.SendResult SendClientMessage(System.UInt64 peerId, System.String message)
+member Fomoxa.Networking.NetworkMessageBehaviour protected method Fomoxa.Networking.Sessions.SendResult SendClientMessage<TValues>(System.UInt64 peerId, System.String message, TValues values)
+member Fomoxa.Networking.NetworkMessageBehaviour protected method Fomoxa.Networking.Sessions.SendResult SendServerMessage(System.String message)
+member Fomoxa.Networking.NetworkMessageBehaviour protected method Fomoxa.Networking.Sessions.SendResult SendServerMessage<TValues>(System.String message, TValues values)
+member Fomoxa.Networking.NetworkMessageBehaviour protected method System.Int32 BroadcastClientMessage(System.String message)
+member Fomoxa.Networking.NetworkMessageBehaviour protected method System.Int32 BroadcastClientMessage<TValues>(System.String message, TValues values)
+member Fomoxa.Networking.NetworkMessageBehaviour protected virtual method System.Void OnRegisterGeneratedMessages(Fomoxa.Networking.NetworkMessages messages)
+member Fomoxa.Networking.NetworkMessageBehaviour public property Fomoxa.Networking.NetworkManager NetworkManager { get; set; }
+type Fomoxa.Networking.NetworkObject class sealed
+implements Fomoxa.Networking.NetworkObject : Fomoxa.Networking.INetworkEntity
+implements Fomoxa.Networking.NetworkObject : Fomoxa.Networking.IRewindTargets
+member Fomoxa.Networking.NetworkObject public method System.Boolean TryGetBehaviour<T>(out T behaviour) where T : class
+member Fomoxa.Networking.NetworkObject public method System.Void GetBehaviours<T>(System.Collections.Generic.List<T> into) where T : class
+member Fomoxa.Networking.NetworkObject public method System.Void SetLocalPose(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation)
+member Fomoxa.Networking.NetworkObject public method System.Void SetParent(Fomoxa.Networking.NetworkObject parent, System.Boolean keepWorldPose = true)
+member Fomoxa.Networking.NetworkObject public method T GetBehaviour<T>() where T : class
+member Fomoxa.Networking.NetworkObject public property Fomoxa.Networking.NetworkManager NetworkManager { get; }
+member Fomoxa.Networking.NetworkObject public property Fomoxa.Networking.NetworkObject Parent { get; }
+member Fomoxa.Networking.NetworkObject public property Fomoxa.Networking.NetworkScene Scene { get; }
+member Fomoxa.Networking.NetworkObject public property Fomoxa.Networking.NetworkVisibility Visibility { get; set; }
+member Fomoxa.Networking.NetworkObject public property Fomoxa.Networking.Simulation.IPhysicsWorld PhysicsWorld { get; }
+member Fomoxa.Networking.NetworkObject public property Fomoxa.Networking.Simulation.IPhysicsWorld2D PhysicsWorld2D { get; }
+member Fomoxa.Networking.NetworkObject public property Fomoxa.Networking.Simulation.PhysicsBody PhysicsBody { get; }
+member Fomoxa.Networking.NetworkObject public property Fomoxa.Networking.Simulation.PhysicsBody2D PhysicsBody2D { get; }
+member Fomoxa.Networking.NetworkObject public property System.Boolean Active { get; set; }
+member Fomoxa.Networking.NetworkObject public property System.Boolean ActiveInTree { get; }
+member Fomoxa.Networking.NetworkObject public property System.Boolean DespawnWithOwner { get; set; }
+member Fomoxa.Networking.NetworkObject public property System.Boolean IsOwner { get; }
+member Fomoxa.Networking.NetworkObject public property System.Boolean IsSpawned { get; }
+member Fomoxa.Networking.NetworkObject public property System.Boolean LagCompensated { get; set; }
+member Fomoxa.Networking.NetworkObject public property System.Collections.Generic.IReadOnlyList<Fomoxa.Networking.NetworkBehaviour> Behaviours { get; }
+member Fomoxa.Networking.NetworkObject public property System.Collections.Generic.IReadOnlyList<Fomoxa.Networking.Simulation.PhysicsBody2D> PhysicsBodies2D { get; }
+member Fomoxa.Networking.NetworkObject public property System.Collections.Generic.IReadOnlyList<Fomoxa.Networking.Simulation.PhysicsBody> PhysicsBodies { get; }
+member Fomoxa.Networking.NetworkObject public property System.Numerics.Quaternion LocalRotation { get; set; }
+member Fomoxa.Networking.NetworkObject public property System.Numerics.Quaternion Rotation { get; set; }
+member Fomoxa.Networking.NetworkObject public property System.Numerics.Vector3 LocalPosition { get; set; }
+member Fomoxa.Networking.NetworkObject public property System.Numerics.Vector3 LocalScale { get; set; }
+member Fomoxa.Networking.NetworkObject public property System.Numerics.Vector3 Position { get; set; }
+member Fomoxa.Networking.NetworkObject public property System.UInt32 ObjectId { get; }
+member Fomoxa.Networking.NetworkObject public property System.UInt32 PrefabId { get; }
+member Fomoxa.Networking.NetworkObject public property System.UInt64 OwnerId { get; }
+member Fomoxa.Networking.NetworkObject public property System.UInt64 SceneObjectId { get; }
+type Fomoxa.Networking.NetworkTransform class sealed
+base Fomoxa.Networking.NetworkTransform : Fomoxa.Networking.NetworkBehaviour
+console-only member Fomoxa.Networking.NetworkTransform public ctor(System.Boolean syncPosition = true, System.Boolean syncRotation = true, System.Boolean syncScale = false, System.Single positionThreshold = 0.01, System.Single rotationThreshold = 0.1, System.Single scaleThreshold = 0.01, System.Boolean ownerAuthority = false)
+member Fomoxa.Networking.NetworkTransform public method System.Void Teleport()
+member Fomoxa.Networking.NetworkTransform public property System.Boolean OwnerAuthority { get; set; }
+member Fomoxa.Networking.NetworkTransform public property System.Boolean SyncPosition { get; }
+member Fomoxa.Networking.NetworkTransform public property System.Boolean SyncRotation { get; }
+member Fomoxa.Networking.NetworkTransform public property System.Boolean SyncScale { get; }
+type Fomoxa.Networking.NetworkTrigger class sealed
+base Fomoxa.Networking.NetworkTrigger : Fomoxa.Networking.NetworkBehaviour
+member Fomoxa.Networking.NetworkTrigger public ctor()
+member Fomoxa.Networking.NetworkTrigger public event System.Action<Fomoxa.Networking.NetworkContact> OnContactEnter
+member Fomoxa.Networking.NetworkTrigger public event System.Action<Fomoxa.Networking.NetworkContact> OnContactExit
+member Fomoxa.Networking.NetworkTrigger public virtual method System.Void OnStartServer()
+member Fomoxa.Networking.NetworkTrigger public virtual method System.Void OnStopServer()
+type Fomoxa.Networking.NetworkTrigger2D class sealed
+base Fomoxa.Networking.NetworkTrigger2D : Fomoxa.Networking.NetworkBehaviour
+member Fomoxa.Networking.NetworkTrigger2D public ctor()
+member Fomoxa.Networking.NetworkTrigger2D public event System.Action<Fomoxa.Networking.NetworkContact> OnContactEnter
+member Fomoxa.Networking.NetworkTrigger2D public event System.Action<Fomoxa.Networking.NetworkContact> OnContactExit
+member Fomoxa.Networking.NetworkTrigger2D public virtual method System.Void OnStartServer()
+member Fomoxa.Networking.NetworkTrigger2D public virtual method System.Void OnStopServer()
+type Fomoxa.Networking.ObserverRange class sealed
+base Fomoxa.Networking.ObserverRange : Fomoxa.Networking.NetworkBehaviour
+console-only member Fomoxa.Networking.ObserverRange public ctor(System.Single radius = 50)
+member Fomoxa.Networking.ObserverRange public property System.Single Radius { get; set; }
+console-only type Fomoxa.Networking.PrefabOptions class sealed
+console-only member Fomoxa.Networking.PrefabOptions public ctor()
+console-only member Fomoxa.Networking.PrefabOptions public property Fomoxa.Networking.NetworkVisibility Visibility { get; set; }
+console-only member Fomoxa.Networking.PrefabOptions public property System.Boolean DespawnWithOwner { get; set; }
+console-only member Fomoxa.Networking.PrefabOptions public property System.Boolean LagCompensated { get; set; }
+console-only member Fomoxa.Networking.PrefabOptions public property System.Boolean Pooled { get; set; }
+console-only member Fomoxa.Networking.PrefabOptions public property System.Int32 WarmupCount { get; set; }
+console-only member Fomoxa.Networking.PrefabOptions public property System.Nullable<Fomoxa.Networking.Simulation.BodyDesc2D> Body2D { get; set; }
+console-only member Fomoxa.Networking.PrefabOptions public property System.Nullable<Fomoxa.Networking.Simulation.BodyDesc> Body { get; set; }
+type Fomoxa.Networking.PrefabRegistry class sealed
+member Fomoxa.Networking.PrefabRegistry public method Fomoxa.Networking.NetworkObject Take(System.UInt32 prefabId, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, Fomoxa.Networking.NetworkScene scene = default)
+console-only member Fomoxa.Networking.PrefabRegistry public method System.Void Register(System.UInt32 prefabId, System.UInt32 fingerprint, System.Func<Fomoxa.Networking.NetworkBehaviour[]> createBehaviours, Fomoxa.Networking.PrefabOptions options = null)
+console-only member Fomoxa.Networking.PrefabRegistry public method System.Void RegisterSceneBehaviour<T>(System.Func<T> create) where T : Fomoxa.Networking.NetworkBehaviour
+console-only type Fomoxa.Networking.ServerRunner class sealed
+console-only member Fomoxa.Networking.ServerRunner public ctor(Fomoxa.Networking.ServerRunnerOptions options)
+console-only member Fomoxa.Networking.ServerRunner public method System.Int32 Run()
+console-only member Fomoxa.Networking.ServerRunner public method System.Void Stop()
+console-only member Fomoxa.Networking.ServerRunner public property Fomoxa.Networking.NetworkManager NetworkManager { get; }
+console-only type Fomoxa.Networking.ServerRunnerOptions class sealed
+console-only member Fomoxa.Networking.ServerRunnerOptions public property Fomoxa.Networking.FomoxaRegistry Registry { get; set; }
+console-only member Fomoxa.Networking.ServerRunnerOptions public property Fomoxa.Networking.NetworkSettings Settings { get; set; }
+console-only member Fomoxa.Networking.ServerRunnerOptions public property Fomoxa.Networking.Simulation.IPhysicsScenes Physics { get; set; }
+console-only member Fomoxa.Networking.ServerRunnerOptions public property Fomoxa.Networking.Transports.ITransportFactory Transport { get; set; }
+console-only member Fomoxa.Networking.ServerRunnerOptions public property System.Collections.Generic.IReadOnlyList<System.String> Remaining { get; }
+console-only member Fomoxa.Networking.ServerRunnerOptions public property System.Collections.Generic.IReadOnlyList<System.UInt32> BootScenes { get; set; }
+console-only member Fomoxa.Networking.ServerRunnerOptions public property System.String LogFile { get; }
+console-only member Fomoxa.Networking.ServerRunnerOptions public property System.String SceneFolder { get; set; }
+console-only member Fomoxa.Networking.ServerRunnerOptions public property System.UInt16 Port { get; }
+console-only member Fomoxa.Networking.ServerRunnerOptions public static method Fomoxa.Networking.ServerRunnerOptions Parse(System.String[] args)

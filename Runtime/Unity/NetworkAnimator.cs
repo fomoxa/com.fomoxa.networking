@@ -58,7 +58,7 @@ namespace Fomoxa.Networking
 
         internal AnimatorState State { get; } = new AnimatorState();
 
-        public void SetTrigger(string triggerName) => SetTrigger(Animator.StringToHash(triggerName), triggerName);
+        public void SetTrigger(string name) => SetTrigger(Animator.StringToHash(name), name);
 
         public void SetTrigger(int hash) => SetTrigger(hash, hash.ToString());
 
