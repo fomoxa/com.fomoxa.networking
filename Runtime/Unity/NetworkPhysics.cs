@@ -19,6 +19,12 @@ namespace Fomoxa.Unity
 
         public abstract void WorldsOf(Scene scene, List<IPhysicsSimulation> worlds);
 
+        public abstract IPhysicsWorld WorldOf(Scene scene);
+
+        public abstract IPhysicsWorld2D WorldOf2D(Scene scene);
+
+        public abstract NetworkObject ObjectOf(IPhysicsSimulation world, BodyHandle body);
+
         public abstract PhysicsBody BodyOf(NetworkObject networkObject);
 
         public abstract PhysicsBody2D Body2DOf(NetworkObject networkObject);

@@ -23,6 +23,12 @@ namespace Fomoxa.Unity.Tests.Support
         {
         }
 
+        public override IPhysicsWorld WorldOf(Scene scene) => null;
+
+        public override IPhysicsWorld2D WorldOf2D(Scene scene) => null;
+
+        public override NetworkObject ObjectOf(IPhysicsSimulation world, BodyHandle body) => null;
+
         public override PhysicsBody BodyOf(NetworkObject networkObject) => default;
 
         public override PhysicsBody2D Body2DOf(NetworkObject networkObject) => default;

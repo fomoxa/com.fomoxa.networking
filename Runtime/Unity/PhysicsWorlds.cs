@@ -255,6 +255,25 @@ namespace Fomoxa.Unity
             return world;
         }
 
+        public NetworkObject ObjectOf(IPhysicsSimulation world, BodyHandle body)
+        {
+            if (world is UnityPhysicsWorld world3D && worlds.ContainsValue(world3D) && world3D.Contains(body))
+            {
+                Rigidbody rigidbody = world3D.ObjectOf(body).GetComponent<Rigidbody>();
+                NetworkObject owner = rigidbody.GetComponentInParent<NetworkObject>(true);
+                return owner != null && SetOf(owner).Rigidbodies.Contains(rigidbody) ? owner : null;
+            }
+
+            if (world is UnityPhysicsWorld2D world2D && worlds2D.ContainsValue(world2D) && world2D.Contains(body))
+            {
+                Rigidbody2D rigidbody = world2D.ObjectOf(body).GetComponent<Rigidbody2D>();
+                NetworkObject owner = rigidbody.GetComponentInParent<NetworkObject>(true);
+                return owner != null && SetOf(owner).Rigidbodies2D.Contains(rigidbody) ? owner : null;
+            }
+
+            return null;
+        }
+
         public PhysicsBody BodyOf(NetworkObject networkObject)
         {
             if (!TryGetRigidbody(networkObject, out Rigidbody rigidbody))

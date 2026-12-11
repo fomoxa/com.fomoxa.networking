@@ -38,6 +38,19 @@ namespace Fomoxa.Unity
             return Describe2D(root, out desc, sources);
         }
 
+        public static IReadOnlyList<string> Compare(GameObject prefab, BodyDesc2D? body2D, BodyDesc? body)
+        {
+            if (prefab == null)
+            {
+                throw new ArgumentNullException(nameof(prefab));
+            }
+
+            var mismatches = new BodyMismatches();
+            mismatches.Compare2D(prefab, body2D);
+            mismatches.Compare(prefab, body);
+            return mismatches.Lines;
+        }
+
         public static void StaticColliders(Scene scene, List<Collider> into)
         {
             if (into == null)

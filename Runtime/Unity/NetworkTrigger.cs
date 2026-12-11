@@ -12,6 +12,7 @@ namespace Fomoxa.Networking
         [SerializeField] private float additionalSize;
 
         private readonly List<Collider> colliders = new List<Collider>();
+        private readonly ContactBodies<Collider> bodies = new ContactBodies<Collider>(ContactBodies.Of3D);
         private readonly ContactSet<Collider> contacts = new ContactSet<Collider>();
         private PhysicsScene joined;
         private bool joinedAny;
@@ -23,6 +24,10 @@ namespace Fomoxa.Networking
         public event Action<Collider> OnEnter;
 
         public event Action<Collider> OnExit;
+
+        public event Action<NetworkContact> OnContactEnter;
+
+        public event Action<NetworkContact> OnContactExit;
 
         public IReadOnlyCollection<Collider> Touching => contacts.Published;
 
@@ -90,9 +95,23 @@ namespace Fomoxa.Networking
             Join();
         }
 
-        void IContactSource<Collider>.RaiseEnter(Collider other) => Raise(OnEnter, other);
+        void IContactSource<Collider>.RaiseEnter(Collider other)
+        {
+            Raise(OnEnter, other);
+            if (bodies.TryEnter(NetworkObject, other, out NetworkContact contact))
+            {
+                Raise(OnContactEnter, contact);
+            }
+        }
 
-        void IContactSource<Collider>.RaiseExit(Collider other) => Raise(OnExit, other);
+        void IContactSource<Collider>.RaiseExit(Collider other)
+        {
+            Raise(OnExit, other);
+            if (bodies.TryExit(other, out NetworkContact contact))
+            {
+                Raise(OnContactExit, contact);
+            }
+        }
 
         private void OnEnable()
         {
@@ -106,6 +125,7 @@ namespace Fomoxa.Networking
             live = false;
             Leave();
             contacts.Clear();
+            bodies.Clear();
         }
 
         private void OnTriggerEnter(Collider other)
@@ -128,6 +148,7 @@ namespace Fomoxa.Networking
         {
             Leave();
             contacts.Clear();
+            bodies.Clear();
             attachedTracker = tracker;
             attachedQuery = query;
             if (live)
@@ -169,7 +190,7 @@ namespace Fomoxa.Networking
             }
         }
 
-        private static void Raise(Action<Collider> handler, Collider other)
+        private static void Raise<T>(Action<T> handler, T other)
         {
             try
             {

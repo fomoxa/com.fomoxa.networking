@@ -50,6 +50,12 @@ namespace Fomoxa.Unity
             into.Add(worlds.Of2D(scene));
         }
 
+        public override IPhysicsWorld WorldOf(Scene scene) => worlds.Of(scene);
+
+        public override IPhysicsWorld2D WorldOf2D(Scene scene) => worlds.Of2D(scene);
+
+        public override NetworkObject ObjectOf(IPhysicsSimulation world, BodyHandle body) => worlds.ObjectOf(world, body);
+
         public override PhysicsBody BodyOf(NetworkObject networkObject) => worlds.BodyOf(networkObject);
 
         public override PhysicsBody2D Body2DOf(NetworkObject networkObject) => worlds.Body2DOf(networkObject);

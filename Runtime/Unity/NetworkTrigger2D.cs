@@ -10,6 +10,7 @@ namespace Fomoxa.Networking
     public sealed class NetworkTrigger2D : NetworkBehaviour, IContactSource<Collider2D>
     {
         private readonly List<Collider2D> colliders = new List<Collider2D>();
+        private readonly ContactBodies<Collider2D> bodies = new ContactBodies<Collider2D>(ContactBodies.Of2D);
         private readonly ContactSet<Collider2D> contacts = new ContactSet<Collider2D>();
         private PhysicsScene2D joined;
         private bool joinedAny;
@@ -21,6 +22,10 @@ namespace Fomoxa.Networking
         public event Action<Collider2D> OnEnter;
 
         public event Action<Collider2D> OnExit;
+
+        public event Action<NetworkContact> OnContactEnter;
+
+        public event Action<NetworkContact> OnContactExit;
 
         public IReadOnlyCollection<Collider2D> Touching => contacts.Published;
 
@@ -82,9 +87,23 @@ namespace Fomoxa.Networking
             Join();
         }
 
-        void IContactSource<Collider2D>.RaiseEnter(Collider2D other) => Raise(OnEnter, other);
+        void IContactSource<Collider2D>.RaiseEnter(Collider2D other)
+        {
+            Raise(OnEnter, other);
+            if (bodies.TryEnter(NetworkObject, other, out NetworkContact contact))
+            {
+                Raise(OnContactEnter, contact);
+            }
+        }
 
-        void IContactSource<Collider2D>.RaiseExit(Collider2D other) => Raise(OnExit, other);
+        void IContactSource<Collider2D>.RaiseExit(Collider2D other)
+        {
+            Raise(OnExit, other);
+            if (bodies.TryExit(other, out NetworkContact contact))
+            {
+                Raise(OnContactExit, contact);
+            }
+        }
 
         private void OnEnable()
         {
@@ -98,6 +117,7 @@ namespace Fomoxa.Networking
             live = false;
             Leave();
             contacts.Clear();
+            bodies.Clear();
         }
 
         private void OnTriggerEnter2D(Collider2D other)
@@ -120,6 +140,7 @@ namespace Fomoxa.Networking
         {
             Leave();
             contacts.Clear();
+            bodies.Clear();
             attachedTracker = tracker;
             attachedQuery = query;
             if (live)
@@ -161,7 +182,7 @@ namespace Fomoxa.Networking
             }
         }
 
-        private static void Raise(Action<Collider2D> handler, Collider2D other)
+        private static void Raise<T>(Action<T> handler, T other)
         {
             try
             {

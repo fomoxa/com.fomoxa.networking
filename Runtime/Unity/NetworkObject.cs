@@ -101,6 +101,18 @@ namespace Fomoxa.Networking
 
         public IReadOnlyList<NetworkBody2D> Bodies2D => bodies2D.Over(PhysicsWorlds?.Bodies2DOf(this));
 
+        public PhysicsBody PhysicsBody => PhysicsWorlds?.BodyOf(this) ?? default;
+
+        public PhysicsBody2D PhysicsBody2D => PhysicsWorlds?.Body2DOf(this) ?? default;
+
+        public IReadOnlyList<PhysicsBody> PhysicsBodies => PhysicsWorlds?.BodiesOf(this) ?? Array.Empty<PhysicsBody>();
+
+        public IReadOnlyList<PhysicsBody2D> PhysicsBodies2D => PhysicsWorlds?.Bodies2DOf(this) ?? Array.Empty<PhysicsBody2D>();
+
+        public IPhysicsWorld PhysicsWorld => PhysicsWorlds?.WorldOf(gameObject.scene);
+
+        public IPhysicsWorld2D PhysicsWorld2D => PhysicsWorlds?.WorldOf2D(gameObject.scene);
+
         public System.Numerics.Vector3 Position
         {
             get => transform.position.ToNumerics();

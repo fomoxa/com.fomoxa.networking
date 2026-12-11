@@ -86,6 +86,10 @@ namespace Fomoxa.Networking
 
         public NetworkLog Log => UnityNetworkLog.Instance;
 
+        public bool TryGetObject(IPhysicsWorld world, BodyHandle body, out NetworkObject networkObject) => TryGetObjectIn(world, body, out networkObject);
+
+        public bool TryGetObject(IPhysicsWorld2D world, BodyHandle body, out NetworkObject networkObject) => TryGetObjectIn(world, body, out networkObject);
+
         public void FindBehaviours<T>(List<T> into)
             where T : class
         {
@@ -121,6 +125,26 @@ namespace Fomoxa.Networking
             }
 
             objectIds.Clear();
+        }
+
+        private bool TryGetObjectIn(IPhysicsSimulation world, BodyHandle body, out NetworkObject networkObject)
+        {
+            ServerManager server = ServerManager;
+            ClientManager client = ClientManager;
+            networkObject = SpawnedOwner(server?.Spawned, (server?.EntityBackend as UnityServerEntityBackend)?.Physics, world, body)
+                ?? SpawnedOwner(client?.Spawned, (client?.PredictionBackend as UnityPredictionBackend)?.Physics, world, body);
+            return networkObject != null;
+        }
+
+        private static NetworkObject SpawnedOwner(IReadOnlyDictionary<uint, INetworkEntity> spawned, NetworkPhysics physics, IPhysicsSimulation world, BodyHandle body)
+        {
+            if (spawned == null || physics == null || world == null || !body.IsValid)
+            {
+                return null;
+            }
+
+            NetworkObject owner = physics.ObjectOf(world, body);
+            return owner != null && spawned.TryGetValue(owner.ObjectId, out INetworkEntity entity) && ReferenceEquals(entity, owner) ? owner : null;
         }
 
         internal bool CollectPrefabs => collectPrefabs;
