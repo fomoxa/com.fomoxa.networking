@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Version | 0.8.0 |
+| Version | 0.9.0 |
 | Unity | 6000.5 or later |
 | Code generation | Windows x64, Linux x64 and macOS Editors |
 | License | Apache-2.0 |
@@ -24,6 +24,7 @@
 - Client-side prediction with reconciliation and replay, including rollback of Unity 3D and 2D physics.
 - Physics through `NetworkBody` and `NetworkBody2D` with Unity types: forces and torques, continuous collision, rays, shape casts, overlaps, contact points and several bodies per network object.
 - Lag compensation: the server moves bodies or hitboxes back to the moment a client saw for a hit test.
+- A server API: the same `NetworkBehaviour` classes compile in Unity and in a console server that runs without Unity and can be trimmed and compiled with Native AOT.
 - WebGL clients through the browser's WebSocket.
 - Debug tools: traffic counters by message, an on-screen statistics display, a simulator for latency and packet loss, and reports of how far prediction corrections move objects.
 - A choice to keep a client connected after its message made a server handler throw, and a warning in Development builds when a state change is not sent because `SetStateDirty()` was not called.
@@ -42,50 +43,34 @@ Then create the settings asset with Assets > Create > Fomoxa > Settings and set 
 
 ## A first look
 
-A model:
-
-```csharp
-using Fomoxa;
-using Fomoxa.Networking;
-
-[Network]
-[Codec("net")]
-[NetworkChannel("net", Channel.ReliableOrdered)]
-public class PlayerStats
-{
-    [Network("u32")]
-    [Codec("net")]
-    public uint Jumps { get; set; }
-}
-```
-
-A behaviour that replicates it and accepts an RPC from its owner:
+A behaviour with a state field and an RPC that its owner sends to the server:
 
 ```csharp
 using Fomoxa.Networking;
-using Fomoxa.Unity;
-using Generated;
 using UnityEngine;
 
 public sealed partial class Player : NetworkBehaviour
 {
-    private readonly PlayerStats stats = new PlayerStats();
+    [NetworkState(OnChanged = nameof(OnJumpsChanged))]
+    private uint jumps;
 
-    protected override void OnRegisterState(NetworkState state)
-    {
-        state.Use(PlayerStatsNetAdapter.Instance, stats, previous => Debug.Log($"jumps: {stats.Jumps}"));
-    }
-
-    public void RequestJump() => SendServerRpc(nameof(Jump));
+    public void RequestJump() => SendJumpServerRpc();
 
     [ServerRpc]
     private void Jump()
     {
         transform.position += Vector3.up;
-        stats.Jumps++;
+        jumps++;
+    }
+
+    private void OnJumpsChanged(uint previous, uint current)
+    {
+        Debug.Log($"jumps: {current}");
     }
 }
 ```
+
+The server changes `jumps`, and every client that observes the object receives the new value. A source generator writes `SendJumpServerRpc` and the code that copies the field.
 
 Starting a server, a client or a host:
 
@@ -111,7 +96,7 @@ The documentation is in [fomoxa/unity-docs](https://github.com/fomoxa/unity-docs
 
 `RigidbodyPhysics` runs prediction on Unity's PhysX and Box2D. Exact rollback, and the same physics on a server that runs without Unity, come from the Rapier backend in the separate package [`com.fomoxa.networking.rapier`](https://github.com/fomoxa/networking-rapier), which also simulates Unity's joint components, a character controller and the 2D effectors.
 
-The console backend for a server without Unity ships as source in `Standalone~`, a folder Unity ignores. A console project compiles it together with the Core.
+The console implementation of the server API ships as source in `Standalone~`, a folder Unity ignores. A console project compiles it together with the Core and the behaviour classes it shares with the Unity project; see [console server](https://github.com/fomoxa/unity-docs/blob/main/console-server/overview.md).
 
 ## Not included
 
