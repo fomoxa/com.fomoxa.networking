@@ -38,6 +38,10 @@ namespace Fomoxa.Networking
 
         public IReadOnlyList<uint> BootScenes { get; set; } = Array.Empty<uint>();
 
+        public bool Listen { get; set; } = true;
+
+        public bool StopOnSignal { get; set; } = true;
+
         public static ServerRunnerOptions Parse(string[] args)
         {
             if (args == null)

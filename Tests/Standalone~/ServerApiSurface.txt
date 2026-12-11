@@ -188,6 +188,8 @@ console-only member Fomoxa.Networking.ServerRunnerOptions public property Fomoxa
 console-only member Fomoxa.Networking.ServerRunnerOptions public property Fomoxa.Networking.NetworkSettings Settings { get; set; }
 console-only member Fomoxa.Networking.ServerRunnerOptions public property Fomoxa.Networking.Simulation.IPhysicsScenes Physics { get; set; }
 console-only member Fomoxa.Networking.ServerRunnerOptions public property Fomoxa.Networking.Transports.ITransportFactory Transport { get; set; }
+console-only member Fomoxa.Networking.ServerRunnerOptions public property System.Boolean Listen { get; set; }
+console-only member Fomoxa.Networking.ServerRunnerOptions public property System.Boolean StopOnSignal { get; set; }
 console-only member Fomoxa.Networking.ServerRunnerOptions public property System.Collections.Generic.IReadOnlyList<System.String> Remaining { get; }
 console-only member Fomoxa.Networking.ServerRunnerOptions public property System.Collections.Generic.IReadOnlyList<System.UInt32> BootScenes { get; set; }
 console-only member Fomoxa.Networking.ServerRunnerOptions public property System.String LogFile { get; }

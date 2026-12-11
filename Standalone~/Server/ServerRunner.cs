@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Fomoxa.Networking.Sessions;
 using Fomoxa.Networking.Standalone;
 
 namespace Fomoxa.Networking
@@ -17,6 +18,8 @@ namespace Fomoxa.Networking
         private readonly ManualResetEventSlim wake = new ManualResetEventSlim(false);
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private readonly ushort port;
+        private readonly bool listen;
+        private readonly bool stopOnSignal;
         private readonly StreamWriter file;
         private volatile bool stopRequested;
         private bool started;
@@ -39,6 +42,8 @@ namespace Fomoxa.Networking
             }
 
             port = options.Port;
+            listen = options.Listen;
+            stopOnSignal = options.StopOnSignal;
             file = options.LogFile == null ? null : new StreamWriter(options.LogFile, false) { AutoFlush = true };
             try
             {
@@ -74,8 +79,12 @@ namespace Fomoxa.Networking
             PosixSignalRegistration interrupt = null;
             try
             {
-                terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, StopOnSignal);
-                interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, StopOnSignal);
+                if (stopOnSignal)
+                {
+                    terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, StopFromSignal);
+                    interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, StopFromSignal);
+                }
+
                 return Loop();
             }
             finally
@@ -96,12 +105,14 @@ namespace Fomoxa.Networking
         {
             ServerManager server = NetworkManager.ServerManager;
             NetworkRuntime runtime = NetworkManager.Runtime;
-            bool listening = false;
             try
             {
-                server.StartConnection(port);
-                listening = true;
-                NetworkManager.Log.Info($"server listening on port {server.Port}");
+                if (listen)
+                {
+                    server.StartConnection(port);
+                    NetworkManager.Log.Info($"server listening on port {server.Port}");
+                }
+
                 TimeSpan last = clock.Elapsed;
                 while (!stopRequested)
                 {
@@ -112,25 +123,29 @@ namespace Fomoxa.Networking
                     wake.Wait(MillisecondsToNextTick(NetworkManager.TimeManager));
                 }
 
-                server.StopConnection();
+                StopListening(server);
                 NetworkManager.Log.Info("server stopped");
                 return Stopped;
             }
             catch (Exception exception)
             {
                 NetworkManager.Log.Exception(exception);
-                if (listening)
-                {
-                    server.StopConnection();
-                }
-
+                StopListening(server);
                 return Failed;
+            }
+        }
+
+        private static void StopListening(ServerManager server)
+        {
+            if (server.State != ServerState.Stopped)
+            {
+                server.StopConnection();
             }
         }
 
         private static int MillisecondsToNextTick(TimeManager time) => (int)Math.Ceiling(time.SecondsToNextTick * 1000);
 
-        private void StopOnSignal(PosixSignalContext context)
+        private void StopFromSignal(PosixSignalContext context)
         {
             context.Cancel = true;
             Stop();

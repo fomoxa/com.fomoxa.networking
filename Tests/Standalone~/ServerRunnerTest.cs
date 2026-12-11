@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using BundleFixture;
@@ -17,6 +18,7 @@ namespace Fomoxa.Networking.Standalone.Tests
         private const uint MoverPrefabId = 0x0000_0801;
         private const uint MoverFingerprint = 0x0000_F801;
         private const int TickRate = 50;
+        private const int Sigterm = 15;
 
         private string folder;
         private string logFile;
@@ -48,6 +50,8 @@ namespace Fomoxa.Networking.Standalone.Tests
             Assert.IsNull(defaults.Physics);
             Assert.AreEqual(Path.Combine(AppContext.BaseDirectory, "Scenes"), defaults.SceneFolder);
             Assert.IsEmpty(defaults.BootScenes);
+            Assert.IsTrue(defaults.Listen);
+            Assert.IsTrue(defaults.StopOnSignal);
 
             ServerRunnerOptions parsed = ServerRunnerOptions.Parse(new[] { "-map", "yard", "-port", "0", "-PORT", "-logFile", "server.log", "-v" });
             Assert.AreEqual(0, parsed.Port);
@@ -209,6 +213,108 @@ namespace Fomoxa.Networking.Standalone.Tests
 
             CollectionAssert.AreEqual(new[] { "ready", "Warning: slow", "Error: lost", "server listening on port 7777", "server stopped" }, File.ReadAllLines(logFile));
         }
+
+        [Test]
+        public void WithoutListenTheLoopTicksAndUserCodeOpensTheServer()
+        {
+            ServerRunnerOptions options = Options();
+            options.Listen = false;
+            var runner = new ServerRunner(options);
+            ServerManager server = runner.NetworkManager.ServerManager;
+            TimeManager time = runner.NetworkManager.TimeManager;
+            ServerState firstState = ServerState.Started;
+            ServerState lastState = ServerState.Stopped;
+            int ticks = 0;
+            time.OnPostTick += () =>
+            {
+                ticks++;
+                if (ticks == 1)
+                {
+                    firstState = server.State;
+                }
+                else if (ticks == 3)
+                {
+                    server.StartConnection(options.Port);
+                }
+                else if (ticks == 5)
+                {
+                    lastState = server.State;
+                    runner.Stop();
+                }
+            };
+
+            Assert.AreEqual(0, runner.Run());
+            Assert.AreEqual(ServerState.Stopped, firstState);
+            Assert.AreEqual(ServerState.Started, lastState);
+            Assert.AreEqual(ServerState.Stopped, server.State);
+            Assert.AreEqual(0, server.Port);
+            CollectionAssert.AreEqual(new[] { "server stopped" }, File.ReadAllLines(logFile));
+        }
+
+        [Test]
+        public void WithoutListenAServerThatWasNeverOpenedStopsCleanly()
+        {
+            ServerRunnerOptions options = Options();
+            options.Listen = false;
+            var runner = new ServerRunner(options);
+            runner.Stop();
+
+            Assert.AreEqual(0, runner.Run());
+            Assert.AreEqual(ServerState.Stopped, runner.NetworkManager.ServerManager.State);
+            CollectionAssert.AreEqual(new[] { "server stopped" }, File.ReadAllLines(logFile));
+        }
+
+        [Test]
+        public void SigtermStopsTheRunnerByDefault()
+        {
+            Assume.That(OperatingSystem.IsLinux() || OperatingSystem.IsMacOS(), "POSIX signals");
+            var runner = new ServerRunner(Options());
+            using (PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => context.Cancel = true))
+            {
+                Task<int> run = RunUntilTicking(runner);
+                Assert.AreEqual(0, Kill(Environment.ProcessId, Sigterm));
+
+                Assert.IsTrue(run.Wait(TimeSpan.FromSeconds(5)));
+                Assert.AreEqual(0, run.Result);
+            }
+        }
+
+        [Test]
+        public void WithoutStopOnSignalSigtermIsLeftToUserCode()
+        {
+            Assume.That(OperatingSystem.IsLinux() || OperatingSystem.IsMacOS(), "POSIX signals");
+            ServerRunnerOptions options = Options();
+            options.StopOnSignal = false;
+            var runner = new ServerRunner(options);
+            var received = new ManualResetEventSlim(false);
+            using (PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
+            {
+                context.Cancel = true;
+                received.Set();
+            }))
+            {
+                Task<int> run = RunUntilTicking(runner);
+                Assert.AreEqual(0, Kill(Environment.ProcessId, Sigterm));
+
+                Assert.IsTrue(received.Wait(TimeSpan.FromSeconds(5)));
+                Assert.IsFalse(run.Wait(TimeSpan.FromMilliseconds(300)));
+                runner.Stop();
+                Assert.IsTrue(run.Wait(TimeSpan.FromSeconds(5)));
+                Assert.AreEqual(0, run.Result);
+            }
+        }
+
+        private static Task<int> RunUntilTicking(ServerRunner runner)
+        {
+            var ticking = new ManualResetEventSlim(false);
+            runner.NetworkManager.TimeManager.OnPostTick += ticking.Set;
+            Task<int> run = Task.Run(runner.Run);
+            Assert.IsTrue(ticking.Wait(TimeSpan.FromSeconds(5)));
+            return run;
+        }
+
+        [DllImport("libc", EntryPoint = "kill", SetLastError = true)]
+        private static extern int Kill(int processId, int signal);
 
         private ServerRunnerOptions Options()
         {
