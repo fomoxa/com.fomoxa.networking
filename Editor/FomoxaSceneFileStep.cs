@@ -51,6 +51,11 @@ namespace Fomoxa.Unity.Editor
             {
                 Debug.LogError("[Fomoxa] " + error);
             }
+
+            if (errors.Count == 0 && AllReadable(folder, networkScenes, registry))
+            {
+                FomoxaStampStep.WriteFor(registry);
+            }
         }
 
         public static SceneFile Describe(Scene scene, uint sceneId, List<string> errors)
@@ -210,7 +215,12 @@ namespace Fomoxa.Unity.Editor
         {
             string filePath = Path.Combine(projectRoot, FilePath(folder, networkScene.SceneId));
             string scenePath = Path.Combine(projectRoot, networkScene.Path);
-            if (!File.Exists(filePath) || File.GetLastWriteTimeUtc(filePath) < File.GetLastWriteTimeUtc(scenePath))
+            return File.Exists(filePath) && File.GetLastWriteTimeUtc(filePath) >= File.GetLastWriteTimeUtc(scenePath) && Readable(filePath, registry);
+        }
+
+        private static bool Readable(string filePath, FomoxaRegistry registry)
+        {
+            if (!File.Exists(filePath))
             {
                 return false;
             }
@@ -224,6 +234,12 @@ namespace Fomoxa.Unity.Editor
             {
                 return false;
             }
+        }
+
+        private static bool AllReadable(string folder, List<FomoxaScene> networkScenes, FomoxaRegistry registry)
+        {
+            string projectRoot = Directory.GetParent(Application.dataPath).FullName;
+            return networkScenes.All(networkScene => Readable(Path.Combine(projectRoot, FilePath(folder, networkScene.SceneId)), registry));
         }
 
         private static void DeleteFilesOfOtherScenes(string projectRoot, string folder, List<FomoxaScene> networkScenes)

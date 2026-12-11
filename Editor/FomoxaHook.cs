@@ -159,6 +159,11 @@ namespace Fomoxa.Unity.Editor
             {
                 FomoxaSceneStep.RunAndLog();
             }
+
+            if (!result.Changed && !compilationFailed)
+            {
+                FomoxaStampStep.RefreshAndLog();
+            }
         }
     }
 }
