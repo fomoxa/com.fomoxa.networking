@@ -36,7 +36,7 @@ namespace Fomoxa.Networking.Standalone
         {
             prefabs.TryGet(spawned.PrefabId, out uint _, out Func<StandaloneEntity> create);
             StandaloneEntity instance = create()
-                ?? throw new InvalidOperationException($"the factory of prefab 0x{spawned.PrefabId:X8} returned no StandaloneEntity");
+                ?? throw new InvalidOperationException($"the factory of prefab 0x{spawned.PrefabId:X8} returned no NetworkObject");
             if (instance.Record != null)
             {
                 throw new InvalidOperationException($"the factory of prefab 0x{spawned.PrefabId:X8} returned an entity that is already spawned");

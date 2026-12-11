@@ -17,7 +17,7 @@ namespace Fomoxa.Networking.Standalone
         {
             if (!factories.TryGetValue(typeName, out Delegate factory))
             {
-                throw new InvalidOperationException($"behaviour type {typeName} is not registered with StandaloneBehaviours");
+                throw new InvalidOperationException($"behaviour type {typeName} has no factory; register one with Prefabs.RegisterSceneBehaviour");
             }
 
             EntityBehaviour created = factory is Func<BehaviourSite, EntityBehaviour> placed ? placed(site) : ((Func<EntityBehaviour>)factory)();

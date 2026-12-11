@@ -26,7 +26,7 @@ namespace Fomoxa.Networking.Standalone
         {
             if (StandaloneEntity.Of(entity) == null)
             {
-                throw new ArgumentException($"{entity.GetType().Name} is not a StandaloneEntity or a NetworkObject; the standalone backend spawns StandaloneEntity, its subclasses and NetworkObject", nameof(entity));
+                throw new ArgumentException($"{entity.GetType().Name} is not a NetworkObject; the console backend spawns NetworkObject", nameof(entity));
             }
         }
 
@@ -42,7 +42,7 @@ namespace Fomoxa.Networking.Standalone
                 return fingerprint;
             }
 
-            throw new ArgumentException($"prefab id 0x{entity.PrefabId:X8} is not registered with StandalonePrefabs", nameof(entity));
+            throw new ArgumentException($"prefab id 0x{entity.PrefabId:X8} is not registered; register it with Prefabs.Register", nameof(entity));
         }
 
         public NetworkScene SceneOf(INetworkEntity entity) => StandaloneEntity.Of(entity).Scene;
