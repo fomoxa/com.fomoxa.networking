@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Reflection;
 using Fomoxa.Networking.Simulation;
 
 namespace Fomoxa.Networking.Standalone
 {
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)]
     internal class StandaloneEntity : INetworkEntity, IEntityBehaviours, IPoseSignals, IChildBodyPoses, IEntityPoseTarget, IRewindTargets
     {
         private static readonly Dictionary<Type, bool> PoseOverrides = new Dictionary<Type, bool>();
@@ -804,7 +806,7 @@ namespace Fomoxa.Networking.Standalone
             record?.Server?.SignalTransform(record);
         }
 
-        private static bool OverridesPose(Type type)
+        private static bool OverridesPose([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type type)
         {
             lock (PoseOverrides)
             {
@@ -818,11 +820,11 @@ namespace Fomoxa.Networking.Standalone
             }
         }
 
-        private static bool OverridesGetter(Type type, string property)
+        private static bool OverridesGetter([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type type, string property)
         {
             for (Type current = type; current != typeof(StandaloneEntity); current = current.BaseType)
             {
-                MethodInfo getter = current.GetProperty(property, BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.GetMethod;
+                MethodInfo getter = current.GetProperty(property, BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.Instance)?.GetMethod;
                 if (getter != null && getter.GetBaseDefinition().DeclaringType == typeof(StandaloneEntity))
                 {
                     return true;

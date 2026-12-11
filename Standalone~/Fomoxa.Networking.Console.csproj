@@ -12,6 +12,8 @@
     <LangVersion>9.0</LangVersion>
     <Nullable>disable</Nullable>
     <IsPackable>false</IsPackable>
+    <IsTrimmable>true</IsTrimmable>
+    <IsAotCompatible>true</IsAotCompatible>
     <EnableDefaultItems>false</EnableDefaultItems>
     <AssemblyName>Fomoxa.Networking</AssemblyName>
     <RootNamespace>Fomoxa.Networking</RootNamespace>
