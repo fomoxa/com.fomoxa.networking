@@ -386,6 +386,115 @@ namespace Fomoxa.Unity.Tests
             Assert.AreEqual(Fnv1a.Of("Speed:1;Count:2;Running:3;Jump:4;1"), onServer.State.Layout);
         }
 
+        [Test]
+        public void ServerApiWritesTheAnimatorAndTheValuesReachTheClient()
+        {
+            (NetworkManager client, ulong _) = Connect();
+            NetworkAnimator onServer = Instantiate();
+            onServer.SetFloat("Speed", 0.5f);
+            onServer.SetInteger("Count", 4);
+            onServer.SetBool("Running", true);
+            onServer.Speed = 1.5f;
+            var written = (onServer.Animator.GetFloat("Speed"), onServer.Animator.GetInteger("Count"), onServer.Animator.GetBool("Running"), onServer.Animator.speed);
+
+            server.ServerManager.Spawn(onServer.GetComponent<NetworkObject>());
+            RunFrames(3);
+            Animator onClient = Remote(client, onServer).Animator;
+
+            Assert.AreEqual((0.5f, 4, true, 1.5f), written);
+            Assert.AreEqual(0.5f, onClient.GetFloat("Speed"), 0.00001f);
+            Assert.AreEqual(4, onClient.GetInteger("Count"));
+            Assert.IsTrue(onClient.GetBool("Running"));
+            Assert.AreEqual(1.5f, onClient.speed);
+        }
+
+        [Test]
+        public void ServerApiReadsWhatTheAnimatorHolds()
+        {
+            NetworkAnimator onServer = Instantiate();
+            onServer.Animator.SetFloat("Speed", 0.25f);
+            onServer.Animator.SetInteger("Count", 7);
+            onServer.Animator.SetBool("Running", true);
+            onServer.Animator.speed = 0.75f;
+
+            Assert.AreEqual(0.25f, onServer.GetFloat("Speed"));
+            Assert.AreEqual(7, onServer.GetInteger("Count"));
+            Assert.IsTrue(onServer.GetBool("Running"));
+            Assert.AreEqual(0.75f, onServer.Speed);
+        }
+
+        [Test]
+        public void ParameterThatTheAnimatorDoesNotHaveOrOfAnotherKindThrowsArgumentException()
+        {
+            NetworkAnimator onServer = Instantiate();
+
+            Assert.Throws<ArgumentException>(() => onServer.SetFloat("Fly", 1f));
+            Assert.Throws<ArgumentException>(() => onServer.SetFloat("Count", 1f));
+            Assert.Throws<ArgumentException>(() => onServer.SetInteger("Speed", 1));
+            Assert.Throws<ArgumentException>(() => onServer.SetBool("Jump", true));
+            Assert.Throws<ArgumentException>(() => onServer.GetFloat("Running"));
+            Assert.Throws<ArgumentException>(() => onServer.GetInteger("Fly"));
+            Assert.Throws<ArgumentException>(() => onServer.GetBool("Count"));
+            Assert.Throws<ArgumentException>(() => onServer.ResetTrigger("Running"));
+            Assert.Throws<ArgumentException>(() => onServer.ResetTrigger("Fly"));
+        }
+
+        [Test]
+        public void NullParameterNameThrowsArgumentNullException()
+        {
+            NetworkAnimator onServer = Instantiate();
+
+            Assert.Throws<ArgumentNullException>(() => onServer.SetFloat(null, 1f));
+            Assert.Throws<ArgumentNullException>(() => onServer.SetInteger(null, 1));
+            Assert.Throws<ArgumentNullException>(() => onServer.SetBool(null, true));
+            Assert.Throws<ArgumentNullException>(() => onServer.GetFloat(null));
+            Assert.Throws<ArgumentNullException>(() => onServer.GetInteger(null));
+            Assert.Throws<ArgumentNullException>(() => onServer.GetBool(null));
+            Assert.Throws<ArgumentNullException>(() => onServer.ResetTrigger(null));
+        }
+
+        [Test]
+        public void ResetTriggerClearsTheAnimatorTriggerButKeepsTheCounterOnTheWire()
+        {
+            NetworkAnimator onServer = Instantiate();
+            onServer.SetTrigger("Jump");
+
+            onServer.ResetTrigger("Jump");
+
+            Assert.IsFalse(onServer.Animator.GetBool("Jump"));
+            Assert.AreEqual(1, onServer.State.Triggers[0]);
+        }
+
+        [Test]
+        public void SetLayerWeightWritesTheLayerOfTheAnimator()
+        {
+            NetworkAnimator onServer = UnityEngine.Object.Instantiate(prefab).GetComponent<NetworkAnimator>();
+            onServer.Animator.runtimeAnimatorController = TwoLayerController();
+            onServer.Animator.Rebind();
+
+            onServer.SetLayerWeight(1, 0.3f);
+
+            Assert.AreEqual(0.3f, onServer.Animator.GetLayerWeight(1), 0.00001f);
+        }
+
+        [Test]
+        public void SetLayerWeightOutsideTheLayersOfTheAnimatorThrows()
+        {
+            NetworkAnimator onServer = Instantiate();
+
+            onServer.SetLayerWeight(0, 1f);
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => onServer.SetLayerWeight(-1, 1f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => onServer.SetLayerWeight(1, 1f));
+        }
+
+        private static AnimatorController TwoLayerController()
+        {
+            AnimatorController controller = Controller(false);
+            controller.AddLayer("Upper");
+            return controller;
+        }
+
         private static AnimatorController Controller(bool extraParameter)
         {
             var controller = new AnimatorController();

@@ -20,6 +20,7 @@ namespace Fomoxa.Networking
         private readonly List<int> boolHashes = new List<int>();
         private readonly List<int> triggerHashes = new List<int>();
         private readonly Dictionary<int, int> triggerIndexes = new Dictionary<int, int>();
+        private readonly Dictionary<int, AnimatorParameterKind> parameterKinds = new Dictionary<int, AnimatorParameterKind>();
         private bool layoutRead;
         private bool layoutReported;
         private bool ownerLayoutReported;
@@ -49,11 +50,42 @@ namespace Fomoxa.Networking
 
         public AnimatorStateFilter OwnerStateFilter { get; set; }
 
+        public float Speed
+        {
+            get => Animator.speed;
+            set => Animator.speed = value;
+        }
+
         internal AnimatorState State { get; } = new AnimatorState();
 
         public void SetTrigger(string triggerName) => SetTrigger(Animator.StringToHash(triggerName), triggerName);
 
         public void SetTrigger(int hash) => SetTrigger(hash, hash.ToString());
+
+        public void ResetTrigger(string name) => Animator.ResetTrigger(HashOf(name, AnimatorParameterKind.Trigger));
+
+        public void SetFloat(string name, float value) => Animator.SetFloat(HashOf(name, AnimatorParameterKind.Float), value);
+
+        public void SetInteger(string name, int value) => Animator.SetInteger(HashOf(name, AnimatorParameterKind.Integer), value);
+
+        public void SetBool(string name, bool value) => Animator.SetBool(HashOf(name, AnimatorParameterKind.Bool), value);
+
+        public float GetFloat(string name) => Animator.GetFloat(HashOf(name, AnimatorParameterKind.Float));
+
+        public int GetInteger(string name) => Animator.GetInteger(HashOf(name, AnimatorParameterKind.Integer));
+
+        public bool GetBool(string name) => Animator.GetBool(HashOf(name, AnimatorParameterKind.Bool));
+
+        public void SetLayerWeight(int layer, float weight)
+        {
+            EnsureLayout();
+            if (layer < 0 || layer >= layerCount)
+            {
+                throw new ArgumentOutOfRangeException(nameof(layer), layer, $"{this.name}: the Animator has {layerCount} layers");
+            }
+
+            Animator.SetLayerWeight(layer, weight);
+        }
 
         public override void OnStartClient()
         {
@@ -146,6 +178,28 @@ namespace Fomoxa.Networking
             }
         }
 
+        private int HashOf(string name, AnimatorParameterKind kind)
+        {
+            if (name == null)
+            {
+                throw new ArgumentNullException(nameof(name));
+            }
+
+            EnsureLayout();
+            int hash = Animator.StringToHash(name);
+            if (!parameterKinds.TryGetValue(hash, out AnimatorParameterKind actual))
+            {
+                throw new ArgumentException($"{this.name}: the Animator has no parameter {name}", nameof(name));
+            }
+
+            if (actual != kind)
+            {
+                throw new ArgumentException($"{this.name}: parameter {name} is a {actual} parameter, not a {kind} parameter", nameof(name));
+            }
+
+            return hash;
+        }
+
         private void OnStateReceived(AnimatorState previous)
         {
             if (!CanApply())
@@ -234,6 +288,7 @@ namespace Fomoxa.Networking
             var description = new StringBuilder();
             foreach (AnimatorControllerParameter parameter in target.parameters)
             {
+                parameterKinds[parameter.nameHash] = KindOf(parameter.type);
                 switch (parameter.type)
                 {
                     case AnimatorControllerParameterType.Float:
@@ -272,6 +327,21 @@ namespace Fomoxa.Networking
 
             layout = AnimatorLayoutHash.Finish(description, layerCount);
             State.Layout = layout;
+        }
+
+        private static AnimatorParameterKind KindOf(AnimatorControllerParameterType type)
+        {
+            switch (type)
+            {
+                case AnimatorControllerParameterType.Float:
+                    return AnimatorParameterKind.Float;
+                case AnimatorControllerParameterType.Int:
+                    return AnimatorParameterKind.Integer;
+                case AnimatorControllerParameterType.Bool:
+                    return AnimatorParameterKind.Bool;
+                default:
+                    return AnimatorParameterKind.Trigger;
+            }
         }
 
         private AnimatorStateFilter CoreStateFilter => coreStateFilter ??= FilterOwnerState;
