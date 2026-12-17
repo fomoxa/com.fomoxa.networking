@@ -21,6 +21,8 @@ namespace Fomoxa.Networking.Standalone.Tests
         private const uint SensorFingerprint = 0x0000_F703;
         private const uint CratePrefabId = 0x0000_0704;
         private const uint CrateFingerprint = 0x0000_F704;
+        private const uint GatePrefabId = 0x0000_0705;
+        private const uint GatePrefabFingerprint = 0x0000_F705;
         private const uint YardSceneId = 0x00B1_7A2D;
         private const ulong GateId = ((ulong)YardSceneId << 32) | 5;
         private const uint GateFingerprint = 0x0000_D105;
@@ -157,8 +159,8 @@ namespace Fomoxa.Networking.Standalone.Tests
         {
             var physics = new StandalonePhysicsTest.FakePhysicsScenes();
             CreateServer(physics);
-            manager.Prefabs.Register(SensorPrefabId, SensorFingerprint, () => new NetworkBehaviour[] { new NetworkTrigger2D(), new NetworkCollision2D() }, new PrefabOptions { Body2D = Body(true, false) });
-            manager.Prefabs.Register(CratePrefabId, CrateFingerprint, () => new NetworkBehaviour[0], new PrefabOptions { Body2D = Body(false) });
+            manager.Prefabs.Register(SensorPrefabId, SensorFingerprint, () => new NetworkBehaviour[] { new NetworkTrigger2D(), new NetworkCollision2D() }, new PrefabOptions { Bodies = new PrefabBodies(Body(true, false)) });
+            manager.Prefabs.Register(CratePrefabId, CrateFingerprint, () => new NetworkBehaviour[0], new PrefabOptions { Bodies = new PrefabBodies(Body(false)) });
             manager.ServerManager.StartConnection(7777);
             NetworkObject sensor = manager.Prefabs.Take(SensorPrefabId, Vector3.Zero, Quaternion.Identity);
             NetworkObject crate = manager.Prefabs.Take(CratePrefabId, Vector3.UnitX, Quaternion.Identity);
@@ -217,7 +219,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             CreateServer(physics, YardSceneId);
             manager.Prefabs.RegisterSceneBehaviour(() => new NetworkTrigger2D());
             manager.Prefabs.RegisterSceneBehaviour(() => new NetworkTransform());
-            manager.Prefabs.Register(CratePrefabId, CrateFingerprint, () => new NetworkBehaviour[0], new PrefabOptions { Body2D = Body(false) });
+            manager.Prefabs.Register(CratePrefabId, CrateFingerprint, () => new NetworkBehaviour[0], new PrefabOptions { Bodies = new PrefabBodies(Body(false)) });
             manager.ServerManager.StartConnection(7777);
             NetworkObject crate = manager.Prefabs.Take(CratePrefabId, Vector3.UnitX, Quaternion.Identity);
             manager.ServerManager.Spawn(crate);
@@ -234,6 +236,66 @@ namespace Fomoxa.Networking.Standalone.Tests
             Assert.AreEqual(1, entered.Count);
             Assert.AreSame(crate, entered[0].Object);
             Assert.AreEqual(TransformTarget.BodyRoot, spawned.GetBehaviour<NetworkTransform>().Core.TransformSlot.Target);
+        }
+
+        [Test]
+        public void APrefabGetsItsChildBodiesAndABehaviourPlacedOnOneWatchesIt()
+        {
+            var physics = new StandalonePhysicsTest.FakePhysicsScenes();
+            CreateServer(physics);
+            BodyDesc2D leaf = Body(true);
+            var bodies = new PrefabBodies(
+                Body(false),
+                childBodies2D: new[] { new BodyDesc2D(leaf.Kind, leaf.Colliders, new Vector2(0f, 1f), 0.5f, leaf.Mass) },
+                childBodies: new[] { new BodyDesc(BodyKind.Kinematic, BodyShape.Sphere(0.5f), new Vector3(2f, 0f, 0f), Quaternion.Identity, 1f) });
+            manager.Prefabs.Register(
+                GatePrefabId,
+                GatePrefabFingerprint,
+                () => new NetworkBehaviour[] { new NetworkTrigger2D().OnBody(ChildBody.Of2D(0)), new NetworkTransform(syncScale: false).OnBody(ChildBody.Of(0)) },
+                new PrefabOptions { Bodies = bodies });
+            manager.Prefabs.Register(CratePrefabId, CrateFingerprint, () => new NetworkBehaviour[0], new PrefabOptions { Bodies = new PrefabBodies(Body(false)) });
+            manager.ServerManager.StartConnection(7777);
+            Quaternion quarterTurn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f);
+            NetworkObject gate = manager.Prefabs.Take(GatePrefabId, new Vector3(3f, 0f, 0f), quarterTurn);
+            NetworkObject crate = manager.Prefabs.Take(CratePrefabId, Vector3.UnitX, Quaternion.Identity);
+            manager.ServerManager.Spawn(gate);
+            manager.ServerManager.Spawn(crate);
+
+            Assert.AreEqual(2, gate.PhysicsBodies2D.Count);
+            Assert.AreEqual(1, gate.PhysicsBodies.Count);
+            Assert.AreEqual(2f, gate.PhysicsBodies2D[1].Position.X, 1e-5f);
+            Assert.AreEqual(0f, gate.PhysicsBodies2D[1].Position.Y, 1e-5f);
+            Assert.AreEqual((MathF.PI / 2f) + 0.5f, gate.PhysicsBodies2D[1].Rotation, 1e-5f);
+            Assert.AreEqual(3f, gate.PhysicsBodies[0].Position.X, 1e-5f);
+            Assert.AreEqual(2f, gate.PhysicsBodies[0].Position.Y, 1e-5f);
+            Assert.AreEqual(1, physics.Attached.Count(entry => entry.Entity == gate));
+            Assert.AreEqual(new Vector3(3f, 0f, 0f), physics.Attached.First(entry => entry.Entity == gate).Position);
+            Assert.AreEqual(TransformTarget.BodyRoot, gate.GetBehaviour<NetworkTransform>().Core.TransformSlot.Target);
+
+            var entered = new List<NetworkContact>();
+            gate.GetBehaviour<NetworkTrigger2D>().OnContactEnter += entered.Add;
+            physics.Touching[(physics.World2D, gate.PhysicsBody2D.Handle, 0)] = new List<BodyHandle> { crate.PhysicsBody2D.Handle };
+            Run(2);
+            Assert.IsEmpty(entered);
+
+            physics.Touching[(physics.World2D, gate.PhysicsBodies2D[1].Handle, 0)] = new List<BodyHandle> { crate.PhysicsBody2D.Handle };
+            Run(2);
+            Assert.AreEqual(1, entered.Count);
+            Assert.AreSame(crate, entered[0].Object);
+        }
+
+        [Test]
+        public void ABehaviourIsPlacedOnlyBeforeItBelongsToAnObjectAndOnlyOnAChildBodyOfItsPrefab()
+        {
+            CreateServer();
+            manager.Prefabs.Register(GatePrefabId, GatePrefabFingerprint, () => new NetworkBehaviour[] { new NetworkTrigger2D(), new NetworkTransform(syncScale: false).OnBody(ChildBody.Of2D(1)) }, new PrefabOptions { Bodies = new PrefabBodies(Body(false), childBodies2D: new[] { Body(true) }) });
+            manager.Prefabs.Register(CratePrefabId, CrateFingerprint, () => new NetworkBehaviour[] { new NetworkTrigger2D() });
+
+            InvalidOperationException missing = Assert.Throws<InvalidOperationException>(() => manager.Prefabs.Take(GatePrefabId, Vector3.Zero, Quaternion.Identity));
+            StringAssert.Contains("behaviour 1 of prefab 0x00000705", missing.Message);
+            NetworkObject crate = manager.Prefabs.Take(CratePrefabId, Vector3.Zero, Quaternion.Identity);
+            Assert.Throws<InvalidOperationException>(() => crate.Behaviours[0].OnBody(ChildBody.Of2D(0)));
+            Assert.Throws<ArgumentNullException>(() => BehaviourPlacement.OnBody<NetworkTransform>(null, ChildBody.Of(0)));
         }
 
         [Test]

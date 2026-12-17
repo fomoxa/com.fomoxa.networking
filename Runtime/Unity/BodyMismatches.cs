@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using Fomoxa.Networking;
 using Fomoxa.Networking.Simulation;
 using UnityEngine;
 
@@ -16,14 +17,67 @@ namespace Fomoxa.Unity
 
         public IReadOnlyList<string> Lines => lines;
 
-        public void Compare2D(GameObject prefab, BodyDesc2D? expected)
+        public void Compare2D(GameObject prefab, BodyDesc2D? expected) => Body2D("Body2D", prefab, expected);
+
+        public void Compare(GameObject prefab, BodyDesc? expected) => Body("Body", prefab, expected);
+
+        public void CompareChildren2D(GameObject prefab, IReadOnlyList<BodyDesc2D> expected)
         {
-            const string path = "Body2D";
+            var found = new List<Rigidbody2D>();
+            NetworkObject owner = prefab.GetComponentInParent<NetworkObject>(true);
+            foreach (Rigidbody2D rigidbody in prefab.GetComponentsInChildren<Rigidbody2D>(true))
+            {
+                if (rigidbody.gameObject != prefab && rigidbody.simulated && ActiveInTree(rigidbody.transform, prefab.transform) && rigidbody.GetComponentInParent<NetworkObject>(true) == owner)
+                {
+                    found.Add(rigidbody);
+                }
+            }
+
+            Value("ChildBodies2D.Count", found.Count, expected.Count);
+            Transform space = prefab.transform;
+            for (int index = 0; index < Math.Min(found.Count, expected.Count); index++)
+            {
+                Transform child = found[index].transform;
+                string path = $"ChildBodies2D[{index}] ({child.name})";
+                Vector3 local = UnityEngine.Quaternion.Inverse(space.rotation) * (child.position - space.position);
+                Vector2(path + ".Position", new System.Numerics.Vector2(local.x, local.y), expected[index].Position);
+                Number(path + ".Rotation", Mathf.DeltaAngle(space.eulerAngles.z, child.eulerAngles.z) * Mathf.Deg2Rad, expected[index].Rotation);
+                Body2D(path, child.gameObject, expected[index]);
+            }
+        }
+
+        public void CompareChildren(GameObject prefab, IReadOnlyList<BodyDesc> expected)
+        {
+            var found = new List<Rigidbody>();
+            NetworkObject owner = prefab.GetComponentInParent<NetworkObject>(true);
+            foreach (Rigidbody rigidbody in prefab.GetComponentsInChildren<Rigidbody>(true))
+            {
+                if (rigidbody.gameObject != prefab && ActiveInTree(rigidbody.transform, prefab.transform) && rigidbody.GetComponentInParent<NetworkObject>(true) == owner)
+                {
+                    found.Add(rigidbody);
+                }
+            }
+
+            Value("ChildBodies.Count", found.Count, expected.Count);
+            Transform space = prefab.transform;
+            UnityEngine.Quaternion inverse = UnityEngine.Quaternion.Inverse(space.rotation);
+            for (int index = 0; index < Math.Min(found.Count, expected.Count); index++)
+            {
+                Transform child = found[index].transform;
+                string path = $"ChildBodies[{index}] ({child.name})";
+                Vector3(path + ".Position", (inverse * (child.position - space.position)).ToNumerics(), expected[index].Position);
+                Quaternion(path + ".Rotation", (inverse * child.rotation).ToNumerics(), expected[index].Rotation);
+                Body(path, child.gameObject, expected[index]);
+            }
+        }
+
+        private void Body2D(string path, GameObject source, BodyDesc2D? expected)
+        {
             bool described;
             BodyDesc2D actual;
             try
             {
-                described = BodyDescriptions.TryDescribe2D(prefab, out actual);
+                described = BodyDescriptions.TryDescribe2D(source, out actual);
             }
             catch (NotSupportedException exception)
             {
@@ -54,14 +108,13 @@ namespace Fomoxa.Unity
             }
         }
 
-        public void Compare(GameObject prefab, BodyDesc? expected)
+        private void Body(string path, GameObject source, BodyDesc? expected)
         {
-            const string path = "Body";
             bool described;
             BodyDesc actual;
             try
             {
-                described = BodyDescriptions.TryDescribe(prefab, out actual);
+                described = BodyDescriptions.TryDescribe(source, out actual);
             }
             catch (NotSupportedException exception)
             {
@@ -90,6 +143,19 @@ namespace Fomoxa.Unity
             {
                 Collider3D($"{path}.Colliders[{index}]", actual.Colliders[index], description.Colliders[index]);
             }
+        }
+
+        private static bool ActiveInTree(Transform node, Transform root)
+        {
+            for (Transform current = node; current != root; current = current.parent)
+            {
+                if (!current.gameObject.activeSelf)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private bool Presence(string path, bool described, bool expected)
@@ -222,7 +288,7 @@ namespace Fomoxa.Unity
         private static bool Close(float actual, float expected) =>
             Math.Abs(actual - expected) <= RelativeTolerance * Math.Max(1f, Math.Max(Math.Abs(actual), Math.Abs(expected)));
 
-        private static string Line(string path, string prefab, string description) => $"{path}: prefab {prefab}, mô tả {description}";
+        private static string Line(string path, string prefab, string description) => $"{path}: prefab {prefab}, description {description}";
 
         private static string Format(float value) => value.ToString("R", CultureInfo.InvariantCulture);
 

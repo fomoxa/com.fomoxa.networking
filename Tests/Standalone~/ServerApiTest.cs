@@ -237,7 +237,7 @@ namespace Fomoxa.Networking.Standalone.Tests
         {
             CreateServer();
             var body = new BodyDesc(BodyKind.Dynamic, BodyShape.Sphere(0.5f), Vector3.Zero, Quaternion.Identity, 2f);
-            var options = new PrefabOptions { Body = body, DespawnWithOwner = false, Visibility = NetworkVisibility.OwnerOnly, LagCompensated = true };
+            var options = new PrefabOptions { Bodies = new PrefabBodies(body: body), DespawnWithOwner = false, Visibility = NetworkVisibility.OwnerOnly, LagCompensated = true };
             manager.Prefabs.Register(PlayerPrefabId, PlayerFingerprint, () => new NetworkBehaviour[] { new Mover(), new Health() }, options);
             options.LagCompensated = false;
 
@@ -248,9 +248,8 @@ namespace Fomoxa.Networking.Standalone.Tests
             Assert.IsFalse(player.DespawnWithOwner);
             Assert.AreEqual(NetworkVisibility.OwnerOnly, player.Visibility);
             Assert.IsTrue(player.LagCompensated);
-            Assert.IsTrue(player.Entity.TryGetBody(out BodyDesc described));
-            Assert.AreEqual(2f, described.Mass);
-            Assert.IsFalse(player.Entity.TryGetBody2D(out BodyDesc2D _));
+            Assert.AreEqual(2f, player.Entity.Described.Body.Value.Mass);
+            Assert.IsNull(player.Entity.Described.Body2D);
             Assert.IsTrue(plain.DespawnWithOwner);
             Assert.IsFalse(player.DespawnWithOwner);
 
@@ -260,7 +259,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             Assert.IsTrue(crate.DespawnWithOwner);
             Assert.AreEqual(NetworkVisibility.Rule, crate.Visibility);
             Assert.IsFalse(crate.LagCompensated);
-            Assert.IsFalse(crate.Entity.TryGetBody(out BodyDesc _));
+            Assert.IsNull(crate.Entity.Described.Body);
         }
 
         [Test]
@@ -298,6 +297,26 @@ namespace Fomoxa.Networking.Standalone.Tests
             Assert.AreSame(spawned, spawned.Behaviours[1].NetworkObject);
             Assert.AreEqual(1, movers);
             Assert.Throws<ArgumentException>(() => manager.Prefabs.RegisterSceneBehaviour(() => new Health()));
+        }
+
+        [Test]
+        public void ASceneBehaviourPlacedByOnBodyIsRefusedBecauseTheSceneFilePlacesIt()
+        {
+            var lever = new SceneFileObject
+            {
+                SceneObjectId = LeverId,
+                Fingerprint = LeverFingerprint,
+                Pose = new SceneFilePose { RotationW = 1, ScaleX = 1, ScaleY = 1, ScaleZ = 1 },
+            };
+            lever.BehaviourTypes.Add(typeof(Health).FullName);
+            lever.BehaviourBodies.Add(-1);
+            lever.BehaviourBodies2D.Add(-1);
+            files.Add(ArenaSceneId, lever);
+            CreateServer(ArenaSceneId);
+            manager.Prefabs.RegisterSceneBehaviour(() => new Health().OnBody(ChildBody.Of(0)));
+
+            InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => manager.ServerManager.StartConnection(7777));
+            StringAssert.Contains("takes its place from the scene file", refused.Message);
         }
 
         [Test]

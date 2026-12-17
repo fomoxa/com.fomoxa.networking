@@ -383,9 +383,7 @@ namespace Fomoxa.Networking.Standalone.Tests
             }
 
             var onServer = (StandaloneEntity)server.ServerManager.Spawned.Values.Single();
-            var declared = new List<ChildBodyDesc2D>();
-            onServer.GetChildBodies2D(declared);
-            Assert.AreEqual(1f, declared.Single().LocalPosition.Y);
+            Assert.AreEqual(1f, onServer.Described.ChildBodies2D.Single().Position.Y);
         }
 
         [Test]

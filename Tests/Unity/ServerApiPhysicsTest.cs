@@ -345,9 +345,9 @@ namespace Fomoxa.Unity.Tests
                 2f,
                 new BodyMotion2D(BodyLocks2D.None, 0f, 0f, 0.05f));
 
-            CollectionAssert.IsEmpty(BodyDescriptions.Compare(prefab, described, null));
-            CollectionAssert.IsEmpty(BodyDescriptions.Compare(prefab, written, null));
-            CollectionAssert.IsEmpty(BodyDescriptions.Compare(prefab, With2D(written, BodyShape2D.Box(new System.Numerics.Vector2(0.5f * (1f + 1e-6f), 1f)), 2f), null));
+            CollectionAssert.IsEmpty(BodyDescriptions.Compare(prefab, new PrefabBodies(described)));
+            CollectionAssert.IsEmpty(BodyDescriptions.Compare(prefab, new PrefabBodies(written)));
+            CollectionAssert.IsEmpty(BodyDescriptions.Compare(prefab, new PrefabBodies(With2D(written, BodyShape2D.Box(new System.Numerics.Vector2(0.5f * (1f + 1e-6f), 1f)), 2f))));
         }
 
         [Test]
@@ -360,13 +360,13 @@ namespace Fomoxa.Unity.Tests
             var circle = With2D(described, BodyShape2D.Circle(1f), 2f);
 
             CollectionAssert.AreEqual(
-                new[] { "Body2D.Mass: prefab 2, mô tả 3", "Body2D.Colliders[0].Shape.HalfExtents: prefab <0.5, 1>, mô tả <0.5, 1.5>" },
-                BodyDescriptions.Compare(prefab, wrongShape, null));
-            CollectionAssert.AreEqual(new[] { "Body2D.Colliders.Count: prefab 1, mô tả 2" }, BodyDescriptions.Compare(prefab, twoColliders, null));
-            CollectionAssert.AreEqual(new[] { "Body2D.Colliders[0].Shape.Kind: prefab Box, mô tả Circle" }, BodyDescriptions.Compare(prefab, circle, null));
+                new[] { "Body2D.Mass: prefab 2, description 3", "Body2D.Colliders[0].Shape.HalfExtents: prefab <0.5, 1>, description <0.5, 1.5>" },
+                BodyDescriptions.Compare(prefab, new PrefabBodies(wrongShape)));
+            CollectionAssert.AreEqual(new[] { "Body2D.Colliders.Count: prefab 1, description 2" }, BodyDescriptions.Compare(prefab, new PrefabBodies(twoColliders)));
+            CollectionAssert.AreEqual(new[] { "Body2D.Colliders[0].Shape.Kind: prefab Box, description Circle" }, BodyDescriptions.Compare(prefab, new PrefabBodies(circle)));
             CollectionAssert.AreEqual(
-                new[] { "Body2D: prefab body, mô tả none", "Body: prefab none, mô tả body" },
-                BodyDescriptions.Compare(prefab, null, new BodyDesc(BodyKind.Dynamic, BodyShape.Sphere(1f), System.Numerics.Vector3.Zero, System.Numerics.Quaternion.Identity, 1f)));
+                new[] { "Body2D: prefab body, description none", "Body: prefab none, description body" },
+                BodyDescriptions.Compare(prefab, new PrefabBodies(body: new BodyDesc(BodyKind.Dynamic, BodyShape.Sphere(1f), System.Numerics.Vector3.Zero, System.Numerics.Quaternion.Identity, 1f))));
         }
 
         [Test]
@@ -380,16 +380,61 @@ namespace Fomoxa.Unity.Tests
             ColliderDesc box = described.Colliders[0];
             var turned = new BodyDesc(described.Kind, new[] { new ColliderDesc(box.Shape, box.Position, System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitY, 0.5f), box.Material, box.Layer, box.IsTrigger) }, described.Position, described.Rotation, described.Mass, described.Motion);
 
-            CollectionAssert.IsEmpty(BodyDescriptions.Compare(prefab, null, described));
-            Assert.AreEqual(1, BodyDescriptions.Compare(prefab, null, turned).Count);
-            StringAssert.StartsWith("Body.Colliders[0].Rotation: prefab <0, 0, 0, 1>, mô tả <", BodyDescriptions.Compare(prefab, null, turned)[0]);
+            CollectionAssert.IsEmpty(BodyDescriptions.Compare(prefab, new PrefabBodies(body: described)));
+            Assert.AreEqual(1, BodyDescriptions.Compare(prefab, new PrefabBodies(body: turned)).Count);
+            StringAssert.StartsWith("Body.Colliders[0].Rotation: prefab <0, 0, 0, 1>, description <", BodyDescriptions.Compare(prefab, new PrefabBodies(body: turned))[0]);
 
             prefab.GetComponent<BoxCollider>().includeLayers = 1 << 3;
-            IReadOnlyList<string> unsupported = BodyDescriptions.Compare(prefab, null, described);
+            IReadOnlyList<string> unsupported = BodyDescriptions.Compare(prefab, new PrefabBodies(body: described));
 
             Assert.AreEqual(1, unsupported.Count);
             StringAssert.StartsWith("Body: BoxCollider on Crate: includeLayers", unsupported[0]);
-            Assert.Throws<ArgumentNullException>(() => BodyDescriptions.Compare(null, null, null));
+            Assert.Throws<ArgumentNullException>(() => BodyDescriptions.Compare(null, new PrefabBodies()));
+            Assert.Throws<ArgumentNullException>(() => BodyDescriptions.Compare(prefab, null));
+        }
+
+        [Test]
+        public void CompareChecksTheChildBodiesInHierarchyOrderWithTheirLocalPose()
+        {
+            GameObject prefab = DescribedPrefab2D();
+            prefab.transform.SetPositionAndRotation(new Vector3(5f, 1f, 0f), Quaternion.Euler(0f, 0f, 90f));
+            prefab.AddComponent<NetworkObject>();
+            GameObject wheel = Child2D(prefab, "Wheel", new Vector3(5f, 3f, 0f));
+            GameObject hidden = Child2D(prefab, "Hidden", new Vector3(5f, 4f, 0f));
+            hidden.SetActive(false);
+            GameObject nested = Child2D(prefab, "Nested", new Vector3(5f, 5f, 0f));
+            nested.AddComponent<NetworkObject>();
+            var arm = new GameObject("Arm");
+            arm.transform.SetParent(prefab.transform, false);
+            arm.transform.localPosition = new Vector3(0f, 0f, 2f);
+            arm.AddComponent<SphereCollider>().radius = 0.5f;
+            arm.AddComponent<Rigidbody>();
+            Assert.IsTrue(BodyDescriptions.TryDescribe2D(prefab, out BodyDesc2D root));
+            Assert.IsTrue(BodyDescriptions.TryDescribe2D(wheel, out BodyDesc2D wheelBody));
+            Assert.IsTrue(BodyDescriptions.TryDescribe(arm, out BodyDesc armBody));
+            var wheelLocal = new BodyDesc2D(wheelBody.Kind, wheelBody.Colliders, new System.Numerics.Vector2(2f, 0f), -MathF.PI / 2f, wheelBody.Mass, wheelBody.Motion);
+            var armLocal = new BodyDesc(armBody.Kind, armBody.Colliders, new System.Numerics.Vector3(0f, 0f, 2f), System.Numerics.Quaternion.Identity, armBody.Mass, armBody.Motion);
+
+            CollectionAssert.IsEmpty(BodyDescriptions.Compare(prefab, new PrefabBodies(root, childBodies2D: new[] { wheelLocal }, childBodies: new[] { armLocal })));
+            CollectionAssert.AreEqual(
+                new[] { "ChildBodies2D.Count: prefab 1, description 0", "ChildBodies.Count: prefab 1, description 0" },
+                BodyDescriptions.Compare(prefab, new PrefabBodies(root)));
+            var moved = new BodyDesc2D(wheelLocal.Kind, wheelLocal.Colliders, new System.Numerics.Vector2(2f, 1f), wheelLocal.Rotation, 3f, wheelLocal.Motion);
+            IReadOnlyList<string> lines = BodyDescriptions.Compare(prefab, new PrefabBodies(root, childBodies2D: new[] { moved }, childBodies: new[] { armLocal }));
+            Assert.AreEqual(2, lines.Count, string.Join("\n", lines));
+            StringAssert.StartsWith("ChildBodies2D[0] (Wheel).Position: prefab <2", lines[0]);
+            StringAssert.EndsWith(", description <2, 1>", lines[0]);
+            Assert.AreEqual("ChildBodies2D[0] (Wheel).Mass: prefab 1, description 3", lines[1]);
+        }
+
+        private GameObject Child2D(GameObject parent, string name, Vector3 position)
+        {
+            var child = new GameObject(name);
+            child.transform.SetParent(parent.transform, true);
+            child.transform.position = position;
+            child.AddComponent<CircleCollider2D>().radius = 0.25f;
+            child.AddComponent<Rigidbody2D>();
+            return child;
         }
 
         private static BodyDesc2D With2D(in BodyDesc2D source, BodyShape2D shape, float mass)

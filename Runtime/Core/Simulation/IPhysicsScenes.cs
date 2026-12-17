@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Numerics;
 using Fomoxa.Networking.Messaging;
 
 namespace Fomoxa.Networking.Simulation
@@ -22,6 +23,8 @@ namespace Fomoxa.Networking.Simulation
         PhysicsBody AddBody(INetworkEntity entity, NetworkScene scene, in BodyDesc body);
 
         PhysicsBody2D AddBody2D(INetworkEntity entity, NetworkScene scene, in BodyDesc2D body);
+
+        void BodiesAttached(INetworkEntity entity, Vector3 position, Quaternion rotation);
 
         void RemoveBodies(INetworkEntity entity);
 

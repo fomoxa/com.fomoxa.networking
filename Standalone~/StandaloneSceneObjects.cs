@@ -33,8 +33,8 @@ namespace Fomoxa.Networking.Standalone
                     throw new InvalidDataException($"the scene file of scene 0x{sceneId:X8} has a zero or repeated scene object id 0x{sceneObject.SceneObjectId:X16}");
                 }
 
-                List<ChildBodyDesc> children = ChildBodiesOf(sceneObject);
-                List<ChildBodyDesc2D> children2D = ChildBodies2DOf(sceneObject);
+                List<BodyDesc> children = ChildBodiesOf(sceneObject);
+                List<BodyDesc2D> children2D = ChildBodies2DOf(sceneObject);
                 var sceneBehaviours = new List<EntityBehaviour>(sceneObject.BehaviourTypes.Count);
                 for (int index = 0; index < sceneObject.BehaviourTypes.Count; index++)
                 {
@@ -48,11 +48,11 @@ namespace Fomoxa.Networking.Standalone
                     Rotation = new Quaternion(pose.RotationX, pose.RotationY, pose.RotationZ, pose.RotationW),
                     Scale = new Vector3(pose.ScaleX, pose.ScaleY, pose.ScaleZ),
                 };
-                entity.SetFileBodies(
-                    SceneFileGeometry.TryGetBody(sceneObject, out BodyDesc body) ? body : (BodyDesc?)null,
+                entity.Described = new PrefabBodies(
                     SceneFileGeometry.TryGetBody2D(sceneObject, out BodyDesc2D body2D) ? body2D : (BodyDesc2D?)null,
-                    children,
-                    children2D);
+                    SceneFileGeometry.TryGetBody(sceneObject, out BodyDesc body) ? body : (BodyDesc?)null,
+                    children2D,
+                    children);
                 behaviours.Represent?.Invoke(entity);
                 built.Add(entity);
             }
@@ -95,9 +95,9 @@ namespace Fomoxa.Networking.Standalone
             }
         }
 
-        private static List<ChildBodyDesc> ChildBodiesOf(SceneFileObject sceneObject)
+        private static List<BodyDesc> ChildBodiesOf(SceneFileObject sceneObject)
         {
-            var children = new List<ChildBodyDesc>(sceneObject.ChildBodies.Count);
+            var children = new List<BodyDesc>(sceneObject.ChildBodies.Count);
             for (int index = 0; index < sceneObject.ChildBodies.Count; index++)
             {
                 SceneFileChildBody child = sceneObject.ChildBodies[index];
@@ -110,7 +110,7 @@ namespace Fomoxa.Networking.Standalone
                 var localRotation = new Quaternion(child.RotationX, child.RotationY, child.RotationZ, child.RotationW);
                 try
                 {
-                    children.Add(new ChildBodyDesc(SceneFileGeometry.ToDesc(child.Body, localPosition, localRotation), localPosition, localRotation));
+                    children.Add(SceneFileGeometry.ToDesc(child.Body, localPosition, localRotation));
                 }
                 catch (ArgumentException exception)
                 {
@@ -121,9 +121,9 @@ namespace Fomoxa.Networking.Standalone
             return children;
         }
 
-        private static List<ChildBodyDesc2D> ChildBodies2DOf(SceneFileObject sceneObject)
+        private static List<BodyDesc2D> ChildBodies2DOf(SceneFileObject sceneObject)
         {
-            var children = new List<ChildBodyDesc2D>(sceneObject.ChildBodies2D.Count);
+            var children = new List<BodyDesc2D>(sceneObject.ChildBodies2D.Count);
             for (int index = 0; index < sceneObject.ChildBodies2D.Count; index++)
             {
                 SceneFileChildBody2D child = sceneObject.ChildBodies2D[index];
@@ -135,7 +135,7 @@ namespace Fomoxa.Networking.Standalone
                 var localPosition = new Vector2(child.PositionX, child.PositionY);
                 try
                 {
-                    children.Add(new ChildBodyDesc2D(SceneFileGeometry.ToDesc(child.Body, localPosition, child.Rotation), localPosition, child.Rotation));
+                    children.Add(SceneFileGeometry.ToDesc(child.Body, localPosition, child.Rotation));
                 }
                 catch (ArgumentException exception)
                 {

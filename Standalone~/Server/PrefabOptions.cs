@@ -4,9 +4,7 @@ namespace Fomoxa.Networking
 {
     public sealed class PrefabOptions
     {
-        public BodyDesc2D? Body2D { get; set; }
-
-        public BodyDesc? Body { get; set; }
+        public PrefabBodies Bodies { get; set; }
 
         public bool Pooled { get; set; }
 

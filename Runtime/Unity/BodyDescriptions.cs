@@ -38,16 +38,23 @@ namespace Fomoxa.Unity
             return Describe2D(root, out desc, sources);
         }
 
-        public static IReadOnlyList<string> Compare(GameObject prefab, BodyDesc2D? body2D, BodyDesc? body)
+        public static IReadOnlyList<string> Compare(GameObject prefab, PrefabBodies bodies)
         {
             if (prefab == null)
             {
                 throw new ArgumentNullException(nameof(prefab));
             }
 
+            if (bodies == null)
+            {
+                throw new ArgumentNullException(nameof(bodies));
+            }
+
             var mismatches = new BodyMismatches();
-            mismatches.Compare2D(prefab, body2D);
-            mismatches.Compare(prefab, body);
+            mismatches.Compare2D(prefab, bodies.Body2D);
+            mismatches.Compare(prefab, bodies.Body);
+            mismatches.CompareChildren2D(prefab, bodies.ChildBodies2D);
+            mismatches.CompareChildren(prefab, bodies.ChildBodies);
             return mismatches.Lines;
         }
 

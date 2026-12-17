@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using Fomoxa.Networking.Simulation;
 using Fomoxa.Networking.Standalone;
 
 namespace Fomoxa.Networking
@@ -53,6 +54,11 @@ namespace Fomoxa.Networking
             Behaviours.Register(typeName, site =>
             {
                 T created = create() ?? throw new InvalidOperationException($"the factory of scene behaviour {typeName} returned no behaviour");
+                if (created.Site.TryGetBody(out ChildBody placed))
+                {
+                    throw new InvalidOperationException($"scene behaviour {typeName} is placed on {placed} by OnBody, but a scene behaviour takes its place from the scene file");
+                }
+
                 created.Site = site;
                 return created.Core;
             });
@@ -137,6 +143,11 @@ namespace Fomoxa.Networking
                     throw new InvalidOperationException($"the behaviour factory of prefab 0x{entry.PrefabId:X8} returned a {behaviour.GetType().Name} that already belongs to an object");
                 }
 
+                if (behaviour.Site.TryGetBody(out ChildBody body) && body.Index >= ChildCount(entry.Options.Bodies, body))
+                {
+                    throw new InvalidOperationException($"behaviour {index} of prefab 0x{entry.PrefabId:X8}, a {behaviour.GetType().Name}, is on {body}, but the prefab has {ChildCount(entry.Options.Bodies, body)} such child bodies");
+                }
+
                 cores[index] = behaviour.Core;
             }
 
@@ -145,10 +156,12 @@ namespace Fomoxa.Networking
                 DespawnWithOwner = entry.Options.DespawnWithOwner,
                 Visibility = entry.Options.Visibility,
                 LagCompensated = entry.Options.LagCompensated,
+                Described = entry.Options.Bodies,
             };
-            entity.SetFileBodies(entry.Options.Body, entry.Options.Body2D, new List<ChildBodyDesc>(), new List<ChildBodyDesc2D>());
             return new NetworkObject(entity, behaviours, manager);
         }
+
+        private static int ChildCount(PrefabBodies bodies, ChildBody body) => body.Is2D ? bodies.ChildBodies2D.Count : bodies.ChildBodies.Count;
 
         private void Represent(StandaloneEntity entity)
         {
@@ -170,8 +183,7 @@ namespace Fomoxa.Networking
                 CreateBehaviours = createBehaviours;
                 Options = new PrefabOptions
                 {
-                    Body2D = options.Body2D,
-                    Body = options.Body,
+                    Bodies = options.Bodies ?? PrefabBodies.None,
                     Pooled = options.Pooled,
                     WarmupCount = options.WarmupCount,
                     DespawnWithOwner = options.DespawnWithOwner,

@@ -832,7 +832,7 @@ namespace Fomoxa.Networking.Standalone.Tests
         {
             var manager = new NetworkManager(registry, new NetworkSettings { PhysicsBackend = PhysicsBackend.Rapier }, new LoopbackFactory(), files, () => now, new NetworkLog(logged.Add, message => { }), serverPhysics);
             var body = new BodyDesc(BodyKind.Dynamic, BodyShape.Sphere(0.5f), Vector3.Zero, Quaternion.Identity, 1f);
-            manager.Prefabs.Register(BallPrefabId, BallFingerprint, () => new NetworkBehaviour[0], new PrefabOptions { Body = body, Pooled = true });
+            manager.Prefabs.Register(BallPrefabId, BallFingerprint, () => new NetworkBehaviour[0], new PrefabOptions { Bodies = new PrefabBodies(body: body), Pooled = true });
             manager.ServerManager.StartConnection(7777);
             NetworkObject ball = manager.Prefabs.Take(BallPrefabId, new Vector3(1, 2, 3), Quaternion.Identity);
 
@@ -869,8 +869,8 @@ namespace Fomoxa.Networking.Standalone.Tests
             var manager = new NetworkManager(registry, new NetworkSettings { PhysicsBackend = PhysicsBackend.Rapier }, new LoopbackFactory(), files, () => now, new NetworkLog(logged.Add, message => { }), serverPhysics);
             var body = new BodyDesc(BodyKind.Dynamic, BodyShape.Sphere(0.5f), Vector3.Zero, Quaternion.Identity, 1f);
             var body2D = new BodyDesc2D(BodyKind.Dynamic, BodyShape2D.Circle(0.5f), Vector2.Zero, 0f, 1f);
-            manager.Prefabs.Register(BallPrefabId, BallFingerprint, () => new NetworkBehaviour[0], new PrefabOptions { Body = body });
-            manager.Prefabs.Register(CratePrefabId, CrateFingerprint, () => new NetworkBehaviour[0], new PrefabOptions { Body2D = body2D });
+            manager.Prefabs.Register(BallPrefabId, BallFingerprint, () => new NetworkBehaviour[0], new PrefabOptions { Bodies = new PrefabBodies(body: body) });
+            manager.Prefabs.Register(CratePrefabId, CrateFingerprint, () => new NetworkBehaviour[0], new PrefabOptions { Bodies = new PrefabBodies(body2D) });
             manager.ServerManager.StartConnection(7777);
             NetworkObject ball = manager.Prefabs.Take(BallPrefabId, Vector3.Zero, Quaternion.Identity);
             NetworkObject disc = manager.Prefabs.Take(CratePrefabId, Vector3.Zero, Quaternion.Identity);
@@ -923,29 +923,16 @@ namespace Fomoxa.Networking.Standalone.Tests
             public BallEntity()
                 : base(BallPrefabId, Array.Empty<EntityBehaviour>())
             {
-            }
-
-            public override bool TryGetBody(out BodyDesc body)
-            {
-                body = new BodyDesc(BodyKind.Dynamic, BodyShape.Sphere(0.5f), Vector3.Zero, Quaternion.Identity, 1f);
-                return true;
+                Described = new PrefabBodies(body: new BodyDesc(BodyKind.Dynamic, BodyShape.Sphere(0.5f), Vector3.Zero, Quaternion.Identity, 1f));
             }
         }
 
         private sealed class KinematicCrate : StandaloneEntity
         {
-            private readonly BodyKind kind;
-
             public KinematicCrate(BodyKind kind)
                 : base(CratePrefabId, Array.Empty<EntityBehaviour>())
             {
-                this.kind = kind;
-            }
-
-            public override bool TryGetBody(out BodyDesc body)
-            {
-                body = new BodyDesc(kind, BodyShape.Sphere(0.5f), Vector3.Zero, Quaternion.Identity, 1f);
-                return true;
+                Described = new PrefabBodies(body: new BodyDesc(kind, BodyShape.Sphere(0.5f), Vector3.Zero, Quaternion.Identity, 1f));
             }
         }
 
@@ -954,22 +941,15 @@ namespace Fomoxa.Networking.Standalone.Tests
             public Ragdoll(params EntityBehaviour[] behaviours)
                 : base(RagdollPrefabId, behaviours)
             {
+                Described = new PrefabBodies(
+                    body: new BodyDesc(BodyKind.Dynamic, BodyShape.Sphere(0.5f), Vector3.Zero, Quaternion.Identity, 1f),
+                    childBodies2D: new[] { new BodyDesc2D(BodyKind.Dynamic, BodyShape2D.Circle(0.25f), new Vector2(0.5f, 0f), 0.25f, 1f) },
+                    childBodies: new[]
+                    {
+                        new BodyDesc(BodyKind.Dynamic, BodyShape.Sphere(0.25f), new Vector3(1f, 0f, 0f), Quaternion.Identity, 1f),
+                        new BodyDesc(BodyKind.Dynamic, BodyShape.Sphere(0.25f), new Vector3(0f, -1f, 0f), Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.5f), 1f),
+                    });
             }
-
-            public override bool TryGetBody(out BodyDesc body)
-            {
-                body = new BodyDesc(BodyKind.Dynamic, BodyShape.Sphere(0.5f), Vector3.Zero, Quaternion.Identity, 1f);
-                return true;
-            }
-
-            public override void GetChildBodies(List<ChildBodyDesc> into)
-            {
-                into.Add(new ChildBodyDesc(new BodyDesc(BodyKind.Dynamic, BodyShape.Sphere(0.25f), Vector3.Zero, Quaternion.Identity, 1f), new Vector3(1f, 0f, 0f), Quaternion.Identity));
-                into.Add(new ChildBodyDesc(new BodyDesc(BodyKind.Dynamic, BodyShape.Sphere(0.25f), Vector3.Zero, Quaternion.Identity, 1f), new Vector3(0f, -1f, 0f), Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.5f)));
-            }
-
-            public override void GetChildBodies2D(List<ChildBodyDesc2D> into) =>
-                into.Add(new ChildBodyDesc2D(new BodyDesc2D(BodyKind.Dynamic, BodyShape2D.Circle(0.25f), Vector2.Zero, 0f, 1f), new Vector2(0.5f, 0f), 0.25f));
         }
 
         private sealed class LimbFollower : EntityBehaviour, ITransformReceiver, IPoseReceiver
@@ -1002,12 +982,8 @@ namespace Fomoxa.Networking.Standalone.Tests
                 {
                     follower.Entity = this;
                 }
-            }
 
-            public override bool TryGetBody(out BodyDesc body)
-            {
-                body = new BodyDesc(BodyKind.Dynamic, BodyShape.Sphere(0.5f), Vector3.Zero, Quaternion.Identity, 1f);
-                return true;
+                Described = new PrefabBodies(body: new BodyDesc(BodyKind.Dynamic, BodyShape.Sphere(0.5f), Vector3.Zero, Quaternion.Identity, 1f));
             }
         }
 
@@ -1239,6 +1215,10 @@ namespace Fomoxa.Networking.Standalone.Tests
                     into.AddRange(touched);
                 }
             }
+
+            public List<(INetworkEntity Entity, Vector3 Position, Quaternion Rotation)> Attached { get; } = new List<(INetworkEntity Entity, Vector3 Position, Quaternion Rotation)>();
+
+            public void BodiesAttached(INetworkEntity entity, Vector3 position, Quaternion rotation) => Attached.Add((entity, position, rotation));
 
             public bool HasBodies(INetworkEntity entity) => bodies.ContainsKey(entity) || bodies2D.ContainsKey(entity);
 

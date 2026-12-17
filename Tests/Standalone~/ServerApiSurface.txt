@@ -5,6 +5,8 @@ console-only member Fomoxa.Networking.AnimatorLayout public method System.Void A
 console-only member Fomoxa.Networking.AnimatorLayout public method System.Void AddInteger(System.String name)
 console-only member Fomoxa.Networking.AnimatorLayout public method System.Void AddTrigger(System.String name)
 console-only member Fomoxa.Networking.AnimatorLayout public property System.Int32 LayerCount { get; set; }
+console-only type Fomoxa.Networking.BehaviourPlacement class abstract sealed
+console-only member Fomoxa.Networking.BehaviourPlacement public static method T OnBody<T>(T behaviour, Fomoxa.Networking.ChildBody body) where T : Fomoxa.Networking.NetworkBehaviour
 type Fomoxa.Networking.NetworkAnimator class sealed
 base Fomoxa.Networking.NetworkAnimator : Fomoxa.Networking.NetworkBehaviour
 console-only member Fomoxa.Networking.NetworkAnimator public ctor(Fomoxa.Networking.AnimatorLayout layout, System.Single floatStep = 0.01, System.Boolean ownerAuthority = false)
@@ -172,8 +174,7 @@ console-only member Fomoxa.Networking.PrefabOptions public property System.Boole
 console-only member Fomoxa.Networking.PrefabOptions public property System.Boolean LagCompensated { get; set; }
 console-only member Fomoxa.Networking.PrefabOptions public property System.Boolean Pooled { get; set; }
 console-only member Fomoxa.Networking.PrefabOptions public property System.Int32 WarmupCount { get; set; }
-console-only member Fomoxa.Networking.PrefabOptions public property System.Nullable<Fomoxa.Networking.Simulation.BodyDesc2D> Body2D { get; set; }
-console-only member Fomoxa.Networking.PrefabOptions public property System.Nullable<Fomoxa.Networking.Simulation.BodyDesc> Body { get; set; }
+console-only member Fomoxa.Networking.PrefabOptions public property Fomoxa.Networking.Simulation.PrefabBodies Bodies { get; set; }
 type Fomoxa.Networking.PrefabRegistry class sealed
 member Fomoxa.Networking.PrefabRegistry public method Fomoxa.Networking.NetworkObject Take(System.UInt32 prefabId, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, Fomoxa.Networking.NetworkScene scene = default)
 console-only member Fomoxa.Networking.PrefabRegistry public method System.Void Register(System.UInt32 prefabId, System.UInt32 fingerprint, System.Func<Fomoxa.Networking.NetworkBehaviour[]> createBehaviours, Fomoxa.Networking.PrefabOptions options = null)
