@@ -37,6 +37,7 @@ namespace Fomoxa.Networking
         [SerializeField] private float handshakeTimeoutSeconds = 5f;
         [SerializeField] private float heartbeatIntervalSeconds = 5f;
         [SerializeField] private float heartbeatTimeoutSeconds = 15f;
+        [SerializeField] private bool runInBackground = true;
         [SerializeField] private bool collectPrefabs = true;
         [SerializeField] private NetworkPrefabList collectedPrefabs;
         [SerializeField] private NetworkSceneList collectedScenes;
@@ -256,6 +257,8 @@ namespace Fomoxa.Networking
             Prefabs.Attach(this, serverScenes);
             ServerManager.OnServerConnectionState += RunServerPool;
             ClientManager.OnClientConnectionState += RunClientPool;
+            ServerManager.OnServerConnectionState += KeepServerRunningInBackground;
+            ClientManager.OnClientConnectionState += KeepClientRunningInBackground;
             serverBackend.Physics = physics;
             clientBackend.Physics = physics;
             predictionBackend.Physics = physics;
@@ -393,6 +396,30 @@ namespace Fomoxa.Networking
             else if (args.State == ConnectionState.Stopped)
             {
                 Prefabs.ClientPool.Stop();
+            }
+        }
+
+        private void KeepServerRunningInBackground(ServerConnectionStateArgs args)
+        {
+            if (args.State == ServerState.Starting)
+            {
+                KeepRunningInBackground();
+            }
+        }
+
+        private void KeepClientRunningInBackground(ConnectionStateArgs args)
+        {
+            if (args.State == ConnectionState.Starting)
+            {
+                KeepRunningInBackground();
+            }
+        }
+
+        private void KeepRunningInBackground()
+        {
+            if (runInBackground)
+            {
+                Application.runInBackground = true;
             }
         }
 

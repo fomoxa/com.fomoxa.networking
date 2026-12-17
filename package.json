@@ -13,6 +13,13 @@
   "author": {
     "name": "Fomoxa"
   },
+  "samples": [
+    {
+      "displayName": "Quickstart",
+      "description": "The finished tutorial: a host or server spawns a capsule for each player, which moves with the arrow keys and jumps with a button. Needs a FomoxaSettings asset; see the README in the sample.",
+      "path": "Samples~/Quickstart"
+    }
+  ],
   "dependencies": {
     "com.unity.modules.animation": "1.0.0",
     "com.unity.modules.imgui": "1.0.0",

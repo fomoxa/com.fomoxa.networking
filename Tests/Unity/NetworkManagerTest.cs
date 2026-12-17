@@ -729,5 +729,60 @@ namespace Fomoxa.Unity.Tests
             Assert.AreEqual(new[] { StopReason.HandlerException }, clientStops.ToArray());
             Assert.AreEqual(ConnectionState.Stopped, host.ClientManager.State);
         }
+
+        [Test]
+        public void StartingAServerKeepsThePlayerRunningInBackground()
+        {
+            bool original = Application.runInBackground;
+            try
+            {
+                Application.runInBackground = false;
+                NetworkManager manager = Create();
+                manager.ServerManager.StartConnection(0);
+
+                Assert.IsTrue(Application.runInBackground);
+            }
+            finally
+            {
+                Application.runInBackground = original;
+            }
+        }
+
+        [Test]
+        public void StartingAClientKeepsThePlayerRunningInBackground()
+        {
+            bool original = Application.runInBackground;
+            try
+            {
+                Application.runInBackground = false;
+                NetworkManager manager = Create();
+                manager.ClientManager.StartConnection("unused.invalid", 1);
+
+                Assert.IsTrue(Application.runInBackground);
+            }
+            finally
+            {
+                Application.runInBackground = original;
+            }
+        }
+
+        [Test]
+        public void RunInBackgroundOffLeavesTheSettingAlone()
+        {
+            bool original = Application.runInBackground;
+            try
+            {
+                Application.runInBackground = false;
+                NetworkManager manager = Create(configure: serialized => serialized.FindProperty("runInBackground").boolValue = false);
+                manager.ServerManager.StartConnection(0);
+                manager.ClientManager.StartConnection("unused.invalid", 1);
+
+                Assert.IsFalse(Application.runInBackground);
+            }
+            finally
+            {
+                Application.runInBackground = original;
+            }
+        }
     }
 }
