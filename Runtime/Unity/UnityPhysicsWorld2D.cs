@@ -14,6 +14,7 @@ namespace Fomoxa.Unity
         private readonly Dictionary<int, Rigidbody2D> bodies = new Dictionary<int, Rigidbody2D>();
         private readonly Dictionary<Rigidbody2D, QueryPose2D> queryPoses = new Dictionary<Rigidbody2D, QueryPose2D>();
         private readonly Dictionary<Rigidbody2D, int> handles = new Dictionary<Rigidbody2D, int>();
+        private readonly Dictionary<Rigidbody2D, List<Collider2D>> colliderSources = new Dictionary<Rigidbody2D, List<Collider2D>>();
         private readonly HashSet<int> created = new HashSet<int>();
         private readonly HashSet<Rigidbody2D> pinned = new HashSet<Rigidbody2D>();
         private readonly Dictionary<Rigidbody2D, DisabledBody2D> disabled = new Dictionary<Rigidbody2D, DisabledBody2D>();
@@ -132,6 +133,7 @@ namespace Fomoxa.Unity
             if (rigidbody != null)
             {
                 handles.Remove(rigidbody);
+                colliderSources.Remove(rigidbody);
                 pinned.Remove(rigidbody);
                 disabled.Remove(rigidbody);
                 if (created.Remove(body.Value))
@@ -917,7 +919,7 @@ namespace Fomoxa.Unity
                 BodyHandle body = HandleOf(owner);
                 if (!Skipped(owner, body, filter))
                 {
-                    hit = new RayHit2D(body, start.ToNumerics(), (-along).ToNumerics(), 0f);
+                    hit = new RayHit2D(body, ColliderIndexOf(body, owner, overlapBuffer[index]), start.ToNumerics(), (-along).ToNumerics(), 0f);
                     found = true;
                 }
             }
@@ -944,9 +946,11 @@ namespace Fomoxa.Unity
             else
             {
                 RaycastHit2D found = castBuffer[best];
+                BodyHandle body = HandleOf(found.rigidbody);
+                int colliderIndex = ColliderIndexOf(body, found.rigidbody, found.collider);
                 hit = found.distance > 0f
-                    ? new RayHit2D(HandleOf(found.rigidbody), found.point.ToNumerics(), found.normal.ToNumerics(), found.distance)
-                    : new RayHit2D(HandleOf(found.rigidbody), start.ToNumerics(), (-along).ToNumerics(), 0f);
+                    ? new RayHit2D(body, colliderIndex, found.point.ToNumerics(), found.normal.ToNumerics(), found.distance)
+                    : new RayHit2D(body, colliderIndex, start.ToNumerics(), (-along).ToNumerics(), 0f);
             }
 
             Array.Clear(castBuffer, 0, count);
@@ -1023,6 +1027,34 @@ namespace Fomoxa.Unity
 
         private static Rigidbody2DSnapshot Expect(PhysicsSnapshot snapshot) =>
             snapshot as Rigidbody2DSnapshot ?? throw new ArgumentException("the snapshot was not created by this backend", nameof(snapshot));
+
+        private int ColliderIndexOf(BodyHandle body, Rigidbody2D owner, Collider2D collider)
+        {
+            if (!body.IsValid || owner == null)
+            {
+                return -1;
+            }
+
+            if (!colliderSources.TryGetValue(owner, out List<Collider2D> sources))
+            {
+                sources = new List<Collider2D>();
+                try
+                {
+                    if (!BodyDescriptions.TryDescribe2D(owner.gameObject, out _, sources))
+                    {
+                        sources.Clear();
+                    }
+                }
+                catch (NotSupportedException)
+                {
+                    sources.Clear();
+                }
+
+                colliderSources.Add(owner, sources);
+            }
+
+            return sources.IndexOf(collider);
+        }
 
         private BodyHandle HandleOf(Rigidbody2D rigidbody) =>
             rigidbody != null && handles.TryGetValue(rigidbody, out int handle) ? new BodyHandle(handle) : default;

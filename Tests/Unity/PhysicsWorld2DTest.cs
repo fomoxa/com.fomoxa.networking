@@ -204,6 +204,40 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void AHitGivesTheIndexOfTheColliderInTheDescriptionOfTheBody()
+        {
+            Rigidbody2D character = Rigid(new Vector2(5f, 0f), 1f);
+            var head = new GameObject("Head");
+            head.transform.SetParent(character.transform, false);
+            head.transform.localPosition = new Vector3(0f, 1.5f, 0f);
+            var headCollider = head.AddComponent<CircleCollider2D>();
+            headCollider.radius = 0.25f;
+            BodyHandle handle = world.Register(character);
+            var wall = new GameObject("Wall");
+            created.Add(wall);
+            SceneManager.MoveGameObjectToScene(wall, scene);
+            wall.transform.position = new Vector3(5f, -3f, 0f);
+            wall.AddComponent<BoxCollider2D>();
+            world.Step(0f);
+            var sources = new List<Collider2D>();
+            Assert.IsTrue(BodyDescriptions.TryDescribe2D(character.gameObject, out _, sources));
+
+            Assert.IsTrue(world.Raycast(new System.Numerics.Vector2(0f, 1.5f), System.Numerics.Vector2.UnitX, 100f, out RayHit2D headHit));
+            Assert.IsTrue(world.Raycast(System.Numerics.Vector2.Zero, System.Numerics.Vector2.UnitX, 100f, out RayHit2D bodyHit));
+            Assert.IsTrue(world.ShapeCast(BodyShape2D.Circle(0.1f), new System.Numerics.Vector2(0f, 1.5f), 0f, System.Numerics.Vector2.UnitX, 100f, QueryFilter.All, out RayHit2D cast));
+            Assert.IsTrue(world.Raycast(new System.Numerics.Vector2(5f, 1.5f), System.Numerics.Vector2.UnitX, 100f, QueryFilter.All, out RayHit2D inside));
+            Assert.IsTrue(world.Raycast(new System.Numerics.Vector2(0f, -3f), System.Numerics.Vector2.UnitX, 100f, out RayHit2D wallHit));
+
+            Assert.AreEqual(1, sources.IndexOf(headCollider));
+            Assert.AreEqual((handle, 1), (headHit.Body, headHit.ColliderIndex));
+            Assert.AreEqual((handle, 0), (bodyHit.Body, bodyHit.ColliderIndex));
+            Assert.AreEqual((handle, 1), (cast.Body, cast.ColliderIndex));
+            Assert.AreEqual((handle, 1, 0f), (inside.Body, inside.ColliderIndex, inside.Distance));
+            Assert.IsFalse(wallHit.Body.IsValid);
+            Assert.AreEqual(-1, wallHit.ColliderIndex);
+        }
+
+        [Test]
         public void QueriesFindRegisteredBodiesAndOverlapTakesTriggers()
         {
             BodyHandle handle = world.Register(Rigid(new Vector2(5f, 0f), 1f));

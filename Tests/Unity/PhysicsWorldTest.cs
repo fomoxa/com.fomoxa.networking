@@ -200,7 +200,42 @@ namespace Fomoxa.Unity.Tests
             Assert.AreEqual(handle, results[0]);
             Assert.IsTrue(world.Raycast(new System.Numerics.Vector3(0f, 5f, 0f), new System.Numerics.Vector3(0f, 0f, 1f), 100f, out RayHit unregistered));
             Assert.IsFalse(unregistered.Body.IsValid);
+            Assert.AreEqual(-1, unregistered.ColliderIndex);
             Assert.IsFalse(world.Raycast(System.Numerics.Vector3.Zero, new System.Numerics.Vector3(0f, 1f, 0f), 100f, out _));
+        }
+
+        [Test]
+        public void AHitGivesTheIndexOfTheColliderInTheDescriptionOfTheBody()
+        {
+            Rigidbody character = Rigid(new Vector3(0f, 0f, 5f), 1f);
+            var head = new GameObject("Head");
+            head.transform.SetParent(character.transform, false);
+            head.transform.localPosition = new Vector3(0f, 1.5f, 0f);
+            Collider headCollider = head.AddComponent<SphereCollider>();
+            ((SphereCollider)headCollider).radius = 0.25f;
+            BodyHandle handle = world.Register(character);
+            var wall = new GameObject("Wall");
+            created.Add(wall);
+            SceneManager.MoveGameObjectToScene(wall, scene);
+            wall.transform.position = new Vector3(0f, -3f, 5f);
+            wall.AddComponent<BoxCollider>();
+            world.Step(0f);
+            var sources = new List<Collider>();
+            Assert.IsTrue(BodyDescriptions.TryDescribe(character.gameObject, out _, sources));
+
+            Assert.IsTrue(world.Raycast(new System.Numerics.Vector3(0f, 1.5f, 0f), System.Numerics.Vector3.UnitZ, 100f, out RayHit headHit));
+            Assert.IsTrue(world.Raycast(System.Numerics.Vector3.Zero, System.Numerics.Vector3.UnitZ, 100f, out RayHit bodyHit));
+            Assert.IsTrue(world.ShapeCast(BodyShape.Sphere(0.1f), new System.Numerics.Vector3(0f, 1.5f, 0f), System.Numerics.Quaternion.Identity, System.Numerics.Vector3.UnitZ, 100f, QueryFilter.All, out RayHit cast));
+            Assert.IsTrue(world.Raycast(new System.Numerics.Vector3(0f, 1.5f, 5f), System.Numerics.Vector3.UnitZ, 100f, QueryFilter.All, out RayHit inside));
+            Assert.IsTrue(world.Raycast(new System.Numerics.Vector3(0f, -3f, 0f), System.Numerics.Vector3.UnitZ, 100f, out RayHit wallHit));
+
+            Assert.AreEqual(1, sources.IndexOf(headCollider));
+            Assert.AreEqual((handle, 1), (headHit.Body, headHit.ColliderIndex));
+            Assert.AreEqual((handle, 0), (bodyHit.Body, bodyHit.ColliderIndex));
+            Assert.AreEqual((handle, 1), (cast.Body, cast.ColliderIndex));
+            Assert.AreEqual((handle, 1, 0f), (inside.Body, inside.ColliderIndex, inside.Distance));
+            Assert.IsFalse(wallHit.Body.IsValid);
+            Assert.AreEqual(-1, wallHit.ColliderIndex);
         }
 
         [Test]
@@ -371,6 +406,7 @@ namespace Fomoxa.Unity.Tests
             Assert.AreEqual(new System.Numerics.Vector3(0.25f, 0.25f, 0.25f), box.HalfExtents);
             Assert.IsTrue(queried.Raycast(Vector3.zero, Vector3.forward, 100f, out NetworkRayHit hit));
             Assert.AreEqual(handle, hit.Body);
+            Assert.AreEqual(0, hit.ColliderIndex);
             Assert.AreEqual(4.5f, hit.Distance, 1e-3f);
             Assert.AreEqual(4.5f, hit.Point.z, 1e-3f);
             Assert.AreEqual(-1f, hit.Normal.z, 1e-3f);

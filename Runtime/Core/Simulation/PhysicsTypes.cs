@@ -330,15 +330,18 @@ namespace Fomoxa.Networking.Simulation
 
     public readonly struct RayHit
     {
-        public RayHit(BodyHandle body, Vector3 point, Vector3 normal, float distance)
+        public RayHit(BodyHandle body, int colliderIndex, Vector3 point, Vector3 normal, float distance)
         {
             Body = body;
+            ColliderIndex = colliderIndex;
             Point = point;
             Normal = normal;
             Distance = distance;
         }
 
         public BodyHandle Body { get; }
+
+        public int ColliderIndex { get; }
 
         public Vector3 Point { get; }
 
