@@ -39,5 +39,9 @@ namespace Fomoxa.Networking.Messaging
         [Network("Array<i32>")]
         [Codec("net")]
         public List<int> LayerStates { get; set; } = new List<int>();
+
+        [Network("Array<u8>")]
+        [Codec("net")]
+        public List<byte> LayerStarts { get; set; } = new List<byte>();
     }
 }

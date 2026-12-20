@@ -155,6 +155,157 @@ namespace Fomoxa.Networking.Standalone.Tests
         }
 
         [Test]
+        public void ATimelineRunsItsStatesPerTickOnTheServerAndSendsTheirHashesAndStarts()
+        {
+            CreateServer();
+            AnimatorTimeline timeline = FighterTimeline();
+            var layout = new AnimatorLayout { LayerCount = 3 };
+            manager.Prefabs.Register(DancerPrefabId, DancerFingerprint, () => new NetworkBehaviour[] { new NetworkAnimator(layout), new TimelineListener(timeline) });
+            var watcher = new AnimatorWatcher();
+            clientPrefabs.Register(DancerPrefabId, DancerFingerprint, () => new StandaloneEntity(DancerPrefabId, new EntityBehaviour[] { watcher, new Placeholder() }));
+            Connect();
+
+            NetworkObject fighter = manager.Prefabs.Take(DancerPrefabId, Vector3.Zero, Quaternion.Identity);
+            var animator = fighter.GetBehaviour<NetworkAnimator>();
+            var listener = fighter.GetBehaviour<TimelineListener>();
+            manager.ServerManager.Spawn(fighter);
+            Assert.AreSame(timeline, animator.Timeline);
+            Assert.IsNull(animator.GetCurrentState());
+            Run(10);
+
+            animator.Play("Base Layer.Attack");
+            animator.Play("Upper.Wave");
+            uint playedAt = manager.TimeManager.Tick;
+            Run(30);
+
+            double step = (float)manager.TimeManager.TickDelta;
+            Assert.AreEqual(new[] { "Swing@1", "Hit@" + TicksUntil(0.25, step), "End@" + TicksUntil(0.5, step) }, listener.Fired(0, playedAt));
+            int waves = listener.Fired(1, playedAt).Length;
+            Assert.AreEqual(WavesWithin(manager.TimeManager.Tick - playedAt, step, 0.2), waves);
+            Assert.AreEqual("Base Layer.Attack", animator.GetCurrentState());
+            Assert.AreEqual("Upper.Wave", animator.GetCurrentState(1));
+            Assert.IsNull(animator.GetCurrentState(2));
+            Assert.IsTrue(animator.IsFinished());
+            Assert.IsFalse(animator.IsFinished(1));
+            Assert.AreEqual(1f, animator.GetNormalizedTime());
+            Assert.That(animator.GetNormalizedTime(1), Is.GreaterThanOrEqualTo(0f).And.LessThan(1f));
+            CollectionAssert.AreEqual(new[] { unchecked((int)Fnv1a.Of("Base Layer.Attack")), unchecked((int)Fnv1a.Of("Upper.Wave")), 0 }, watcher.State.LayerStates);
+            CollectionAssert.AreEqual(new byte[] { 1, 1, 0 }, watcher.State.LayerStarts);
+
+            listener.Clear();
+            animator.Play("Base Layer.Attack");
+            playedAt = manager.TimeManager.Tick;
+            Run(1);
+
+            Assert.AreEqual(new[] { "Swing@1" }, listener.Fired(0, playedAt));
+            Assert.IsFalse(animator.IsFinished());
+            CollectionAssert.AreEqual(new byte[] { 2, 1, 0 }, watcher.State.LayerStarts);
+        }
+
+        [Test]
+        public void AnEventThatRestartsItsStateEndsTheOldRunWithinTheTick()
+        {
+            CreateServer();
+            AnimatorTimeline timeline = FighterTimeline();
+            manager.Prefabs.Register(DancerPrefabId, DancerFingerprint, () => new NetworkBehaviour[] { new NetworkAnimator(new AnimatorLayout { LayerCount = 2 }), new Restarter(timeline) });
+            Connect();
+            NetworkObject fighter = manager.Prefabs.Take(DancerPrefabId, Vector3.Zero, Quaternion.Identity);
+            var animator = fighter.GetBehaviour<NetworkAnimator>();
+            var restarter = fighter.GetBehaviour<Restarter>();
+            manager.ServerManager.Spawn(fighter);
+            animator.Speed = 30f;
+
+            animator.Play("Base Layer.Attack");
+            Run(1);
+            CollectionAssert.AreEqual(new[] { "Swing", "Hit" }, restarter.Fired);
+            Assert.AreEqual(0f, animator.GetNormalizedTime());
+            Run(1);
+            CollectionAssert.AreEqual(new[] { "Swing", "Hit", "Swing", "Hit", "End" }, restarter.Fired);
+            Assert.IsTrue(animator.IsFinished());
+
+            restarter.Fired.Clear();
+            animator.Play("Upper.Wave");
+            Run(1);
+            CollectionAssert.AreEqual(new[] { "Wave" }, restarter.Fired);
+            Assert.AreEqual(0f, animator.GetNormalizedTime(1));
+        }
+
+        [Test]
+        public void TimelineTimeFollowsTheAnimatorSpeedAndStopsAtZero()
+        {
+            CreateServer();
+            AnimatorTimeline timeline = FighterTimeline();
+            manager.Prefabs.Register(DancerPrefabId, DancerFingerprint, () => new NetworkBehaviour[] { new NetworkAnimator(new AnimatorLayout { LayerCount = 2 }), new TimelineListener(timeline) });
+            Connect();
+            NetworkObject fighter = manager.Prefabs.Take(DancerPrefabId, Vector3.Zero, Quaternion.Identity);
+            var animator = fighter.GetBehaviour<NetworkAnimator>();
+            manager.ServerManager.Spawn(fighter);
+
+            animator.Speed = 0f;
+            animator.Play("Base Layer.Idle");
+            Run(10);
+            Assert.AreEqual(0f, animator.GetNormalizedTime());
+
+            animator.Speed = 2f;
+            uint from = manager.TimeManager.Tick;
+            Run(3);
+            double step = (float)manager.TimeManager.TickDelta;
+            double expected = ((manager.TimeManager.Tick - from) * step * 2.0) % 1.0;
+            Assert.AreEqual(expected, animator.GetNormalizedTime(), 1e-5);
+        }
+
+        [Test]
+        public void TimelineCallsAreCheckedAndExcludeOwnerAuthority()
+        {
+            AnimatorTimeline timeline = FighterTimeline();
+            var singleLayer = new NetworkAnimator(new AnimatorLayout());
+            Assert.Throws<InvalidOperationException>(() => singleLayer.Timeline = timeline);
+            Assert.IsNull(singleLayer.Timeline);
+            var animator = new NetworkAnimator(new AnimatorLayout { LayerCount = 2 });
+            Assert.Throws<InvalidOperationException>(() => animator.Play("Base Layer.Idle"));
+            animator.Timeline = timeline;
+            Assert.Throws<InvalidOperationException>(() => animator.Play("Base Layer.Idle"));
+            Assert.Throws<ArgumentException>(() => animator.Play("Base Layer.Missing"));
+            Assert.Throws<ArgumentNullException>(() => animator.Play(null));
+            Assert.Throws<InvalidOperationException>(() => animator.OwnerAuthority = true);
+            Assert.IsFalse(animator.OwnerAuthority);
+            animator.Timeline = null;
+            animator.OwnerAuthority = true;
+            Assert.Throws<InvalidOperationException>(() => animator.Timeline = timeline);
+            Assert.IsNull(animator.Timeline);
+            Assert.AreEqual(0f, animator.GetNormalizedTime(5));
+            Assert.IsFalse(animator.IsFinished(-1));
+        }
+
+        [Test]
+        public void TheTimelineCannotChangeWhilePlayingAndResetsWhenThePooledObjectReturns()
+        {
+            CreateServer();
+            AnimatorTimeline timeline = FighterTimeline();
+            manager.Prefabs.Register(DancerPrefabId, DancerFingerprint, () => new NetworkBehaviour[] { new NetworkAnimator(new AnimatorLayout { LayerCount = 2 }), new TimelineListener(timeline) }, new PrefabOptions { Pooled = true });
+            Connect();
+            NetworkObject fighter = manager.Prefabs.Take(DancerPrefabId, Vector3.Zero, Quaternion.Identity);
+            var animator = fighter.GetBehaviour<NetworkAnimator>();
+            var listener = fighter.GetBehaviour<TimelineListener>();
+            manager.ServerManager.Spawn(fighter);
+            animator.Play("Base Layer.Idle");
+            Assert.Throws<InvalidOperationException>(() => animator.Timeline = FighterTimeline());
+            manager.ServerManager.Despawn(fighter);
+            listener.Clear();
+            Run(5);
+            Assert.IsEmpty(listener.Fired(0, 0));
+
+            NetworkObject reused = manager.Prefabs.Take(DancerPrefabId, Vector3.Zero, Quaternion.Identity);
+            Assert.AreSame(fighter, reused);
+            Assert.IsNull(animator.GetCurrentState());
+            manager.ServerManager.Spawn(reused);
+            animator.Play("Base Layer.Attack");
+            uint playedAt = manager.TimeManager.Tick;
+            Run(1);
+            Assert.AreEqual(new[] { "Swing@1" }, listener.Fired(0, playedAt));
+        }
+
+        [Test]
         public void ContactComponentsReportWhatTouchesTheirColliderKindOnTheRootBody()
         {
             var physics = new StandalonePhysicsTest.FakePhysicsScenes();
@@ -407,6 +558,85 @@ namespace Fomoxa.Networking.Standalone.Tests
             }
 
             public void Receive(in TransformSample sample) => Received.Add(sample);
+        }
+
+        private static AnimatorTimeline FighterTimeline()
+        {
+            var timeline = new AnimatorTimeline();
+            timeline.AddState("Base Layer.Idle", 1f, loop: true);
+            timeline.AddState("Base Layer.Attack", 0.5f, loop: false, fade: 0.1f);
+            timeline.AddEvent("Base Layer.Attack", 1f, "End");
+            timeline.AddEvent("Base Layer.Attack", 0f, "Swing");
+            timeline.AddEvent("Base Layer.Attack", 0.5f, "Hit");
+            timeline.AddState("Upper.Wave", 0.2f, loop: true, layer: 1);
+            timeline.AddEvent("Upper.Wave", 0f, "Wave");
+            return timeline;
+        }
+
+        private static int TicksUntil(double seconds, double step)
+        {
+            double elapsed = 0;
+            int ticks = 0;
+            while (elapsed < seconds)
+            {
+                elapsed += step;
+                ticks++;
+            }
+
+            return ticks;
+        }
+
+        private static int WavesWithin(uint ticks, double step, double length)
+        {
+            double elapsed = ticks * step;
+            return (int)Math.Floor(elapsed / length) + 1;
+        }
+
+        private sealed class TimelineListener : NetworkBehaviour
+        {
+            private readonly AnimatorTimeline timeline;
+            private readonly List<(string Name, int Layer, uint Tick)> fired = new List<(string Name, int Layer, uint Tick)>();
+
+            public TimelineListener(AnimatorTimeline timeline)
+            {
+                this.timeline = timeline;
+            }
+
+            public override void OnStartServer() => GetBehaviour<NetworkAnimator>().Timeline = timeline;
+
+            public string[] Fired(int layer, uint playedAt) => fired.Where(entry => entry.Layer == layer).Select(entry => entry.Name + "@" + (entry.Tick - playedAt)).ToArray();
+
+            public void Clear() => fired.Clear();
+
+            protected override void OnAnimatorEvent(string name, int layer) => fired.Add((name, layer, NetworkManager.TimeManager.Tick));
+        }
+
+        private sealed class Restarter : NetworkBehaviour
+        {
+            private readonly AnimatorTimeline timeline;
+            private readonly HashSet<string> restarted = new HashSet<string>();
+
+            public Restarter(AnimatorTimeline timeline)
+            {
+                this.timeline = timeline;
+            }
+
+            public List<string> Fired { get; } = new List<string>();
+
+            public override void OnStartServer() => GetBehaviour<NetworkAnimator>().Timeline = timeline;
+
+            protected override void OnAnimatorEvent(string name, int layer)
+            {
+                Fired.Add(name);
+                if ((name == "Hit" || name == "Wave") && restarted.Add(name))
+                {
+                    GetBehaviour<NetworkAnimator>().Play(layer == 0 ? "Base Layer.Attack" : "Upper.Wave");
+                }
+            }
+        }
+
+        private sealed class Placeholder : EntityBehaviour
+        {
         }
 
         private sealed class AnimatorWatcher : EntityBehaviour

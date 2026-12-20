@@ -268,6 +268,8 @@ namespace Fomoxa.Networking.Tests
 
             public bool Client { get; set; }
 
+            public INetworkEntity Entity => null;
+
             public bool SpawnedOnServer => Server;
 
             public bool SpawnedOnClient => Client;

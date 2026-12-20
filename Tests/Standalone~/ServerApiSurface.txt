@@ -11,17 +11,24 @@ type Fomoxa.Networking.NetworkAnimator class sealed
 base Fomoxa.Networking.NetworkAnimator : Fomoxa.Networking.NetworkBehaviour
 console-only member Fomoxa.Networking.NetworkAnimator public ctor(Fomoxa.Networking.AnimatorLayout layout, System.Single floatStep = 0.01, System.Boolean ownerAuthority = false)
 member Fomoxa.Networking.NetworkAnimator public method System.Boolean GetBool(System.String name)
+member Fomoxa.Networking.NetworkAnimator public method System.Boolean IsFinished(System.Int32 layer = 0)
 member Fomoxa.Networking.NetworkAnimator public method System.Int32 GetInteger(System.String name)
 member Fomoxa.Networking.NetworkAnimator public method System.Single GetFloat(System.String name)
+member Fomoxa.Networking.NetworkAnimator public method System.Single GetNormalizedTime(System.Int32 layer = 0)
+member Fomoxa.Networking.NetworkAnimator public method System.String GetCurrentState(System.Int32 layer = 0)
+member Fomoxa.Networking.NetworkAnimator public method System.Void Play(System.String path)
 member Fomoxa.Networking.NetworkAnimator public method System.Void ResetTrigger(System.String name)
 member Fomoxa.Networking.NetworkAnimator public method System.Void SetBool(System.String name, System.Boolean value)
 member Fomoxa.Networking.NetworkAnimator public method System.Void SetFloat(System.String name, System.Single value)
 member Fomoxa.Networking.NetworkAnimator public method System.Void SetInteger(System.String name, System.Int32 value)
 member Fomoxa.Networking.NetworkAnimator public method System.Void SetLayerWeight(System.Int32 layer, System.Single weight)
 member Fomoxa.Networking.NetworkAnimator public method System.Void SetTrigger(System.String name)
+member Fomoxa.Networking.NetworkAnimator public property Fomoxa.Networking.AnimatorTimeline Timeline { get; set; }
 member Fomoxa.Networking.NetworkAnimator public property System.Boolean OwnerAuthority { get; set; }
 member Fomoxa.Networking.NetworkAnimator public property System.Single FloatStep { get; }
 member Fomoxa.Networking.NetworkAnimator public property System.Single Speed { get; set; }
+member Fomoxa.Networking.NetworkAnimator public virtual method System.Void OnStartServer()
+member Fomoxa.Networking.NetworkAnimator public virtual method System.Void OnStopServer()
 type Fomoxa.Networking.NetworkAuthenticator class abstract
 implements Fomoxa.Networking.NetworkAuthenticator : Fomoxa.Networking.IClientAuthenticator
 implements Fomoxa.Networking.NetworkAuthenticator : Fomoxa.Networking.IServerAuthenticator
@@ -44,6 +51,7 @@ member Fomoxa.Networking.NetworkBehaviour protected method Fomoxa.Networking.Ses
 member Fomoxa.Networking.NetworkBehaviour protected method System.Int32 SendObserversRpc(System.String rpc)
 member Fomoxa.Networking.NetworkBehaviour protected method System.Int32 SendObserversRpc<TValues>(System.String rpc, TValues values)
 member Fomoxa.Networking.NetworkBehaviour protected method System.Void SetStateDirty()
+member Fomoxa.Networking.NetworkBehaviour protected virtual method System.Void OnAnimatorEvent(System.String name, System.Int32 layer)
 member Fomoxa.Networking.NetworkBehaviour protected virtual method System.Void OnApplyInput(Fomoxa.Networking.InputContext context)
 member Fomoxa.Networking.NetworkBehaviour protected virtual method System.Void OnCaptureState()
 member Fomoxa.Networking.NetworkBehaviour protected virtual method System.Void OnGatherInput()

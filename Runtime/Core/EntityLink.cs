@@ -12,6 +12,8 @@ namespace Fomoxa.Networking
             this.entity = entity;
         }
 
+        public INetworkEntity Entity => entity;
+
         public bool SpawnedOnServer => Server != null;
 
         public bool SpawnedOnClient => Client != null;

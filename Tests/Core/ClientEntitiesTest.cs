@@ -611,6 +611,8 @@ namespace Fomoxa.Networking.Tests
                 }
             }
 
+            INetworkEntity IBehaviourLink.Entity => this;
+
             bool IBehaviourLink.SpawnedOnServer => Record != null && Record.OnServer;
 
             bool IBehaviourLink.SpawnedOnClient => Record != null && Record.OnClient;

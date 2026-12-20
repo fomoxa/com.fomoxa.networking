@@ -197,6 +197,11 @@ namespace Fomoxa.Networking.Objects
                     {
                         behaviour.OnStartClient();
                     }
+
+                    foreach (EntityBehaviour behaviour in entity.EntityBehaviourList())
+                    {
+                        behaviour.OnClientStarted();
+                    }
                 }
             }
             catch

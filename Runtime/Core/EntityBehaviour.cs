@@ -42,6 +42,8 @@ namespace Fomoxa.Networking
 
         internal bool SpawnedOnClient => link != null && link.SpawnedOnClient;
 
+        internal ServerEntities ServerEntities => link?.Entity?.Record?.Server;
+
         internal virtual Type DeclaringType => GetType();
 
         internal virtual string DisplayName => DeclaringType.Name;
@@ -99,7 +101,27 @@ namespace Fomoxa.Networking
         {
         }
 
+        protected virtual void OnAnimatorEvent(string name, int layer)
+        {
+        }
+
+        internal void RaiseAnimatorEvent(string name, int layer)
+        {
+            if (link?.Entity is IEntityBehaviours entity)
+            {
+                IReadOnlyList<EntityBehaviour> behaviours = entity.EntityBehaviours;
+                for (int index = 0; index < behaviours.Count; index++)
+                {
+                    behaviours[index].OnAnimatorEvent(name, layer);
+                }
+            }
+        }
+
         internal virtual void PrepareState()
+        {
+        }
+
+        internal virtual void OnClientStarted()
         {
         }
 

@@ -24,7 +24,10 @@ namespace Fomoxa.Networking
         private bool layoutRead;
         private bool layoutReported;
         private bool ownerLayoutReported;
+        private bool timelineStateReported;
         private NetworkState networkState;
+        private AnimatorTimelinePlayer timelinePlayer;
+        private bool spawnStatesPending;
         private AnimatorStateFilter coreStateFilter;
         private uint layout;
         private int layerCount;
@@ -38,6 +41,11 @@ namespace Fomoxa.Networking
             get => networkState != null ? networkState.OwnerAuthority : ownerAuthority;
             set
             {
+                if (value && timelinePlayer?.Timeline != null)
+                {
+                    throw new InvalidOperationException($"{name}: the animator has a Timeline, which the server drives; it cannot also take its state from the owner");
+                }
+
                 if (networkState == null)
                 {
                     ownerAuthority = value;
@@ -45,6 +53,33 @@ namespace Fomoxa.Networking
                 }
 
                 networkState.OwnerAuthority = value;
+            }
+        }
+
+        public AnimatorTimeline Timeline
+        {
+            get => timelinePlayer?.Timeline;
+            set
+            {
+                if (value != null && OwnerAuthority)
+                {
+                    throw new InvalidOperationException($"{name}: OwnerAuthority is on, so the owner decides the Animator; turn it off before setting a Timeline");
+                }
+
+                if (value != null)
+                {
+                    EnsureLayout();
+                    if (value.LayerCount > layerCount)
+                    {
+                        throw new InvalidOperationException($"{name}: the Timeline has states on layer {value.LayerCount - 1}, but the Animator has {layerCount} layers");
+                    }
+                }
+
+                TimelinePlayer.Use(value);
+                if (value != null && spawnStatesPending)
+                {
+                    ApplySpawnStates();
+                }
             }
         }
 
@@ -57,6 +92,16 @@ namespace Fomoxa.Networking
         }
 
         internal AnimatorState State { get; } = new AnimatorState();
+
+        private AnimatorTimelinePlayer TimelinePlayer => timelinePlayer ??= new AnimatorTimelinePlayer(Core, () => Animator.speed);
+
+        public void Play(string path) => PlayOnAnimator(TimelinePlayer.Play(path));
+
+        public string GetCurrentState(int layer = 0) => timelinePlayer?.CurrentState(layer);
+
+        public float GetNormalizedTime(int layer = 0) => timelinePlayer != null ? timelinePlayer.NormalizedTime(layer) : 0f;
+
+        public bool IsFinished(int layer = 0) => timelinePlayer != null && timelinePlayer.IsFinished(layer);
 
         public void SetTrigger(string name) => SetTrigger(Animator.StringToHash(name), name);
 
@@ -87,6 +132,10 @@ namespace Fomoxa.Networking
             Animator.SetLayerWeight(layer, weight);
         }
 
+        public override void OnStartServer() => timelinePlayer?.Refresh();
+
+        public override void OnStopServer() => timelinePlayer?.Stop();
+
         public override void OnStartClient()
         {
             if (!CanApply())
@@ -95,18 +144,22 @@ namespace Fomoxa.Networking
             }
 
             ApplyParameters();
-            Animator target = Animator;
-            for (int layer = 0; layer < layerCount; layer++)
+            spawnStatesPending = true;
+        }
+
+        internal override void OnClientStarted()
+        {
+            if (spawnStatesPending)
             {
-                if (State.LayerStates[layer] != 0)
-                {
-                    target.Play(State.LayerStates[layer], layer, 0f);
-                }
+                ApplySpawnStates();
             }
         }
 
         internal override void OnResetForReuse()
         {
+            timelinePlayer?.Clear();
+            spawnStatesPending = false;
+            Clear(State.LayerStarts, (byte)0);
             State.Speed = 0f;
             Clear(State.Floats, 0f);
             Clear(State.Ints, 0);
@@ -144,6 +197,11 @@ namespace Fomoxa.Networking
             for (int layer = 0; layer < layerCount; layer++)
             {
                 State.LayerStates[layer] = target.GetCurrentAnimatorStateInfo(layer).fullPathHash;
+            }
+
+            if (timelinePlayer?.Timeline != null)
+            {
+                timelinePlayer.Write(State.LayerStates, State.LayerStarts);
             }
         }
 
@@ -217,7 +275,92 @@ namespace Fomoxa.Networking
                     target.SetTrigger(triggerHashes[index]);
                 }
             }
+
+            AnimatorTimeline described = timelinePlayer?.Timeline;
+            if (described == null)
+            {
+                return;
+            }
+
+            for (int layer = 0; layer < layerCount && layer < State.LayerStates.Count; layer++)
+            {
+                if (!described.HasLayer(layer))
+                {
+                    continue;
+                }
+
+                int value = State.LayerStates[layer];
+                byte starts = ValueAt(State.LayerStarts, layer);
+                if (value == ValueAt(previous.LayerStates, layer) && starts == ValueAt(previous.LayerStarts, layer))
+                {
+                    continue;
+                }
+
+                if (value == 0)
+                {
+                    continue;
+                }
+
+                if (described.TryFind(unchecked((uint)value), out TimelineState state))
+                {
+                    PlayOnAnimator(state);
+                }
+                else
+                {
+                    ReportUnknownTimelineState(value);
+                }
+            }
         }
+
+        private void ApplySpawnStates()
+        {
+            spawnStatesPending = false;
+            Animator target = Animator;
+            AnimatorTimeline described = timelinePlayer?.Timeline;
+            for (int layer = 0; layer < layerCount && layer < State.LayerStates.Count; layer++)
+            {
+                int value = State.LayerStates[layer];
+                if (value == 0)
+                {
+                    continue;
+                }
+
+                if (described == null || !described.HasLayer(layer))
+                {
+                    target.Play(value, layer, 0f);
+                }
+                else if (described.TryFind(unchecked((uint)value), out TimelineState state))
+                {
+                    target.Play(Animator.StringToHash(state.Path), layer, 0f);
+                }
+            }
+        }
+
+        private void ReportUnknownTimelineState(int value)
+        {
+            if (timelineStateReported)
+            {
+                return;
+            }
+
+            timelineStateReported = true;
+            Debug.LogError($"Fomoxa: {name} received animator timeline state 0x{unchecked((uint)value):X8}, but its Timeline has no state with that hash; the timelines differ between server and client, so the state is not applied");
+        }
+
+        private void PlayOnAnimator(TimelineState state)
+        {
+            int hash = Animator.StringToHash(state.Path);
+            if (state.Fade > 0f)
+            {
+                Animator.CrossFadeInFixedTime(hash, state.Fade, state.Layer);
+            }
+            else
+            {
+                Animator.Play(hash, state.Layer, 0f);
+            }
+        }
+
+        private static T ValueAt<T>(List<T> values, int index) => index < values.Count ? values[index] : default;
 
         private bool CanApply()
         {
@@ -319,6 +462,7 @@ namespace Fomoxa.Networking
             for (int layer = 0; layer < layerCount; layer++)
             {
                 State.LayerStates.Add(0);
+                State.LayerStarts.Add(0);
                 if (layer > 0)
                 {
                     State.LayerWeights.Add(0f);
@@ -372,6 +516,7 @@ namespace Fomoxa.Networking
             Resize(State.Triggers, triggerHashes.Count, (byte)0);
             Resize(State.LayerWeights, Math.Max(0, layerCount - 1), 0f);
             Resize(State.LayerStates, layerCount, 0);
+            Resize(State.LayerStarts, layerCount, (byte)0);
         }
 
         private static void Resize<T>(List<T> values, int count, T value)

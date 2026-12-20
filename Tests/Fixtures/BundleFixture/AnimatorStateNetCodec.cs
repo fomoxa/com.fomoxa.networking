@@ -4,9 +4,9 @@
 // source: Runtime/Core/SystemModels/AnimatorState.cs
 // model: AnimatorState
 // codec: net
-// fingerprint: sha256:946dea7480b40eb311c883b63d50dfe5b44739433bfe17780a05bbf5102edc27
+// fingerprint: sha256:9050832b72e3eb957f2462d8f787fdb5509d0f1bf5001b1011bfa6bf30bd3915
 // fomoxac-version: 0.2.3
-// generated-at: 2026-11-11T02:37:25Z
+// generated-at: 2026-12-20T12:46:32Z
 
 namespace BundleFixture
 {
@@ -23,6 +23,7 @@ namespace BundleFixture
 /// <item><description><c>Triggers</c>: <c>Array&lt;u8&gt;</c></description></item>
 /// <item><description><c>LayerWeights</c>: <c>Array&lt;f32&gt;</c></description></item>
 /// <item><description><c>LayerStates</c>: <c>Array&lt;i32&gt;</c></description></item>
+/// <item><description><c>LayerStarts</c>: <c>Array&lt;u8&gt;</c></description></item>
 /// </list>
 /// </remarks>
 public static class AnimatorStateNetCodec
@@ -35,7 +36,7 @@ public static class AnimatorStateNetCodec
 
     /// <summary>This message's wire-contract fingerprint - the same value
     /// <c>Handshake.cs</c> publishes, and the one a peer compares against.</summary>
-    public const ulong Fingerprint = 0x946DEA7480B40EB3;
+    public const ulong Fingerprint = 0x9050832B72E3EB95;
 
     /// <summary>Writes the <c>net</c> fields of <paramref name="value"/>, in declaration order.</summary>
     public static void Encode(Writer writer, Fomoxa.Networking.Messaging.AnimatorState value)
@@ -71,6 +72,11 @@ public static class AnimatorStateNetCodec
         foreach (var element in value.LayerStates)
         {
             writer.WriteI32(element);
+        }
+        writer.WriteArrayCount(value.LayerStarts.Count);
+        foreach (var element in value.LayerStarts)
+        {
+            writer.WriteU8(element);
         }
     }
 
@@ -183,6 +189,22 @@ public static class AnimatorStateNetCodec
         }
         ArrayField.Trim(layerStatesValueList, layerStatesValueCount);
         value.LayerStates = layerStatesValueList;
+        int layerStartsValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        var layerStartsValueList = ArrayField.Reuse(value.LayerStarts, layerStartsValueCount);
+        for (int i = 0; i < layerStartsValueCount; i++)
+        {
+            var element = reader.ReadU8();
+            if (i < layerStartsValueList.Count)
+            {
+                layerStartsValueList[i] = element;
+            }
+            else
+            {
+                layerStartsValueList.Add(element);
+            }
+        }
+        ArrayField.Trim(layerStartsValueList, layerStartsValueCount);
+        value.LayerStarts = layerStartsValueList;
     }
 }
 

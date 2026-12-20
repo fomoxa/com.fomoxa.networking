@@ -25,6 +25,8 @@ namespace Fomoxa.Networking.Objects
         private readonly LinkedList<EntityRecord> spawnOrder = new LinkedList<EntityRecord>();
         private readonly LinkedList<EntityRecord> inputOrder = new LinkedList<EntityRecord>();
         private readonly LinkedList<EntityRecord> stateOrder = new LinkedList<EntityRecord>();
+        private readonly List<AnimatorTimelinePlayer> timelines = new List<AnimatorTimelinePlayer>();
+        private readonly List<AnimatorTimelinePlayer> advancingTimelines = new List<AnimatorTimelinePlayer>();
         private readonly LinkedList<EntityRecord> markedOrder = new LinkedList<EntityRecord>();
         private List<EntityRecord> queuedStates = new List<EntityRecord>();
         private List<EntityRecord> syncingStates = new List<EntityRecord>();
@@ -916,6 +918,35 @@ namespace Fomoxa.Networking.Objects
             }
 
             record.TransformOrderNode = after == null ? transformOrder.AddFirst(record) : transformOrder.AddAfter(after, record);
+        }
+
+        internal void AddTimeline(AnimatorTimelinePlayer player)
+        {
+            if (!timelines.Contains(player))
+            {
+                timelines.Add(player);
+            }
+        }
+
+        internal void RemoveTimeline(AnimatorTimelinePlayer player) => timelines.Remove(player);
+
+        internal void AdvanceTimelines(float delta)
+        {
+            advancingTimelines.AddRange(timelines);
+            try
+            {
+                foreach (AnimatorTimelinePlayer player in advancingTimelines)
+                {
+                    if (timelines.Contains(player))
+                    {
+                        player.Advance(delta);
+                    }
+                }
+            }
+            finally
+            {
+                advancingTimelines.Clear();
+            }
         }
 
         public void SyncStates()

@@ -5,6 +5,8 @@ namespace Fomoxa.Networking
 {
     internal interface IBehaviourLink
     {
+        INetworkEntity Entity { get; }
+
         bool SpawnedOnServer { get; }
 
         bool SpawnedOnClient { get; }

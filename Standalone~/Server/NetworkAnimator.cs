@@ -19,6 +19,7 @@ namespace Fomoxa.Networking
         private AnimatorStateFilter layoutFilter;
         private bool layoutReported;
         private bool ownerLayoutReported;
+        private readonly AnimatorTimelinePlayer timeline;
         private float speed = 1f;
         private bool ownerAuthority;
 
@@ -31,6 +32,7 @@ namespace Fomoxa.Networking
 
             FloatStep = floatStep;
             this.ownerAuthority = ownerAuthority;
+            timeline = new AnimatorTimelinePlayer(Core, () => speed);
             var description = new StringBuilder();
             int floatCount = 0;
             int intCount = 0;
@@ -71,6 +73,11 @@ namespace Fomoxa.Networking
             get => networkState != null ? networkState.OwnerAuthority : ownerAuthority;
             set
             {
+                if (value && timeline.Timeline != null)
+                {
+                    throw new InvalidOperationException("the animator has a Timeline, which the server drives; it cannot also take its state from the owner");
+                }
+
                 if (networkState == null)
                 {
                     ownerAuthority = value;
@@ -81,6 +88,25 @@ namespace Fomoxa.Networking
             }
         }
 
+        public AnimatorTimeline Timeline
+        {
+            get => timeline.Timeline;
+            set
+            {
+                if (value != null && OwnerAuthority)
+                {
+                    throw new InvalidOperationException("OwnerAuthority is on, so the owner decides the Animator; turn it off before setting a Timeline");
+                }
+
+                if (value != null && value.LayerCount > layerCount)
+                {
+                    throw new InvalidOperationException($"the Timeline has states on layer {value.LayerCount - 1}, but the AnimatorLayout has {layerCount} layers");
+                }
+
+                timeline.Use(value);
+            }
+        }
+
         public float Speed
         {
             get => speed;
@@ -88,6 +114,18 @@ namespace Fomoxa.Networking
         }
 
         internal AnimatorState State { get; } = new AnimatorState();
+
+        public void Play(string path) => timeline.Play(path);
+
+        public string GetCurrentState(int layer = 0) => timeline.CurrentState(layer);
+
+        public float GetNormalizedTime(int layer = 0) => timeline.NormalizedTime(layer);
+
+        public bool IsFinished(int layer = 0) => timeline.IsFinished(layer);
+
+        public override void OnStartServer() => timeline.Refresh();
+
+        public override void OnStopServer() => timeline.Stop();
 
         public void SetFloat(string name, float value) => floats[IndexOf(name, AnimatorParameterKind.Float)] = value;
 
@@ -163,11 +201,17 @@ namespace Fomoxa.Networking
             {
                 State.LayerStates[layer] = 0;
             }
+
+            if (timeline.Timeline != null)
+            {
+                timeline.Write(State.LayerStates, State.LayerStarts);
+            }
         }
 
         internal override void OnResetForReuse()
         {
             speed = 1f;
+            timeline.Clear();
             Array.Clear(floats, 0, floats.Length);
             Array.Clear(ints, 0, ints.Length);
             Array.Clear(bools, 0, bools.Length);
@@ -178,6 +222,7 @@ namespace Fomoxa.Networking
             Clear(State.Bools, false);
             Clear(State.Triggers, (byte)0);
             Clear(State.LayerStates, 0);
+            Clear(State.LayerStarts, (byte)0);
             Clear(State.LayerWeights, 0f);
         }
 
@@ -251,6 +296,7 @@ namespace Fomoxa.Networking
             Resize(State.Triggers, triggerCount, (byte)0);
             Resize(State.LayerWeights, layerWeights.Length, 0f);
             Resize(State.LayerStates, layerCount, 0);
+            Resize(State.LayerStarts, layerCount, (byte)0);
         }
 
         private float Round(float value) => FloatStep > 0 ? MathF.Round(value / FloatStep) * FloatStep : value;

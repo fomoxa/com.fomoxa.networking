@@ -253,6 +253,7 @@ namespace Fomoxa.Networking
                     PublishContacts();
                 }
 
+                ServerManager.AdvanceTimelines((float)TimeManager.TickDelta);
                 TimeManager.RaiseTick();
                 TimeManager.RaisePostTick();
                 ServerManager.RebuildObserversRound();

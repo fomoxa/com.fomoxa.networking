@@ -31,6 +31,7 @@ namespace Fomoxa.Unity.Tests
         public void CreateServer()
         {
             RecordingBehaviour.Clear();
+            TimelineBehaviour.Clear();
             now = TimeSpan.Zero;
             network = new GameObject("InMemoryNetwork").AddComponent<InMemoryNetworkTransport>();
             created.Add(network.gameObject);
@@ -58,6 +59,7 @@ namespace Fomoxa.Unity.Tests
             created.Clear();
             TestPrefabs.DestroyAllInScene();
             RecordingBehaviour.Clear();
+            TimelineBehaviour.Clear();
         }
 
         [Test]
@@ -486,6 +488,164 @@ namespace Fomoxa.Unity.Tests
 
             Assert.Throws<ArgumentOutOfRangeException>(() => onServer.SetLayerWeight(-1, 1f));
             Assert.Throws<ArgumentOutOfRangeException>(() => onServer.SetLayerWeight(1, 1f));
+        }
+
+        [Test]
+        public void ATimelinePlayDrivesTheServerAnimatorAndTheClientFollowsChangesAndRestarts()
+        {
+            UseTimelinePrefab();
+            (NetworkManager client, ulong _) = Connect();
+            NetworkAnimator onServer = Instantiate();
+            server.ServerManager.Spawn(onServer.GetComponent<NetworkObject>());
+            RunFrames(3);
+            NetworkAnimator onClient = Remote(client, onServer);
+            Assert.AreSame(TimelineBehaviour.Timeline, onServer.Timeline);
+            Assert.AreSame(TimelineBehaviour.Timeline, onClient.Timeline);
+
+            onServer.Play("Base.Attack");
+            onServer.Play("Upper.Wave");
+            onServer.Animator.Update(0.2f);
+            RunFrames(3);
+            onClient.Animator.Update(0.2f);
+
+            Assert.AreEqual(Animator.StringToHash("Base.Attack"), onServer.Animator.GetCurrentAnimatorStateInfo(0).fullPathHash);
+            Assert.AreEqual(Animator.StringToHash("Base.Attack"), onClient.Animator.GetCurrentAnimatorStateInfo(0).fullPathHash);
+            Assert.AreEqual(Animator.StringToHash("Upper.Wave"), onClient.Animator.GetCurrentAnimatorStateInfo(1).fullPathHash);
+            Assert.AreEqual(unchecked((int)Fnv1a.Of("Base.Attack")), onServer.State.LayerStates[0]);
+            Assert.AreEqual(1, onServer.State.LayerStarts[0]);
+            Assert.AreEqual("Base.Attack", onServer.GetCurrentState());
+            Assert.IsNull(onClient.GetCurrentState());
+
+            onClient.Animator.Play("Base.Idle", 0, 0f);
+            onClient.Animator.Update(0f);
+            onServer.Play("Base.Attack");
+            RunFrames(3);
+            onClient.Animator.Update(0.2f);
+
+            Assert.AreEqual(2, onClient.State.LayerStarts[0]);
+            Assert.AreEqual(Animator.StringToHash("Base.Attack"), onClient.Animator.GetCurrentAnimatorStateInfo(0).fullPathHash);
+            Assert.Throws<InvalidOperationException>(() => onClient.Play("Base.Attack"));
+        }
+
+        [Test]
+        public void ALateClientStartsInTheTimelineStateThoughTheTimelineIsSetAfterTheAnimatorStarts()
+        {
+            UseTimelinePrefab();
+            NetworkAnimator onServer = Instantiate();
+            server.ServerManager.Spawn(onServer.GetComponent<NetworkObject>());
+            onServer.Play("Base.Attack");
+            RunFrames(3);
+
+            (NetworkManager late, ulong _) = Connect();
+            Animator onLate = Remote(late, onServer).Animator;
+            onLate.Update(0f);
+
+            Assert.AreEqual(Animator.StringToHash("Base.Attack"), onLate.GetCurrentAnimatorStateInfo(0).fullPathHash);
+        }
+
+        [Test]
+        public void TimelineEventsReachEveryBehaviourOfTheObjectOnTheServerOnly()
+        {
+            UseTimelinePrefab();
+            (NetworkManager client, ulong _) = Connect();
+            NetworkAnimator onServer = Instantiate();
+            server.ServerManager.Spawn(onServer.GetComponent<NetworkObject>());
+            RunFrames(3);
+
+            onServer.Play("Base.Attack");
+            RunFrames(30);
+
+            CollectionAssert.AreEqual(new[] { "Swing 0", "Hit 0" }, TimelineBehaviour.Fired);
+            Assert.IsTrue(onServer.IsFinished());
+            Assert.AreEqual(1f, onServer.GetNormalizedTime());
+        }
+
+        [Test]
+        public void AHostSetsTheSameTimelineTwiceAndPlaysItOnce()
+        {
+            UseTimelinePrefab();
+            var hostNetwork = new GameObject("HostNetwork").AddComponent<InMemoryNetworkTransport>();
+            created.Add(hostNetwork.gameObject);
+            NetworkManager host = CreateManager(hostNetwork, prefab);
+            host.ServerManager.StartConnection(2);
+            host.ClientManager.StartConnection("unused.invalid", 2);
+            RunFrames(20);
+            NetworkAnimator shared = Instantiate();
+            host.ServerManager.Spawn(shared.GetComponent<NetworkObject>());
+            shared.Play("Base.Attack");
+            RunFrames(30);
+
+            CollectionAssert.AreEqual(new[] { "Swing 0", "Hit 0" }, TimelineBehaviour.Fired);
+        }
+
+        [Test]
+        public void TheTimelineAndOwnerAuthorityExcludeEachOther()
+        {
+            UseTimelinePrefab();
+            NetworkAnimator onServer = Instantiate();
+            onServer.Timeline = TimelineBehaviour.Timeline;
+
+            Assert.Throws<InvalidOperationException>(() => onServer.OwnerAuthority = true);
+            onServer.Timeline = null;
+            onServer.OwnerAuthority = true;
+            Assert.Throws<InvalidOperationException>(() => onServer.Timeline = TimelineBehaviour.Timeline);
+            Assert.Throws<InvalidOperationException>(() => onServer.Play("Base.Attack"));
+        }
+
+        [Test]
+        public void ATimelineWithALayerTheAnimatorDoesNotHaveThrows()
+        {
+            var timeline = new AnimatorTimeline();
+            timeline.AddState("Base.Idle", 1f, loop: true);
+            timeline.AddState("Upper.Wave", 1f, loop: true, layer: 1);
+            NetworkAnimator singleLayer = Instantiate();
+
+            Assert.Throws<InvalidOperationException>(() => singleLayer.Timeline = timeline);
+            Assert.IsNull(singleLayer.Timeline);
+        }
+
+        [Test]
+        public void AClientReportsATimelineStateItsTimelineDoesNotHaveOnce()
+        {
+            UseTimelinePrefab();
+            (NetworkManager client, ulong _) = Connect();
+            NetworkAnimator onServer = Instantiate();
+            server.ServerManager.Spawn(onServer.GetComponent<NetworkObject>());
+            RunFrames(3);
+            NetworkAnimator onClient = Remote(client, onServer);
+            var other = new AnimatorTimeline();
+            other.AddState("Base.Idle", 1f, loop: true);
+            onClient.Timeline = other;
+
+            LogAssert.Expect(LogType.Error, new Regex("received animator timeline state 0x[0-9A-F]{8}, but its Timeline has no state with that hash"));
+            onServer.Play("Base.Attack");
+            RunFrames(3);
+            onServer.Play("Base.Attack");
+            RunFrames(3);
+
+            LogAssert.NoUnexpectedReceived();
+            Assert.AreEqual(2, onClient.State.LayerStarts[0]);
+        }
+
+        private void UseTimelinePrefab()
+        {
+            var timeline = new AnimatorTimeline();
+            timeline.AddState("Base.Idle", 1f, loop: true);
+            timeline.AddState("Base.Attack", 0.5f, loop: false, fade: 0.1f);
+            timeline.AddEvent("Base.Attack", 0f, "Swing");
+            timeline.AddEvent("Base.Attack", 0.5f, "Hit");
+            timeline.AddState("Upper.Wave", 1f, loop: true, layer: 1);
+            TimelineBehaviour.Timeline = timeline;
+
+            AnimatorController controller = TwoLayerController();
+            controller.layers[0].stateMachine.AddState("Attack");
+            controller.layers[1].stateMachine.AddState("Wave");
+            prefab = Animated("Timeline", controller);
+            prefab.gameObject.AddComponent<TimelineBehaviour>();
+            server.ServerManager.StopConnection();
+            managers.Remove(server);
+            server = CreateManager(network, prefab);
+            server.ServerManager.StartConnection(1);
         }
 
         private static AnimatorController TwoLayerController()

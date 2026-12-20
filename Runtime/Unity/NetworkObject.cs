@@ -552,6 +552,8 @@ namespace Fomoxa.Networking
             HandleDestroy();
         }
 
+        INetworkEntity IBehaviourLink.Entity => this;
+
         bool IBehaviourLink.SpawnedOnServer => Server != null;
 
         bool IBehaviourLink.SpawnedOnClient => Client != null;

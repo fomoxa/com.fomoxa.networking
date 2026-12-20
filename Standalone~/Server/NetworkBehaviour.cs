@@ -131,6 +131,10 @@ namespace Fomoxa.Networking
         {
         }
 
+        protected virtual void OnAnimatorEvent(string name, int layer)
+        {
+        }
+
         internal virtual void PrepareState()
         {
         }
@@ -215,6 +219,8 @@ namespace Fomoxa.Networking
             }
 
             protected override void OnReconciled(uint tick) => Owner.OnReconciled(tick);
+
+            protected override void OnAnimatorEvent(string name, int layer) => Owner.OnAnimatorEvent(name, layer);
         }
     }
 }

@@ -383,6 +383,8 @@ namespace Fomoxa.Networking
 
         internal void SyncStates() => Entities.SyncStates();
 
+        internal void AdvanceTimelines(float delta) => Entities.AdvanceTimelines(delta);
+
         internal void CheckStateMarks(TimeSpan now) => Entities.CheckStateMarks(now);
 
         internal void SyncTransforms(uint tick) => Entities.SyncTransforms(tick);

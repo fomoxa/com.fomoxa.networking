@@ -144,7 +144,15 @@ namespace Fomoxa.Networking
         {
         }
 
+        protected virtual void OnAnimatorEvent(string name, int layer)
+        {
+        }
+
         internal virtual void PrepareState()
+        {
+        }
+
+        internal virtual void OnClientStarted()
         {
         }
 
@@ -225,6 +233,8 @@ namespace Fomoxa.Networking
 
             internal override void PrepareState() => owner.PrepareState();
 
+            internal override void OnClientStarted() => owner.OnClientStarted();
+
             protected override void OnRegisterGeneratedRpcs(NetworkRpcs rpc) => owner.OnRegisterGeneratedRpcs(rpc);
 
             protected override void OnRegisterState(NetworkState state)
@@ -240,6 +250,8 @@ namespace Fomoxa.Networking
             }
 
             protected override void OnReconciled(uint tick) => owner.OnReconciled(tick);
+
+            protected override void OnAnimatorEvent(string name, int layer) => owner.OnAnimatorEvent(name, layer);
         }
     }
 }
