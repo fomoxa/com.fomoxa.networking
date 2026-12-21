@@ -56,9 +56,15 @@ namespace Fomoxa.Networking.Transports
                 return ConnectStatus.Failed;
             }
 
+            IPEndPoint remote = UdpSockets.FirstRoutable(addresses, port);
+            if (remote == null)
+            {
+                return ConnectStatus.Failed;
+            }
+
             try
             {
-                transport = UdpTransport.Connect(new IPEndPoint(addresses[0], port));
+                transport = UdpTransport.Connect(remote);
                 return ConnectStatus.Connected;
             }
             catch (SocketException)

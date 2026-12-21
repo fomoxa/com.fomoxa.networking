@@ -20,6 +20,8 @@ namespace Fomoxa.Networking.Tests
         private static readonly byte[] Key = Enumerable.Range(1, ConnectTokens.KeyLength).Select(value => (byte)value).ToArray();
         private static readonly byte[] Hello = Encoding.ASCII.GetBytes("a frame the client sends first");
 
+        private static readonly IPAddress WithoutRoute = new IPAddress(IPAddress.Parse("fe80::1").GetAddressBytes(), int.MaxValue);
+
         private readonly List<IDisposable> owned = new List<IDisposable>();
         private DateTime now;
         private ConnectTokens tokens;
@@ -489,6 +491,28 @@ namespace Fomoxa.Networking.Tests
         }
 
         [Test]
+        public void TheConnectorSkipsAnAddressWithoutARoute()
+        {
+            byte[] grant = tokens.Issue("pod-a", 77, ReadOnlyMemory<byte>.Empty);
+            var resolver = new FixedResolver(WithoutRoute, IPAddress.Loopback);
+            using var connector = new EncryptedUdpConnector(resolver, port, 77, GrantOf(grant));
+
+            Assert.AreEqual(ConnectStatus.Connected, connector.Poll(out ITransport client));
+            Own(client).Send(Hello);
+            CollectionAssert.AreEqual(Hello, ReceiveOne(AcceptOne()));
+        }
+
+        [Test]
+        public void TheConnectorFailsAtOnceWhenNoAddressHasARoute()
+        {
+            byte[] grant = tokens.Issue("pod-a", 77, ReadOnlyMemory<byte>.Empty);
+            using var connector = new EncryptedUdpConnector(new FixedResolver(WithoutRoute), port, 77, GrantOf(grant));
+
+            Assert.AreEqual(ConnectStatus.Failed, connector.Poll(out ITransport client));
+            Assert.IsNull(client);
+        }
+
+        [Test]
         public void SessionKeysAreHkdfSha256OfTheTokenKeyWithTheAttemptAsSalt()
         {
             byte[] tokenKey = Enumerable.Range(1, 32).Select(value => (byte)value).ToArray();
@@ -627,6 +651,22 @@ namespace Fomoxa.Networking.Tests
             var grant = new ConnectionGrant();
             ConnectionGrantNetAdapter.Instance.Decode(issued, ref grant);
             return grant;
+        }
+
+        private sealed class FixedResolver : IHostResolver
+        {
+            private readonly IPAddress[] addresses;
+
+            public FixedResolver(params IPAddress[] addresses)
+            {
+                this.addresses = addresses;
+            }
+
+            public ResolveStatus Poll(out IPAddress[] resolved)
+            {
+                resolved = addresses;
+                return ResolveStatus.Resolved;
+            }
         }
 
         private sealed class Relay : IDisposable

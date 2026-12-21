@@ -137,9 +137,14 @@ namespace Fomoxa.Networking.Transports
                 return ConnectStatus.Failed;
             }
 
+            IPEndPoint remote = UdpSockets.FirstRoutable(addresses, port);
+            if (remote == null)
+            {
+                return ConnectStatus.Failed;
+            }
+
             try
             {
-                var remote = new IPEndPoint(addresses[0], port);
                 Socket socket = UdpSockets.Create(remote.AddressFamily);
                 socket.Bind(new IPEndPoint(UdpSockets.AnyAddress(remote.AddressFamily), 0));
                 transport = new EncryptedDatagramTransport(new UdpDatagramLink(socket, remote), sessionId, grant);

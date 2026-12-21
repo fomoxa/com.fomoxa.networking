@@ -29,6 +29,20 @@ namespace Fomoxa.Networking.Transports
         public static IPAddress AnyAddress(AddressFamily family) =>
             family == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any;
 
+        public static IPEndPoint FirstRoutable(IPAddress[] addresses, ushort port)
+        {
+            foreach (IPAddress address in addresses)
+            {
+                var remote = new IPEndPoint(address, port);
+                if (HasRoute(remote))
+                {
+                    return remote;
+                }
+            }
+
+            return null;
+        }
+
         public static SendOutcome SendTo(Socket socket, byte[] bytes, int length, IPEndPoint address)
         {
             try
@@ -82,6 +96,20 @@ namespace Fomoxa.Networking.Transports
             catch (ObjectDisposedException)
             {
                 return UdpReceiveStatus.Closed;
+            }
+        }
+
+        private static bool HasRoute(IPEndPoint remote)
+        {
+            try
+            {
+                using var probe = new Socket(remote.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
+                probe.Connect(remote);
+                return true;
+            }
+            catch (SocketException)
+            {
+                return false;
             }
         }
 

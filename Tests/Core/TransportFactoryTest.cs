@@ -10,6 +10,8 @@ namespace Fomoxa.Networking.Tests
 {
     public sealed class TransportFactoryTest
     {
+        private static readonly IPAddress WithoutRoute = new IPAddress(IPAddress.Parse("fe80::1").GetAddressBytes(), int.MaxValue);
+
         private sealed class ScriptedResolver : IHostResolver
         {
             private readonly int pendingPolls;
@@ -172,6 +174,36 @@ namespace Fomoxa.Networking.Tests
 
             Assert.AreEqual(ConnectStatus.Connected, PollUntilDone(connector, listener, out ITransport transport));
             transport.Dispose();
+        }
+
+        [Test]
+        public void UdpConnectorKeepsTheFirstAddressWhenEveryAddressHasARoute()
+        {
+            var other = IPAddress.Parse("127.0.0.2");
+            using var connector = new UdpConnector(new ScriptedResolver(0, IPAddress.Loopback, other), 9);
+
+            Assert.AreEqual(ConnectStatus.Connected, connector.Poll(out ITransport transport));
+            Assert.AreEqual(IPAddress.Loopback, ((UdpTransport)transport).Peer.Address);
+            transport.Dispose();
+        }
+
+        [Test]
+        public void UdpConnectorSkipsAnAddressWithoutARoute()
+        {
+            using var connector = new UdpConnector(new ScriptedResolver(0, WithoutRoute, IPAddress.Loopback), 9);
+
+            Assert.AreEqual(ConnectStatus.Connected, connector.Poll(out ITransport transport));
+            Assert.AreEqual(IPAddress.Loopback, ((UdpTransport)transport).Peer.Address);
+            transport.Dispose();
+        }
+
+        [Test]
+        public void UdpConnectorFailsAtOnceWhenNoAddressHasARoute()
+        {
+            using var connector = new UdpConnector(new ScriptedResolver(0, WithoutRoute, WithoutRoute), 9);
+
+            Assert.AreEqual(ConnectStatus.Failed, connector.Poll(out ITransport transport));
+            Assert.IsNull(transport);
         }
     }
 }
