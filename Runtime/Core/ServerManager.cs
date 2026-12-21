@@ -215,7 +215,9 @@ namespace Fomoxa.Networking
             var localListener = new LoopbackListener(loopbackCapacity);
             LocalListener = localListener;
             Port = boundPort;
-            session.Start(new CompositeListener(new[] { network, localListener }, new[] { transport.FrameBudget, transport.FrameBudget }));
+            var listener = new CompositeListener(new[] { network, localListener }, new[] { transport.FrameBudget, transport.FrameBudget });
+            listener.LogIPv4Only(log);
+            session.Start(listener);
             session.LocalListenerIndex = 1;
             SpawnSceneObjects();
         }

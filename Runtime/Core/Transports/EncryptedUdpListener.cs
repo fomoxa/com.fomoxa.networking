@@ -37,7 +37,20 @@ namespace Fomoxa.Networking.Transports
             }
 
             socket = UdpSockets.Create(local.AddressFamily);
-            socket.Bind(local);
+            try
+            {
+                if (local.AddressFamily == AddressFamily.InterNetworkV6)
+                {
+                    socket.DualMode = true;
+                }
+
+                socket.Bind(local);
+            }
+            catch (SocketException)
+            {
+                socket.Dispose();
+                throw;
+            }
         }
 
         public IPEndPoint LocalEndPoint => (IPEndPoint)socket.LocalEndPoint;

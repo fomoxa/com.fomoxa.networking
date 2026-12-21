@@ -59,9 +59,11 @@ namespace Fomoxa.Networking.Transports
                 throw new InvalidOperationException("an encrypted UDP listener needs the ConnectTokens and the target name of this server");
             }
 
-            var listener = new EncryptedUdpListener(new IPEndPoint(IPAddress.Any, port), tokens, target, BehindGateway);
-            boundPort = (ushort)listener.LocalEndPoint.Port;
-            return listener;
+            return IpListeners.OpenDual(
+                port,
+                local => new EncryptedUdpListener(local, tokens, target, BehindGateway),
+                listener => listener.LocalEndPoint,
+                out boundPort);
         }
 
         public ITransportConnector CreateConnector(string address, ushort port) =>

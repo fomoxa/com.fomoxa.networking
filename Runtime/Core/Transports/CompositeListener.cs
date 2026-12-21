@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Net.Sockets;
 using Fomoxa.Net.Transports;
 
 namespace Fomoxa.Networking.Transports
@@ -34,6 +35,8 @@ namespace Fomoxa.Networking.Transports
             this.listeners = (IListenerTransport[])listeners.Clone();
             this.budgets = (int[])budgets?.Clone();
         }
+
+        internal SocketError? IPv6Error { get; set; }
 
         public AcceptOutcome Accept()
         {
@@ -114,6 +117,19 @@ namespace Fomoxa.Networking.Transports
             return true;
         }
 
+        internal void LogIPv4Only(NetworkLog log)
+        {
+            if (IPv6Error.HasValue)
+            {
+                log.Info($"the server accepts IPv4 only: opening the IPv6 socket failed ({IPv6Error})");
+            }
+
+            foreach (IListenerTransport listener in listeners)
+            {
+                NestedComposite(listener)?.LogIPv4Only(log);
+            }
+        }
+
         public void Dispose()
         {
             foreach (IListenerTransport listener in listeners)
@@ -128,6 +144,7 @@ namespace Fomoxa.Networking.Transports
             {
                 inner.TryTakeAcceptedConnectionData(out _);
                 inner.TryTakeAcceptedArrival(out _);
+                inner.TryTakeAcceptedListener(out _);
             }
 
             acceptedConnectionData.Enqueue(transport is IConnectionData connection ? connection.ConnectionData : ReadOnlyMemory<byte>.Empty);

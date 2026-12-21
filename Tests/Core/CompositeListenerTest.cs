@@ -82,6 +82,7 @@ namespace Fomoxa.Networking.Tests
             Assert.IsFalse(inner.TryTakeAcceptedConnectionData(out _));
             Assert.IsTrue(outer.TryTakeAcceptedConnectionData(out ReadOnlyMemory<byte> data));
             CollectionAssert.AreEqual(new byte[] { 7 }, data.ToArray());
+            Assert.IsFalse(inner.TryTakeAcceptedListener(out _), "the outer listener drained the inner one");
         }
 
         [Test]

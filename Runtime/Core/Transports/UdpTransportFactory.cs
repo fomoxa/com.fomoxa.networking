@@ -8,12 +8,8 @@ namespace Fomoxa.Networking.Transports
     {
         public int FrameBudget => 1200;
 
-        public IListenerTransport CreateListener(ushort port, out ushort boundPort)
-        {
-            var listener = new UdpServerTransport(new IPEndPoint(IPAddress.Any, port));
-            boundPort = (ushort)listener.LocalEndPoint.Port;
-            return listener;
-        }
+        public IListenerTransport CreateListener(ushort port, out ushort boundPort) =>
+            IpListeners.OpenPair(port, local => new UdpServerTransport(local), listener => listener.LocalEndPoint, out boundPort);
 
         public ITransportConnector CreateConnector(string address, ushort port) =>
             new UdpConnector(address, port);

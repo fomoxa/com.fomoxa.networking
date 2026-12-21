@@ -29,6 +29,12 @@ namespace Fomoxa.Networking.Transports
         public static IPAddress AnyAddress(AddressFamily family) =>
             family == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any;
 
+        public static bool NewIPv6SocketsTakeIPv4()
+        {
+            using var socket = new Socket(AddressFamily.InterNetworkV6, SocketType.Dgram, ProtocolType.Udp);
+            return socket.DualMode;
+        }
+
         public static IPEndPoint FirstRoutable(IPAddress[] addresses, ushort port)
         {
             foreach (IPAddress address in addresses)

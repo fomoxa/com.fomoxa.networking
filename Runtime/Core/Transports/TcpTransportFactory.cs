@@ -17,12 +17,8 @@ namespace Fomoxa.Networking.Transports
 
         public int FrameBudget => FomoxaWire.MaxDataFrameSize;
 
-        public IListenerTransport CreateListener(ushort port, out ushort boundPort)
-        {
-            var listener = new TcpListenerTransport(new IPEndPoint(IPAddress.Any, port));
-            boundPort = (ushort)listener.LocalEndPoint.Port;
-            return listener;
-        }
+        public IListenerTransport CreateListener(ushort port, out ushort boundPort) =>
+            IpListeners.OpenPair(port, local => new TcpListenerTransport(local), listener => listener.LocalEndPoint, out boundPort);
 
         public ITransportConnector CreateConnector(string address, ushort port) =>
             Tls == null ? new TcpConnector(address, port) : (ITransportConnector)new TlsTcpConnector(new HostResolver(address), port, address, Tls);
