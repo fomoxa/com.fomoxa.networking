@@ -121,7 +121,7 @@ namespace Fomoxa.Networking.Transports
         {
             if (IPv6Error.HasValue)
             {
-                log.Info($"the server accepts IPv4 only: opening the IPv6 socket failed ({IPv6Error})");
+                log.Info($"Fomoxa: the server accepts IPv4 only, because opening the IPv6 socket failed ({IPv6Error})");
             }
 
             foreach (IListenerTransport listener in listeners)
