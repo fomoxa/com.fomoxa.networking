@@ -116,6 +116,7 @@ namespace Fomoxa.Networking.Objects
             objects.DespawnWithOwner = objectId => !spawned.TryGetValue(objectId, out EntityRecord record) || record.Representation.DespawnWithOwner;
             objects.Despawner = DespawnForLeavingOwner;
             objects.OnObserverAdded += RememberEntered;
+            objects.HidesStateFromOthers = HidesStateFromOthers;
             session.OnRemoteConnectionState += ForgetLeavingPeer;
             session.OnServerConnectionState += DespawnAllWhenStopped;
         }
@@ -237,6 +238,10 @@ namespace Fomoxa.Networking.Objects
                     comparesState |= !behaviour.StateSlot.OnlyWhenDirty;
                     record.HasMarkedState |= behaviour.StateSlot.OnlyWhenDirty;
                 }
+
+                bool hasState = behaviour.StateSlot != null || behaviour.Collections.Count > 0;
+                record.HasOwnerOnlyState |= hasState && behaviour.StateReaders == StateReaders.Owner;
+                record.HasPacedState |= hasState && behaviour.StateSendInterval > 1;
 
                 foreach (CollectionSlot slot in behaviour.Collections)
                 {
@@ -658,12 +663,14 @@ namespace Fomoxa.Networking.Objects
                 record.StatesStale = false;
             }
 
+            bool showsOwnerState = Objects.SpawnShowsOwnerState;
             for (int index = 0; index < behaviours.Count; index++)
             {
-                spawnStates.Add(behaviours[index].StateSlot?.Sent ?? ReadOnlyMemory<byte>.Empty);
+                bool hidden = !showsOwnerState && behaviours[index].StateReaders == StateReaders.Owner;
+                spawnStates.Add(hidden ? ReadOnlyMemory<byte>.Empty : behaviours[index].StateSlot?.Sent ?? ReadOnlyMemory<byte>.Empty);
             }
 
-            WriteSpawnCollections(behaviours);
+            WriteSpawnCollections(behaviours, showsOwnerState);
             entity.ReadRootPose(out Vector3 worldPosition, out Quaternion worldRotation, out Vector3 localScale);
             return new SpawnData(record.Fingerprint, worldPosition, worldRotation, localScale, spawnStates, spawnCollections);
         }
@@ -1023,7 +1030,7 @@ namespace Fomoxa.Networking.Objects
             }
         }
 
-        public void SyncStates()
+        public void SyncStates(uint tick)
         {
             (queuedStates, syncingStates) = (syncingStates, queuedStates);
             if (syncingStates.Count > 1)
@@ -1051,7 +1058,7 @@ namespace Fomoxa.Networking.Objects
                     node = node.Next;
                 }
 
-                SyncState(record);
+                SyncState(record, tick);
             }
 
             syncingStates.Clear();
@@ -1128,9 +1135,15 @@ namespace Fomoxa.Networking.Objects
             }
         }
 
-        private void SyncState(EntityRecord record)
+        private void SyncState(EntityRecord record, uint tick)
         {
             IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
+            if (!record.StatePhaseSet)
+            {
+                record.StatePhaseSet = true;
+                record.StatePhaseTick = tick;
+            }
+
             if (Objects.ObserversOf(record.ObjectId).Count == 0)
             {
                 record.StatesStale = true;
@@ -1146,10 +1159,103 @@ namespace Fomoxa.Networking.Objects
             }
 
             bool marked = record.HasMarkedState;
+            bool waiting = false;
             for (int index = 0; index < behaviours.Count; index++)
             {
-                SyncBehaviourState(record, behaviours[index], (byte)index, marked);
-                SyncCollections(record, behaviours[index], (byte)index);
+                EntityBehaviour behaviour = behaviours[index];
+                if (record.HasPacedState && (tick - record.StatePhaseTick) % (uint)behaviour.StateSendInterval != 0)
+                {
+                    waiting |= HasUnsent(behaviour);
+                    continue;
+                }
+
+                SyncBehaviourState(record, behaviour, (byte)index, marked);
+                SyncCollections(record, behaviour, (byte)index);
+            }
+
+            if (waiting && record.StateOrderNode == null)
+            {
+                QueueState(record);
+            }
+        }
+
+        private static bool HasUnsent(EntityBehaviour behaviour)
+        {
+            if (behaviour.StateSlot != null && behaviour.StateSlot.Dirty)
+            {
+                return true;
+            }
+
+            foreach (CollectionSlot slot in behaviour.Collections)
+            {
+                if (slot.HasPending)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool HidesStateFromOthers(uint objectId)
+        {
+            EntityRecord record = Spawning;
+            if (record == null && !spawned.TryGetValue(objectId, out record))
+            {
+                return false;
+            }
+
+            return record.HasOwnerOnlyState;
+        }
+
+        private void SendState(EntityRecord record, EntityBehaviour behaviour, uint messageId, byte index, ReadOnlySpan<byte> body, ulong exceptPeerId)
+        {
+            if (behaviour.StateReaders != StateReaders.Owner)
+            {
+                Objects.SendToObservers(messageId, record.ObjectId, index, body, exceptPeerId);
+                return;
+            }
+
+            ulong ownerId = record.OwnerId;
+            if (ownerId != 0)
+            {
+                Objects.SendToObserver(ownerId, messageId, record.ObjectId, index, body);
+            }
+        }
+
+        private void SendOwnerOnlyStates(EntityRecord record, ulong ownerId)
+        {
+            if (!record.HasOwnerOnlyState || ownerId == 0 || Objects.OwnerEntered || !Objects.IsObserver(record.ObjectId, ownerId))
+            {
+                return;
+            }
+
+            if (record.StatesStale)
+            {
+                CaptureStates(record.Representation.EntityBehaviourList(), false);
+                record.StatesStale = false;
+            }
+
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
+            CollectionProtocol protocol = stateProtocol.Collections;
+            for (int index = 0; index < behaviours.Count; index++)
+            {
+                EntityBehaviour behaviour = behaviours[index];
+                if (behaviour.StateReaders != StateReaders.Owner)
+                {
+                    continue;
+                }
+
+                StateSlot slot = behaviour.StateSlot;
+                if (slot != null)
+                {
+                    session.SendToObject(ownerId, slot.MessageId, record.ObjectId, (byte)index, slot.Sent.Span);
+                }
+
+                foreach (CollectionSlot collection in behaviour.Collections)
+                {
+                    session.SendToObject(ownerId, protocol.ContentCodec.MessageId, record.ObjectId, (byte)index, protocol.ContentCodec.Encode(collection.Content()).Span);
+                }
             }
         }
 
@@ -1180,7 +1286,7 @@ namespace Fomoxa.Networking.Objects
                 }
             }
 
-            Objects.SendToObservers(messageId, record.ObjectId, index, body, slot.OwnerDriven ? slot.DrivenBy : 0);
+            SendState(record, behaviour, messageId, index, body, slot.OwnerDriven ? slot.DrivenBy : 0);
         }
 
         private static void Prepare(EntityBehaviour behaviour)
@@ -1204,16 +1310,16 @@ namespace Fomoxa.Networking.Objects
                 IMessageCodec<CollectionChanges> codec = stateProtocol.Collections.ChangesCodec;
                 ReadOnlySpan<byte> body = codec.Encode(collectionChanges).Span;
                 slot.ClearPending();
-                Objects.SendToObservers(codec.MessageId, record.ObjectId, index, body);
+                SendState(record, behaviour, codec.MessageId, index, body, 0);
             }
         }
 
-        private void WriteSpawnCollections(IReadOnlyList<EntityBehaviour> behaviours)
+        private void WriteSpawnCollections(IReadOnlyList<EntityBehaviour> behaviours, bool showsOwnerState)
         {
             spawnCollectionBytes.Clear();
             foreach (EntityBehaviour behaviour in behaviours)
             {
-                if (behaviour.Collections.Count == 0)
+                if (behaviour.Collections.Count == 0 || (!showsOwnerState && behaviour.StateReaders == StateReaders.Owner))
                 {
                     spawnCollectionBytes.Add(ReadOnlySpan<byte>.Empty);
                     continue;
@@ -1552,7 +1658,7 @@ namespace Fomoxa.Networking.Objects
             }
 
             StateSlot slot = behaviours[behaviourIndex].StateSlot;
-            if (slot == null || !Objects.IsObserver(objectId, peerId))
+            if (slot == null || !Objects.IsObserver(objectId, peerId) || !Reads(record, behaviours[behaviourIndex], peerId))
             {
                 return;
             }
@@ -1573,6 +1679,11 @@ namespace Fomoxa.Networking.Objects
                 return;
             }
 
+            if (!Reads(record, behaviours[behaviourIndex], peerId))
+            {
+                return;
+            }
+
             CollectionProtocol protocol = stateProtocol.Collections;
             protocol.ResyncCodec.Decode(body, ref collectionResync);
             CollectionSlot slot = behaviours[behaviourIndex].CollectionAt(collectionResync.Collection);
@@ -1583,6 +1694,9 @@ namespace Fomoxa.Networking.Objects
 
             session.SendToObject(peerId, protocol.ContentCodec.MessageId, objectId, behaviourIndex, protocol.ContentCodec.Encode(slot.Content()).Span);
         }
+
+        private static bool Reads(EntityRecord record, EntityBehaviour behaviour, ulong peerId) =>
+            behaviour.StateReaders != StateReaders.Owner || (peerId != 0 && record.OwnerId == peerId);
 
         private bool DecideObserver(uint objectId, ulong peerId)
         {
@@ -1750,6 +1864,7 @@ namespace Fomoxa.Networking.Objects
             AddOwned(args.OwnerId, record);
             MoveOwnerStreams(record, args.OwnerId);
             MoveOwnerStates(record, args.PreviousOwnerId, args.OwnerId);
+            SendOwnerOnlyStates(record, args.OwnerId);
             bool ownerLeft = args.PreviousOwnerId != 0 && session.PeerState(args.PreviousOwnerId) != ConnectionState.Started;
             try
             {

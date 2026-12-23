@@ -294,7 +294,7 @@ namespace Fomoxa.Networking.Tests
                         target.MoveTo(tick);
                     }
 
-                    Server.SyncStates();
+                    Server.SyncStates(tick);
                     Server.SyncTransforms(tick);
                     Server.RewindHistory.Record(tick);
                     Run(3);

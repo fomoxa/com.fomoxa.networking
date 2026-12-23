@@ -17,5 +17,9 @@ namespace Fomoxa.Networking
         public string Model { get; }
 
         public bool OnlyWhenDirty { get; set; }
+
+        public StateReaders Readers { get; set; }
+
+        public int SendInterval { get; set; } = 1;
     }
 }

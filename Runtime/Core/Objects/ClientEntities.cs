@@ -332,13 +332,19 @@ namespace Fomoxa.Networking.Objects
 
         private bool TryApplySpawn(IReadOnlyList<EntityBehaviour> behaviours, in SpawnedObject spawnedObject, bool shared)
         {
-            if (!TryStageCollections(behaviours, spawnedObject.Collections) || !TryApplyStates(behaviours, spawnedObject.States, shared))
+            bool readsOwnerState = spawnedObject.OwnerId != 0 && spawnedObject.OwnerId == Objects.LocalPeerId;
+            if (!TryStageCollections(behaviours, spawnedObject.Collections, readsOwnerState) || !TryApplyStates(behaviours, spawnedObject.States, shared, readsOwnerState))
             {
                 return false;
             }
 
             foreach (EntityBehaviour behaviour in behaviours)
             {
+                if (!Reads(behaviour, readsOwnerState))
+                {
+                    continue;
+                }
+
                 foreach (CollectionSlot slot in behaviour.Collections)
                 {
                     slot.Commit(shared, false);
@@ -348,7 +354,10 @@ namespace Fomoxa.Networking.Objects
             return true;
         }
 
-        private bool TryStageCollections(IReadOnlyList<EntityBehaviour> behaviours, IReadOnlyList<ReadOnlyMemory<byte>> collections)
+        private static bool Reads(EntityBehaviour behaviour, bool readsOwnerState) =>
+            readsOwnerState || behaviour.StateReaders != StateReaders.Owner;
+
+        private bool TryStageCollections(IReadOnlyList<EntityBehaviour> behaviours, IReadOnlyList<ReadOnlyMemory<byte>> collections, bool readsOwnerState)
         {
             if (collections.Count != behaviours.Count)
             {
@@ -358,6 +367,16 @@ namespace Fomoxa.Networking.Objects
             for (int index = 0; index < behaviours.Count; index++)
             {
                 IReadOnlyList<CollectionSlot> slots = behaviours[index].Collections;
+                if (!Reads(behaviours[index], readsOwnerState))
+                {
+                    if (!collections[index].IsEmpty)
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
                 if (slots.Count == 0 || collections[index].IsEmpty)
                 {
                     if (slots.Count != 0 || !collections[index].IsEmpty)
@@ -390,7 +409,7 @@ namespace Fomoxa.Networking.Objects
             return true;
         }
 
-        internal static bool TryApplyStates(IReadOnlyList<EntityBehaviour> behaviours, IReadOnlyList<ReadOnlyMemory<byte>> states, bool shared)
+        internal static bool TryApplyStates(IReadOnlyList<EntityBehaviour> behaviours, IReadOnlyList<ReadOnlyMemory<byte>> states, bool shared, bool readsOwnerState = true)
         {
             if (states.Count != behaviours.Count)
             {
@@ -400,6 +419,16 @@ namespace Fomoxa.Networking.Objects
             for (int index = 0; index < behaviours.Count; index++)
             {
                 StateSlot slot = behaviours[index].StateSlot;
+                if (!Reads(behaviours[index], readsOwnerState))
+                {
+                    if (!states[index].IsEmpty)
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
                 if (slot == null || states[index].IsEmpty)
                 {
                     if (slot != null || !states[index].IsEmpty)
@@ -422,7 +451,14 @@ namespace Fomoxa.Networking.Objects
 
             for (int index = 0; index < behaviours.Count; index++)
             {
-                behaviours[index].StateSlot?.ApplyInitial(states[index], shared);
+                if (Reads(behaviours[index], readsOwnerState))
+                {
+                    behaviours[index].StateSlot?.ApplyInitial(states[index], shared);
+                }
+                else
+                {
+                    behaviours[index].StateSlot?.ApplyHidden();
+                }
             }
 
             return true;
@@ -863,7 +899,7 @@ namespace Fomoxa.Networking.Objects
 
             stateProtocol.Collections.ContentCodec.Decode(body, ref collectionContent);
             CollectionSlot slot = behaviour.CollectionAt(collectionContent.Collection);
-            if (slot == null || !slot.OutOfSync)
+            if (slot == null || (!slot.OutOfSync && behaviour.StateReaders != StateReaders.Owner))
             {
                 return;
             }

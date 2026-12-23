@@ -32,6 +32,10 @@ namespace Fomoxa.Networking
 
         internal StateSlot StateSlot { get; private set; }
 
+        internal StateReaders StateReaders { get; set; }
+
+        internal int StateSendInterval { get; set; } = 1;
+
         internal InputSlot InputSlot { get; private set; }
 
         internal TransformSlot TransformSlot { get; private set; }

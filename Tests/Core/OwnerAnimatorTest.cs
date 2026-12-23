@@ -248,7 +248,7 @@ namespace Fomoxa.Networking.Tests
                 for (int index = 0; index < ticks; index++)
                 {
                     tick++;
-                    Server.SyncStates();
+                    Server.SyncStates(tick);
                     Server.SyncTransforms(tick);
                     Owner.Entities.SyncOwnerStates();
                     Other.Entities.SyncOwnerStates();

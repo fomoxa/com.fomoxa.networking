@@ -71,6 +71,14 @@ namespace Fomoxa.Networking
 
         internal bool HasMarkedState { get; set; }
 
+        internal bool HasOwnerOnlyState { get; set; }
+
+        internal bool HasPacedState { get; set; }
+
+        internal bool StatePhaseSet { get; set; }
+
+        internal uint StatePhaseTick { get; set; }
+
         internal LinkedListNode<EntityRecord> MarkedOrderNode { get; set; }
 
         internal LinkedListNode<EntityRecord> TransformOrderNode { get; set; }

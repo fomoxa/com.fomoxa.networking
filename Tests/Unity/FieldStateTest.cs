@@ -18,6 +18,7 @@ namespace Fomoxa.Unity.Tests
         private const uint KnightPrefabId = 0xD3;
         private const uint InventoryPrefabId = 0xD4;
         private const uint BagPrefabId = 0xD5;
+        private const uint SecretPrefabId = 0xD6;
         private const double FrameSeconds = 1.0 / 30;
 
         private readonly List<GameObject> created = new List<GameObject>();
@@ -29,6 +30,7 @@ namespace Fomoxa.Unity.Tests
         private NetworkObject knightPrefab;
         private NetworkObject inventoryPrefab;
         private NetworkObject bagPrefab;
+        private NetworkObject secretPrefab;
         private TimeSpan now;
 
         [SetUp]
@@ -48,6 +50,8 @@ namespace Fomoxa.Unity.Tests
             inventoryPrefab.gameObject.AddComponent<FieldInventoryBehaviour>();
             bagPrefab = TestPrefabs.Create("Bag", BagPrefabId);
             bagPrefab.gameObject.AddComponent<FieldBagBehaviour>();
+            secretPrefab = TestPrefabs.Create("SecretField", SecretPrefabId);
+            secretPrefab.gameObject.AddComponent<SecretFieldStateBehaviour>();
             server = CreateManager(network);
             server.ServerManager.StartConnection(1);
         }
@@ -179,6 +183,24 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void StateModelAttributeSendsTheStateOnlyToTheOwner()
+        {
+            NetworkManager owner = Connect();
+            NetworkManager other = Connect();
+            NetworkObject instance = UnityEngine.Object.Instantiate(secretPrefab);
+            SecretFieldStateBehaviour onServer = instance.GetComponent<SecretFieldStateBehaviour>();
+            onServer.Level = 4;
+            server.ServerManager.Spawn(instance, owner.ClientManager.LocalPeerId);
+            RunFrames(3);
+
+            onServer.Level = 9;
+            RunFrames(5);
+
+            Assert.AreEqual(9u, Remote(owner, onServer).Level);
+            Assert.AreEqual(0u, Remote(other, onServer).Level);
+        }
+
+        [Test]
         public void FieldsOfTheBaseTypeAreSynchronisedAndItsCallbackRuns()
         {
             NetworkManager client = Connect();
@@ -297,11 +319,13 @@ namespace Fomoxa.Unity.Tests
                 new MessageSchema(FieldStateBehaviourStateNetAdapter.Id, 0xF051, new ulong[] { 0xF051 }),
                 new MessageSchema(FieldHeroNetAdapter.Id, 0xF052, new ulong[] { 0xF052 }),
                 new MessageSchema(FieldKnightBehaviourStateNetAdapter.Id, 0xF053, new ulong[] { 0xF053 }),
-                new MessageSchema(FieldInventoryBehaviourStateNetAdapter.Id, 0xF054, new ulong[] { 0xF054 }));
+                new MessageSchema(FieldInventoryBehaviourStateNetAdapter.Id, 0xF054, new ulong[] { 0xF054 }),
+                new MessageSchema(FieldSecretNetAdapter.Id, 0xF05A, new ulong[] { 0xF05A }));
             registry.Channels.Set(FieldStateBehaviourStateNetAdapter.Id, Channel.ReliableOrdered);
             registry.Channels.Set(FieldHeroNetAdapter.Id, Channel.ReliableOrdered);
             registry.Channels.Set(FieldKnightBehaviourStateNetAdapter.Id, Channel.ReliableOrdered);
             registry.Channels.Set(FieldInventoryBehaviourStateNetAdapter.Id, Channel.ReliableOrdered);
+            registry.Channels.Set(FieldSecretNetAdapter.Id, Channel.ReliableOrdered);
             manager.Registry = registry;
             manager.Initialize();
             manager.FindServerSceneObjects = () => new List<NetworkObject>();
@@ -311,6 +335,7 @@ namespace Fomoxa.Unity.Tests
             manager.Prefabs.Register(knightPrefab);
             manager.Prefabs.Register(inventoryPrefab);
             manager.Prefabs.Register(bagPrefab);
+            manager.Prefabs.Register(secretPrefab);
             created.Add(manager.gameObject);
             managers.Add(manager);
             return manager;

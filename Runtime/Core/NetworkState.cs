@@ -21,12 +21,52 @@ namespace Fomoxa.Networking
 
         internal bool Registered { get; set; }
 
+        public StateReaders Readers
+        {
+            get => behaviour.StateReaders;
+            set
+            {
+                EnsureRegistering(nameof(Readers));
+                if (value != StateReaders.Observers && value != StateReaders.Owner)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "StateReaders is Observers or Owner");
+                }
+
+                if (value == StateReaders.Owner && behaviour.StateSlot != null && behaviour.StateSlot.OwnerAuthority)
+                {
+                    throw new InvalidOperationException($"{behaviour.DeclaringType.FullName} lets its owner decide its state, so the state cannot be read by the owner only");
+                }
+
+                behaviour.StateReaders = value;
+            }
+        }
+
+        public int SendInterval
+        {
+            get => behaviour.StateSendInterval;
+            set
+            {
+                EnsureRegistering(nameof(SendInterval));
+                if (value < 1)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "SendInterval is at least 1 tick");
+                }
+
+                behaviour.StateSendInterval = value;
+            }
+        }
+
         public bool OwnerAuthority
         {
             get => behaviour.StateSlot != null && behaviour.StateSlot.OwnerAuthority;
             set
             {
                 StateSlot slot = AnimatorSlot();
+                if (value && behaviour.StateReaders == StateReaders.Owner)
+                {
+                    throw new InvalidOperationException($"{behaviour.DeclaringType.FullName} has a state read by the owner only, so its owner cannot decide it");
+                }
+
                 EntityRecord record = slot.Record;
                 if (Registered && record?.Server == null && behaviour.SpawnedOnClient)
                 {
@@ -57,6 +97,14 @@ namespace Fomoxa.Networking
         internal bool OwnerDriven => behaviour.StateSlot != null && behaviour.StateSlot.OwnerDriven;
 
         internal bool OwnerSending => behaviour.StateSlot != null && behaviour.StateSlot.OwnerSending;
+
+        private void EnsureRegistering(string property)
+        {
+            if (Registered)
+            {
+                throw new InvalidOperationException($"{behaviour.DeclaringType.FullName} sets {property} in OnRegisterState; it cannot change afterwards");
+            }
+        }
 
         private StateSlot AnimatorSlot()
         {
@@ -316,6 +364,12 @@ namespace Fomoxa.Networking
             }
 
             Keep(bytes.Span, ref received, ref receivedLength);
+            OutOfSync = false;
+        }
+
+        public void ApplyHidden()
+        {
+            Keep(Encode().Span, ref received, ref receivedLength);
             OutOfSync = false;
         }
 

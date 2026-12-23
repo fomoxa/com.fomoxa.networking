@@ -45,6 +45,13 @@ namespace Fomoxa.Unity.Tests
             public int Level;
         }
 
+        [NetworkStateModel(SendInterval = 0)]
+        private sealed partial class Stalled : NetworkBehaviour
+        {
+            [NetworkState]
+            public int Level;
+        }
+
         private abstract partial class Unit : NetworkBehaviour
         {
             [NetworkState]
@@ -292,6 +299,14 @@ namespace Fomoxa.Unity.Tests
 
             Assert.AreEqual(1, errors.Count);
             StringAssert.Contains($"[NetworkState] fields of {typeof(Player).FullName}: the source generator of com.fomoxa.networking has not registered them", errors[0]);
+        }
+
+        [Test]
+        public void SendIntervalBelowOneTickIsAnError()
+        {
+            IReadOnlyList<string> errors = FomoxaStateScanner.CheckRegistered(new[] { typeof(Stalled) });
+
+            Assert.That(errors, Has.Some.Contains($"[NetworkStateModel] {typeof(Stalled).FullName}: SendInterval is 0; it is at least 1 tick"));
         }
 
         [Test]

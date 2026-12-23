@@ -386,7 +386,7 @@ namespace Fomoxa.Networking
             Entities.SpawnSceneObjects(found);
         }
 
-        internal void SyncStates() => Entities.SyncStates();
+        internal void SyncStates(uint tick) => Entities.SyncStates(tick);
 
         internal void AdvanceTimelines(float delta) => Entities.AdvanceTimelines(delta);
 

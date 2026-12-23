@@ -257,7 +257,7 @@ namespace Fomoxa.Networking
                 TimeManager.RaiseTick();
                 TimeManager.RaisePostTick();
                 ServerManager.RebuildObserversRound();
-                ServerManager.SyncStates();
+                ServerManager.SyncStates(TimeManager.Tick);
                 ServerManager.CheckStateMarks(now);
                 if (worlds is IPhysicsMotion motion)
                 {

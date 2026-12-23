@@ -27,6 +27,13 @@ namespace FomoxaStateModels
 
     [Fomoxa.Network]
     [Fomoxa.Codec("net")]
+    public sealed class FieldSecret
+    {
+        public uint Level { get; set; }
+    }
+
+    [Fomoxa.Network]
+    [Fomoxa.Codec("net")]
     public sealed class FieldInventoryBehaviourState
     {
         public uint Gold { get; set; }
@@ -85,6 +92,19 @@ namespace Fomoxa.Unity.Tests.Support
 
         private FieldHeroNetAdapter()
             : base(Id, hero => hero.Level, (hero, read) => hero.Level = read)
+        {
+        }
+    }
+
+    [MessageAdapter("net")]
+    public sealed class FieldSecretNetAdapter : GeneratedAdapter<FomoxaStateModels.FieldSecret>
+    {
+        public const uint Id = 0x2000_005A;
+
+        public static readonly FieldSecretNetAdapter Instance = new FieldSecretNetAdapter();
+
+        private FieldSecretNetAdapter()
+            : base(Id, secret => secret.Level, (secret, read) => secret.Level = read)
         {
         }
     }

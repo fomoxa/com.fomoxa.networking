@@ -105,6 +105,12 @@ namespace Fomoxa.Unity.Editor
                     continue;
                 }
 
+                NetworkStateModelAttribute options = type.GetCustomAttribute<NetworkStateModelAttribute>(false);
+                if (options != null && options.SendInterval < 1)
+                {
+                    errors.Add($"[NetworkStateModel] {type.FullName}: SendInterval is {options.SendInterval}; it is at least 1 tick");
+                }
+
                 foreach (Kind kind in Kinds.Where(kind => kind.Value != StateKind.Reconcile))
                 {
                     if (TaggedFields(type, kind.Attribute).Count > 0 && type.GetMethod(kind.Registration, DeclaredMethods) == null)
