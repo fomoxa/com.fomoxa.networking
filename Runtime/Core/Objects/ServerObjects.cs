@@ -75,6 +75,8 @@ namespace Fomoxa.Networking.Objects
 
         public Func<uint, HashSet<ulong>, bool> CollectCandidates { get; set; }
 
+        public Func<uint, bool> RebuildsPeriodically { get; set; }
+
         public ServerScenes Scenes { get; }
 
         public ushort TickRate
@@ -555,6 +557,21 @@ namespace Fomoxa.Networking.Objects
             {
                 roundObjectIds.Clear();
                 table.CopyIdsTo(roundObjectIds);
+                Func<uint, bool> periodic = RebuildsPeriodically;
+                if (periodic != null)
+                {
+                    int kept = 0;
+                    for (int index = 0; index < roundObjectIds.Count; index++)
+                    {
+                        if (periodic(roundObjectIds[index]))
+                        {
+                            roundObjectIds[kept++] = roundObjectIds[index];
+                        }
+                    }
+
+                    roundObjectIds.RemoveRange(kept, roundObjectIds.Count - kept);
+                }
+
                 roundCursor = 0;
                 roundShare = (roundObjectIds.Count + observerInterval - 1) / observerInterval;
             }

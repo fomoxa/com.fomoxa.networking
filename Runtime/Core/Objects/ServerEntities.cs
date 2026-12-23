@@ -107,6 +107,7 @@ namespace Fomoxa.Networking.Objects
             dispatcher.RegisterObject(transformProtocol.SettleCodec.MessageId, ReceiveOwnerSettle);
             objects.Observes = DecideObserver;
             objects.CollectCandidates = CollectCandidates;
+            objects.RebuildsPeriodically = RebuildsPeriodically;
             objects.OnOwnerChanged += RaiseOwnerChanged;
             objects.DespawnWithOwner = objectId => !spawned.TryGetValue(objectId, out EntityRecord record) || record.Representation.DespawnWithOwner;
             objects.Despawner = DespawnForLeavingOwner;
@@ -603,12 +604,6 @@ namespace Fomoxa.Networking.Objects
 
         public void RebuildObserversRound()
         {
-            IObserverRule rule = ObserverRule;
-            if (rule == null || !rule.RebuildsPeriodically)
-            {
-                return;
-            }
-
             anchorGeneration++;
             Objects.RebuildObserversRound();
         }
@@ -1529,7 +1524,25 @@ namespace Fomoxa.Networking.Objects
                     return false;
             }
 
-            IObserverRule rule = ObserverRule;
+            IReadOnlyList<IObserverRule> rules = OwnRules(record.Representation);
+            if (rules == null)
+            {
+                return Observes(ObserverRule, record.Representation, peerId);
+            }
+
+            for (int index = 0; index < rules.Count; index++)
+            {
+                if (!Observes(rules[index], record.Representation, peerId))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private bool Observes(IObserverRule rule, INetworkEntity entity, ulong peerId)
+        {
             if (rule == null)
             {
                 return true;
@@ -1537,13 +1550,69 @@ namespace Fomoxa.Networking.Objects
 
             try
             {
-                return rule.Observes(Observers, record.Representation, peerId);
+                return rule.Observes(Observers, entity, peerId);
             }
             catch (Exception exception)
             {
                 log.Exception(exception);
                 return false;
             }
+        }
+
+        private static IReadOnlyList<IObserverRule> OwnRules(INetworkEntity entity) =>
+            entity is IEntityObserverRules own && own.ObserverRules != null && own.ObserverRules.Count > 0 ? own.ObserverRules : null;
+
+        private bool RebuildsPeriodically(uint objectId)
+        {
+            if (!spawned.TryGetValue(objectId, out EntityRecord record) || record.Representation.Visibility != NetworkVisibility.Rule)
+            {
+                return false;
+            }
+
+            IReadOnlyList<IObserverRule> rules = OwnRules(record.Representation);
+            if (rules == null)
+            {
+                IObserverRule rule = ObserverRule;
+                return rule != null && rule.RebuildsPeriodically;
+            }
+
+            for (int index = 0; index < rules.Count; index++)
+            {
+                if (rules[index] != null && rules[index].RebuildsPeriodically)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool AnyRuleRebuildsOnFirstAnchor()
+        {
+            IObserverRule managerRule = ObserverRule;
+            if (managerRule != null && managerRule.RebuildsOnFirstAnchor)
+            {
+                return true;
+            }
+
+            foreach (EntityRecord record in spawned.Values)
+            {
+                IReadOnlyList<IObserverRule> rules = OwnRules(record.Representation);
+                if (rules == null)
+                {
+                    continue;
+                }
+
+                for (int index = 0; index < rules.Count; index++)
+                {
+                    if (rules[index] != null && rules[index].RebuildsOnFirstAnchor)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         private bool CollectCandidates(uint objectId, HashSet<ulong> peers)
@@ -1565,8 +1634,7 @@ namespace Fomoxa.Networking.Objects
 
         private void RebuildForFirstAnchor(ulong peerId)
         {
-            IObserverRule rule = ObserverRule;
-            if (rule != null && rule.RebuildsOnFirstAnchor && session.PeerState(peerId) == ConnectionState.Started)
+            if (session.PeerState(peerId) == ConnectionState.Started && AnyRuleRebuildsOnFirstAnchor())
             {
                 Objects.RebuildObserversOfPeer(peerId);
             }

@@ -109,6 +109,56 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void ObserverRulesOfTheObjectReplaceTheRuleOfTheManagerAndSettingThemRebuildsAtOnce()
+        {
+            (NetworkManager client, ulong peerId) = Connect();
+            rule.HideAll = true;
+            var own = ScriptableObject.CreateInstance<TestObserverRule>();
+            try
+            {
+                NetworkObject instance = UnityEngine.Object.Instantiate(prefab);
+                var serialized = new SerializedObject(instance);
+                SerializedProperty rules = serialized.FindProperty("observerRules");
+                rules.arraySize = 1;
+                rules.GetArrayElementAtIndex(0).objectReferenceValue = own;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+
+                server.ServerManager.Spawn(instance);
+                RunFrames(3);
+
+                CollectionAssert.AreEqual(new IObserverRule[] { own }, instance.ObserverRules);
+                Assert.IsTrue(client.ClientManager.Spawned.ContainsKey(instance.ObjectId));
+
+                instance.ObserverRules = new IObserverRule[] { own, rule };
+
+                Assert.IsFalse(server.ServerManager.IsObserver(instance, peerId));
+                RunFrames(3);
+                Assert.IsFalse(client.ClientManager.Spawned.ContainsKey(instance.ObjectId));
+
+                instance.ObserverRules = new IObserverRule[] { new DistanceObserverRule(0f) };
+
+                Assert.IsFalse(server.ServerManager.IsObserver(instance, peerId));
+
+                UnityEngine.Object.DestroyImmediate(own);
+                instance.ObserverRules = new IObserverRule[] { own };
+
+                Assert.IsTrue(server.ServerManager.IsObserver(instance, peerId));
+
+                instance.ObserverRules = null;
+
+                Assert.AreEqual(0, instance.ObserverRules.Count);
+                Assert.IsFalse(server.ServerManager.IsObserver(instance, peerId));
+            }
+            finally
+            {
+                if (own != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(own);
+                }
+            }
+        }
+
+        [Test]
         public void VisibilityEveryoneIgnoresTheRuleAndOwnerOnlyShowsOnlyTheOwner()
         {
             (NetworkManager owner, ulong ownerId) = Connect();

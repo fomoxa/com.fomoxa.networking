@@ -155,10 +155,27 @@ namespace Fomoxa.Networking
             {
                 DespawnWithOwner = entry.Options.DespawnWithOwner,
                 Visibility = entry.Options.Visibility,
+                ObserverRules = entry.Options.ObserverRules,
                 LagCompensated = entry.Options.LagCompensated,
                 Described = entry.Options.Bodies,
             };
             return new NetworkObject(entity, behaviours, manager);
+        }
+
+        internal static IReadOnlyList<IObserverRule> CopyRules(IReadOnlyList<IObserverRule> rules)
+        {
+            if (rules == null || rules.Count == 0)
+            {
+                return Array.Empty<IObserverRule>();
+            }
+
+            var copy = new IObserverRule[rules.Count];
+            for (int index = 0; index < copy.Length; index++)
+            {
+                copy[index] = rules[index];
+            }
+
+            return copy;
         }
 
         private static int ChildCount(PrefabBodies bodies, ChildBody body) => body.Is2D ? bodies.ChildBodies2D.Count : bodies.ChildBodies.Count;
@@ -188,6 +205,7 @@ namespace Fomoxa.Networking
                     WarmupCount = options.WarmupCount,
                     DespawnWithOwner = options.DespawnWithOwner,
                     Visibility = options.Visibility,
+                    ObserverRules = CopyRules(options.ObserverRules),
                     LagCompensated = options.LagCompensated,
                 };
             }

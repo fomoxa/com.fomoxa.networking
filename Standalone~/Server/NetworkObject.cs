@@ -7,7 +7,7 @@ using Fomoxa.Networking.Standalone;
 
 namespace Fomoxa.Networking
 {
-    public sealed class NetworkObject : INetworkEntity, IEntityBehaviours, IPoseSignals, IChildBodyPoses, IEntityPoseTarget, IRewindTargets, IStandaloneRepresentation, IObserverRadius
+    public sealed class NetworkObject : INetworkEntity, IEntityBehaviours, IPoseSignals, IChildBodyPoses, IEntityPoseTarget, IRewindTargets, IStandaloneRepresentation, IObserverRadius, IEntityObserverRules
     {
         private readonly StandaloneEntity entity;
         private readonly NetworkBehaviour[] behaviours;
@@ -65,6 +65,16 @@ namespace Fomoxa.Networking
         {
             get => entity.Visibility;
             set => entity.Visibility = value;
+        }
+
+        public IReadOnlyList<IObserverRule> ObserverRules
+        {
+            get => entity.ObserverRules;
+            set
+            {
+                entity.ObserverRules = PrefabRegistry.CopyRules(value);
+                Server?.RebuildObservers(this);
+            }
         }
 
         public bool LagCompensated

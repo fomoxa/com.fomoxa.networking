@@ -11,17 +11,19 @@ namespace Fomoxa.Networking
 {
     [DisallowMultipleComponent]
     [Icon(FomoxaIcon.Path)]
-    public sealed class NetworkObject : MonoBehaviour, IBehaviourLink, INetworkEntity, IEntityBehaviours, IRewindTargets
+    public sealed class NetworkObject : MonoBehaviour, IBehaviourLink, INetworkEntity, IEntityBehaviours, IRewindTargets, IEntityObserverRules
     {
         [SerializeField] private uint prefabId;
         [SerializeField] private bool explicitPrefabId;
         [SerializeField] private ulong sceneObjectId;
         [SerializeField] private bool despawnWithOwner = true;
         [SerializeField] private NetworkVisibility visibility = NetworkVisibility.Rule;
+        [SerializeField] private ObserverRule[] observerRules = Array.Empty<ObserverRule>();
         [SerializeField] private bool pooled;
         [SerializeField, Min(0)] private int warmupCount;
         [SerializeField] private bool lagCompensated;
 
+        private IObserverRule[] assignedRules;
         private readonly List<Renderer> hiddenRenderers = new List<Renderer>();
         private NetworkBehaviour[] behaviours = Array.Empty<NetworkBehaviour>();
         private readonly NetworkBodyList bodies = new NetworkBodyList();
@@ -75,6 +77,16 @@ namespace Fomoxa.Networking
         {
             get => visibility;
             set => visibility = value;
+        }
+
+        public IReadOnlyList<IObserverRule> ObserverRules
+        {
+            get => assignedRules ?? observerRules ?? Array.Empty<ObserverRule>();
+            set
+            {
+                assignedRules = CopyRules(value);
+                Server?.RebuildObservers(this);
+            }
         }
 
         public bool LagCompensated
@@ -451,6 +463,22 @@ namespace Fomoxa.Networking
                     into.Add(found);
                 }
             }
+        }
+
+        private static IObserverRule[] CopyRules(IReadOnlyList<IObserverRule> rules)
+        {
+            if (rules == null || rules.Count == 0)
+            {
+                return Array.Empty<IObserverRule>();
+            }
+
+            var copy = new IObserverRule[rules.Count];
+            for (int index = 0; index < copy.Length; index++)
+            {
+                copy[index] = rules[index];
+            }
+
+            return copy;
         }
 
         private static NetworkObject ParentObjectOf(NetworkObject networkObject)

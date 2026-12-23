@@ -542,7 +542,7 @@ namespace Fomoxa.Networking.Tests
             }
         }
 
-        internal sealed class FakeEntity : INetworkEntity, IEntityBehaviours, IBehaviourLink, IRewindTargets
+        internal sealed class FakeEntity : INetworkEntity, IEntityBehaviours, IBehaviourLink, IRewindTargets, IEntityObserverRules
         {
             private readonly EntityBehaviour[] behaviours;
 
@@ -563,6 +563,8 @@ namespace Fomoxa.Networking.Tests
             public bool DespawnWithOwner => true;
 
             public NetworkVisibility Visibility { get; set; } = NetworkVisibility.Rule;
+
+            public IReadOnlyList<IObserverRule> ObserverRules { get; set; }
 
             public IReadOnlyList<EntityBehaviour> EntityBehaviours => behaviours;
 

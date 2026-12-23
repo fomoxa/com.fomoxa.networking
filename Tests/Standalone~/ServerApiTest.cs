@@ -263,6 +263,44 @@ namespace Fomoxa.Networking.Standalone.Tests
         }
 
         [Test]
+        public void ObserverRulesOfThePrefabDecideWhoSeesTheObjectAndSettingThemRebuildsAtOnce()
+        {
+            CreateServer();
+            var hidden = new FixedRule(false);
+            var shown = new FixedRule(true);
+            var rules = new IObserverRule[] { hidden };
+            manager.Prefabs.Register(PlayerPrefabId, PlayerFingerprint, () => new NetworkBehaviour[] { new Mover(), new Health() }, new PrefabOptions { ObserverRules = rules });
+            rules[0] = shown;
+            Connect();
+            ulong peerId = manager.ServerManager.StartedPeers.Single();
+            NetworkObject player = manager.Prefabs.Take(PlayerPrefabId, Vector3.Zero, Quaternion.Identity);
+            CollectionAssert.AreEqual(new IObserverRule[] { hidden }, player.ObserverRules);
+
+            manager.ServerManager.Spawn(player);
+            Run(5);
+
+            Assert.IsFalse(manager.ServerManager.IsObserver(player, peerId));
+            Assert.IsFalse(client.ClientManager.Spawned.ContainsKey(player.ObjectId));
+
+            player.ObserverRules = new IObserverRule[] { shown };
+
+            Assert.IsTrue(manager.ServerManager.IsObserver(player, peerId));
+            Run(5);
+            Assert.IsTrue(client.ClientManager.Spawned.ContainsKey(player.ObjectId));
+
+            player.ObserverRules = null;
+
+            Assert.AreEqual(0, player.ObserverRules.Count);
+            Assert.IsTrue(manager.ServerManager.IsObserver(player, peerId));
+
+            player.ObserverRules = new IObserverRule[] { shown, new ThrowingRule() };
+
+            Assert.IsFalse(manager.ServerManager.IsObserver(player, peerId));
+            Assert.AreEqual("rule failed", logged.Last().Message);
+            logged.Clear();
+        }
+
+        [Test]
         public void ASceneObjectGetsTheBehavioursRegisteredForItsTypesAndIsANetworkObject()
         {
             var lever = new SceneFileObject
@@ -367,6 +405,31 @@ namespace Fomoxa.Networking.Standalone.Tests
                 manager.Runtime.EndFrame();
                 client?.EndFrame();
             }
+        }
+
+        private sealed class FixedRule : IObserverRule
+        {
+            private readonly bool observes;
+
+            public FixedRule(bool observes)
+            {
+                this.observes = observes;
+            }
+
+            public bool RebuildsOnFirstAnchor => false;
+
+            public bool RebuildsPeriodically => false;
+
+            public bool Observes(ObserverContext context, INetworkEntity entity, ulong peerId) => observes;
+        }
+
+        private sealed class ThrowingRule : IObserverRule
+        {
+            public bool RebuildsOnFirstAnchor => false;
+
+            public bool RebuildsPeriodically => false;
+
+            public bool Observes(ObserverContext context, INetworkEntity entity, ulong peerId) => throw new InvalidOperationException("rule failed");
         }
 
         private interface IDamageable

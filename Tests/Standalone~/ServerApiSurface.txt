@@ -138,6 +138,7 @@ member Fomoxa.Networking.NetworkObject public property System.Boolean IsOwner { 
 member Fomoxa.Networking.NetworkObject public property System.Boolean IsSpawned { get; }
 member Fomoxa.Networking.NetworkObject public property System.Boolean LagCompensated { get; set; }
 member Fomoxa.Networking.NetworkObject public property System.Collections.Generic.IReadOnlyList<Fomoxa.Networking.NetworkBehaviour> Behaviours { get; }
+member Fomoxa.Networking.NetworkObject public property System.Collections.Generic.IReadOnlyList<Fomoxa.Networking.IObserverRule> ObserverRules { get; set; }
 member Fomoxa.Networking.NetworkObject public property System.Collections.Generic.IReadOnlyList<Fomoxa.Networking.Simulation.PhysicsBody2D> PhysicsBodies2D { get; }
 member Fomoxa.Networking.NetworkObject public property System.Collections.Generic.IReadOnlyList<Fomoxa.Networking.Simulation.PhysicsBody> PhysicsBodies { get; }
 member Fomoxa.Networking.NetworkObject public property System.Numerics.Quaternion LocalRotation { get; set; }
@@ -183,6 +184,7 @@ console-only member Fomoxa.Networking.PrefabOptions public property System.Boole
 console-only member Fomoxa.Networking.PrefabOptions public property System.Boolean Pooled { get; set; }
 console-only member Fomoxa.Networking.PrefabOptions public property System.Int32 WarmupCount { get; set; }
 console-only member Fomoxa.Networking.PrefabOptions public property Fomoxa.Networking.Simulation.PrefabBodies Bodies { get; set; }
+console-only member Fomoxa.Networking.PrefabOptions public property System.Collections.Generic.IReadOnlyList<Fomoxa.Networking.IObserverRule> ObserverRules { get; set; }
 type Fomoxa.Networking.PrefabRegistry class sealed
 member Fomoxa.Networking.PrefabRegistry public method Fomoxa.Networking.NetworkObject Take(System.UInt32 prefabId, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, Fomoxa.Networking.NetworkScene scene = default)
 console-only member Fomoxa.Networking.PrefabRegistry public method System.Void Register(System.UInt32 prefabId, System.UInt32 fingerprint, System.Func<Fomoxa.Networking.NetworkBehaviour[]> createBehaviours, Fomoxa.Networking.PrefabOptions options = null)

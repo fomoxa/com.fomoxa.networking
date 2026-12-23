@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Fomoxa.Networking.Simulation;
 
 namespace Fomoxa.Networking
@@ -13,6 +15,8 @@ namespace Fomoxa.Networking
         public bool DespawnWithOwner { get; set; } = true;
 
         public NetworkVisibility Visibility { get; set; } = NetworkVisibility.Rule;
+
+        public IReadOnlyList<IObserverRule> ObserverRules { get; set; } = Array.Empty<IObserverRule>();
 
         public bool LagCompensated { get; set; }
     }
