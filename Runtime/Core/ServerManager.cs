@@ -131,6 +131,18 @@ namespace Fomoxa.Networking
 
         public ObserverGroups Groups => Entities.Groups;
 
+        public Func<ulong, INetworkEntity, bool> PredictedSpawnFilter
+        {
+            get => Entities.PredictedSpawnFilter;
+            set => Entities.PredictedSpawnFilter = value;
+        }
+
+        public Func<ulong, INetworkEntity, bool> OwnershipRequestFilter
+        {
+            get => Entities.OwnershipRequestFilter;
+            set => Entities.OwnershipRequestFilter = value;
+        }
+
         public IServerAuthenticator Authenticator
         {
             get => authenticator;

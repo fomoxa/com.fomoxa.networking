@@ -36,6 +36,14 @@ namespace Fomoxa.Networking.Objects
         private readonly ObjectSceneMove sceneMove = new ObjectSceneMove();
         private readonly ObjectParentChange parentChange = new ObjectParentChange();
         private readonly ObjectNestedSpawn nestedSpawn = new ObjectNestedSpawn();
+        private readonly Dictionary<ulong, HashSet<uint>> grantedIds = new Dictionary<ulong, HashSet<uint>>();
+        private readonly HashSet<uint> reservedIds = new HashSet<uint>();
+        private readonly ObjectIdGrant idGrant = new ObjectIdGrant();
+        private readonly OwnershipAnswer ownershipAnswer = new OwnershipAnswer();
+        private ObjectSpawn predictedSpawn = new ObjectSpawn();
+        private OwnershipRequest ownershipRequest = new OwnershipRequest();
+        private uint presetObjectId;
+        private int predictedSpawnIds;
         private int observerInterval = 15;
         private int roundTick;
         private int roundCursor;
@@ -58,6 +66,12 @@ namespace Fomoxa.Networking.Objects
             if (sceneProtocol != null)
             {
                 Scenes = new ServerScenes(this, session, sceneProtocol);
+            }
+
+            if (protocol.HasPrediction)
+            {
+                session.Dispatcher.Register(protocol.SpawnCodec.MessageId, OnPredictedSpawn);
+                session.Dispatcher.Register(protocol.OwnershipRequestCodec.MessageId, OnOwnershipRequest);
             }
         }
 
@@ -82,6 +96,18 @@ namespace Fomoxa.Networking.Objects
         internal bool SpawnShowsOwnerState { get; private set; } = true;
 
         internal bool OwnerEntered { get; private set; }
+
+        internal Func<ulong, ObjectSpawn, bool, bool> PredictedSpawnRequested { get; set; }
+
+        internal Func<ulong, uint, bool> OwnershipRequested { get; set; }
+
+        public int PredictedSpawnIds
+        {
+            get => predictedSpawnIds;
+            set => predictedSpawnIds = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value), "the number of object ids kept for predicted spawns is not negative");
+        }
+
+        public int GrantedIdCount(ulong peerId) => grantedIds.TryGetValue(peerId, out HashSet<uint> ids) ? ids.Count : 0;
 
         public ServerScenes Scenes { get; }
 
@@ -138,6 +164,19 @@ namespace Fomoxa.Networking.Objects
         }
 
         public uint Spawn(uint prefabId, ulong ownerId) => Spawn(prefabId, ownerId, default);
+
+        internal uint SpawnPredicted(uint objectId, uint prefabId, ulong ownerId, NetworkScene scene)
+        {
+            presetObjectId = objectId;
+            try
+            {
+                return Spawn(prefabId, ownerId, scene);
+            }
+            finally
+            {
+                presetObjectId = 0;
+            }
+        }
 
         public uint Spawn(uint prefabId, ulong ownerId, NetworkScene scene)
         {
@@ -1042,6 +1081,8 @@ namespace Fomoxa.Networking.Objects
             return peerIds;
         }
 
+        internal bool PeerHasScene(NetworkScene scene, ulong peerId) => InScene(scene, peerId);
+
         private bool InScene(NetworkScene scene, ulong peerId) =>
             scene == default || (Scenes != null && Scenes.HasLoaded(peerId, scene));
 
@@ -1102,6 +1143,7 @@ namespace Fomoxa.Networking.Objects
             localPeer.TickRate = tickRate;
             localPeer.PhysicsBackend = (byte)PhysicsBackend;
             session.EnqueueObjectMessage(peerId, protocol.LocalPeerCodec.MessageId, protocol.LocalPeerCodec.Encode(localPeer).Span);
+            GrantIds(peerId, predictedSpawnIds);
             Scenes?.StartPeer(peerId);
             added.Clear();
             CollectOrderedRows();
@@ -1210,6 +1252,7 @@ namespace Fomoxa.Networking.Objects
             }
 
             RemoveFromEverySet(args.PeerId);
+            ForgetGrantedIds(args.PeerId);
             ownedByLeavingPeer.Clear();
             foreach (ObjectRow row in table)
             {
@@ -1284,17 +1327,128 @@ namespace Fomoxa.Networking.Objects
 
         private uint AllocateObjectId()
         {
+            if (presetObjectId != 0)
+            {
+                uint preset = presetObjectId;
+                presetObjectId = 0;
+                return preset;
+            }
+
             for (uint tried = 0; tried < uint.MaxValue; tried++)
             {
                 uint candidate = NextObjectId;
                 NextObjectId = candidate == uint.MaxValue ? 1 : candidate + 1;
-                if (!table.Contains(candidate))
+                if (!table.Contains(candidate) && !reservedIds.Contains(candidate))
                 {
                     return candidate;
                 }
             }
 
             throw new InvalidOperationException("every object id is in use");
+        }
+
+        private void GrantIds(ulong peerId, int count)
+        {
+            if (!protocol.HasPrediction || count <= 0)
+            {
+                return;
+            }
+
+            if (!grantedIds.TryGetValue(peerId, out HashSet<uint> ids))
+            {
+                ids = new HashSet<uint>();
+                grantedIds.Add(peerId, ids);
+            }
+
+            idGrant.Ids.Clear();
+            for (int index = 0; index < count; index++)
+            {
+                uint objectId = AllocateObjectId();
+                reservedIds.Add(objectId);
+                ids.Add(objectId);
+                idGrant.Ids.Add(objectId);
+            }
+
+            session.EnqueueObjectMessage(peerId, protocol.IdGrantCodec.MessageId, protocol.IdGrantCodec.Encode(idGrant).Span);
+        }
+
+        private void ForgetGrantedIds(ulong peerId)
+        {
+            if (!grantedIds.Remove(peerId, out HashSet<uint> ids))
+            {
+                return;
+            }
+
+            foreach (uint objectId in ids)
+            {
+                reservedIds.Remove(objectId);
+            }
+        }
+
+        private void OnPredictedSpawn(ulong peerId, ReadOnlyMemory<byte> payload)
+        {
+            try
+            {
+                protocol.SpawnCodec.Decode(payload, ref predictedSpawn);
+            }
+            catch (MessageDecodeException)
+            {
+                return;
+            }
+
+            uint objectId = predictedSpawn.ObjectId;
+            bool granted = grantedIds.TryGetValue(peerId, out HashSet<uint> ids) && ids.Remove(objectId);
+            if (granted)
+            {
+                reservedIds.Remove(objectId);
+            }
+
+            bool accepted = false;
+            try
+            {
+                accepted = PredictedSpawnRequested != null && PredictedSpawnRequested(peerId, predictedSpawn, granted);
+            }
+            finally
+            {
+                if (!accepted)
+                {
+                    despawn.ObjectId = objectId;
+                    session.EnqueueObjectMessage(peerId, protocol.DespawnCodec.MessageId, protocol.DespawnCodec.Encode(despawn).Span);
+                }
+
+                if (granted && session.PeerState(peerId) == ConnectionState.Started)
+                {
+                    GrantIds(peerId, 1);
+                }
+            }
+        }
+
+        private void OnOwnershipRequest(ulong peerId, ReadOnlyMemory<byte> payload)
+        {
+            try
+            {
+                protocol.OwnershipRequestCodec.Decode(payload, ref ownershipRequest);
+            }
+            catch (MessageDecodeException)
+            {
+                return;
+            }
+
+            uint objectId = ownershipRequest.ObjectId;
+            bool accepted = false;
+            try
+            {
+                accepted = OwnershipRequested != null && OwnershipRequested(peerId, objectId);
+            }
+            finally
+            {
+                if (session.PeerState(peerId) == ConnectionState.Started)
+                {
+                    ownershipAnswer.ObjectId = objectId;
+                    ownershipAnswer.Accepted = accepted;
+                    session.EnqueueObjectMessage(peerId, protocol.OwnershipAnswerCodec.MessageId, protocol.OwnershipAnswerCodec.Encode(ownershipAnswer).Span);
+                }
+            }
         }
 
         private void OnServerState(ServerConnectionStateArgs args)
@@ -1309,6 +1463,8 @@ namespace Fomoxa.Networking.Objects
                 roundTick = 0;
                 roundCursor = 0;
                 NextObjectId = 1;
+                grantedIds.Clear();
+                reservedIds.Clear();
             }
         }
 

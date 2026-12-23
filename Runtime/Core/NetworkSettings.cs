@@ -9,6 +9,7 @@ namespace Fomoxa.Networking
         private int maxTicksPerFrame = 3;
         private int inputRedundancy = 3;
         private int predictionHistory = 64;
+        private int predictedSpawnIds;
         private int reconcileInterval = 1;
         private int observerInterval = 15;
         private TimeSpan lagCompensationHistory = TimeSpan.FromSeconds(1);
@@ -76,6 +77,12 @@ namespace Fomoxa.Networking
         }
 
         public int MaxInputLead { get; set; } = 30;
+
+        public int PredictedSpawnIds
+        {
+            get => predictedSpawnIds;
+            set => predictedSpawnIds = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value), "the number of object ids kept for predicted spawns is not negative");
+        }
 
         public int PredictionHistory
         {

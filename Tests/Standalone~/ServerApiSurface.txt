@@ -133,6 +133,8 @@ member Fomoxa.Networking.NetworkObject public property Fomoxa.Networking.Simulat
 member Fomoxa.Networking.NetworkObject public property Fomoxa.Networking.Simulation.PhysicsBody2D PhysicsBody2D { get; }
 member Fomoxa.Networking.NetworkObject public property System.Boolean Active { get; set; }
 member Fomoxa.Networking.NetworkObject public property System.Boolean ActiveInTree { get; }
+member Fomoxa.Networking.NetworkObject public property System.Boolean AllowPredictedSpawn { get; set; }
+member Fomoxa.Networking.NetworkObject public property System.Boolean AllowTakeOwnership { get; set; }
 member Fomoxa.Networking.NetworkObject public property System.Boolean DespawnWithOwner { get; set; }
 member Fomoxa.Networking.NetworkObject public property System.Boolean IsOwner { get; }
 member Fomoxa.Networking.NetworkObject public property System.Boolean IsSpawned { get; }
@@ -179,6 +181,8 @@ member Fomoxa.Networking.ObserverRange public property System.Single Radius { ge
 console-only type Fomoxa.Networking.PrefabOptions class sealed
 console-only member Fomoxa.Networking.PrefabOptions public ctor()
 console-only member Fomoxa.Networking.PrefabOptions public property Fomoxa.Networking.NetworkVisibility Visibility { get; set; }
+console-only member Fomoxa.Networking.PrefabOptions public property System.Boolean AllowPredictedSpawn { get; set; }
+console-only member Fomoxa.Networking.PrefabOptions public property System.Boolean AllowTakeOwnership { get; set; }
 console-only member Fomoxa.Networking.PrefabOptions public property System.Boolean DespawnWithOwner { get; set; }
 console-only member Fomoxa.Networking.PrefabOptions public property System.Boolean LagCompensated { get; set; }
 console-only member Fomoxa.Networking.PrefabOptions public property System.Boolean Pooled { get; set; }

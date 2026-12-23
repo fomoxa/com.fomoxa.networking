@@ -11,7 +11,7 @@ namespace Fomoxa.Networking
 {
     [DisallowMultipleComponent]
     [Icon(FomoxaIcon.Path)]
-    public sealed class NetworkObject : MonoBehaviour, IBehaviourLink, INetworkEntity, IEntityBehaviours, IRewindTargets, IEntityObserverRules
+    public sealed class NetworkObject : MonoBehaviour, IBehaviourLink, INetworkEntity, IEntityBehaviours, IRewindTargets, IEntityObserverRules, IEntityPrediction
     {
         [SerializeField] private uint prefabId;
         [SerializeField] private bool explicitPrefabId;
@@ -22,6 +22,8 @@ namespace Fomoxa.Networking
         [SerializeField] private bool pooled;
         [SerializeField, Min(0)] private int warmupCount;
         [SerializeField] private bool lagCompensated;
+        [SerializeField] private bool allowPredictedSpawn;
+        [SerializeField] private bool allowTakeOwnership;
 
         private IObserverRule[] assignedRules;
         private readonly List<Renderer> hiddenRenderers = new List<Renderer>();
@@ -64,6 +66,12 @@ namespace Fomoxa.Networking
 
         public bool IsSpawned => Server != null || Client != null;
 
+        public void TakeOwnership()
+        {
+            ClientManager client = Client ?? throw new InvalidOperationException($"{name} is not spawned on a client");
+            client.TakeOwnership(this);
+        }
+
         public NetworkManager NetworkManager =>
             (Server?.EntityBackend as UnityServerEntityBackend)?.Manager ?? (Client?.EntityBackend as UnityClientEntityBackend)?.Manager;
 
@@ -93,6 +101,18 @@ namespace Fomoxa.Networking
         {
             get => lagCompensated;
             set => lagCompensated = value;
+        }
+
+        public bool AllowPredictedSpawn
+        {
+            get => allowPredictedSpawn;
+            set => allowPredictedSpawn = value;
+        }
+
+        public bool AllowTakeOwnership
+        {
+            get => allowTakeOwnership;
+            set => allowTakeOwnership = value;
         }
 
         public bool Pooled => pooled;

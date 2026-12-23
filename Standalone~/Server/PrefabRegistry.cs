@@ -157,6 +157,8 @@ namespace Fomoxa.Networking
                 Visibility = entry.Options.Visibility,
                 ObserverRules = entry.Options.ObserverRules,
                 LagCompensated = entry.Options.LagCompensated,
+                AllowPredictedSpawn = entry.Options.AllowPredictedSpawn,
+                AllowTakeOwnership = entry.Options.AllowTakeOwnership,
                 Described = entry.Options.Bodies,
             };
             return new NetworkObject(entity, behaviours, manager);
@@ -207,6 +209,8 @@ namespace Fomoxa.Networking
                     Visibility = options.Visibility,
                     ObserverRules = CopyRules(options.ObserverRules),
                     LagCompensated = options.LagCompensated,
+                    AllowPredictedSpawn = options.AllowPredictedSpawn,
+                    AllowTakeOwnership = options.AllowTakeOwnership,
                 };
             }
 

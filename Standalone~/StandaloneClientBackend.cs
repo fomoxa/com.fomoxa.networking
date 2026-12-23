@@ -209,6 +209,8 @@ namespace Fomoxa.Networking.Standalone
             return true;
         }
 
+        public void PreparePredicted(INetworkEntity entity) => Attach(StandaloneEntity.Of(entity));
+
         private void Attach(StandaloneEntity instance)
         {
             if (physics != null)

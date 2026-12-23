@@ -50,6 +50,7 @@ namespace Fomoxa.Networking
         [SerializeField] private int clockResetTicks = 10;
         [SerializeField] private int inputRedundancy = 3;
         [SerializeField] private int maxInputLead = 30;
+        [SerializeField, Min(0)] private int predictedSpawnIds;
         [SerializeField] private int predictionHistory = 64;
         [SerializeField] private int reconcileInterval = 1;
         [SerializeField, Min(0.05f)] private float lagCompensationHistorySeconds = 1f;
@@ -218,6 +219,7 @@ namespace Fomoxa.Networking
                 ClockResetTicks = clockResetTicks,
                 InputRedundancy = inputRedundancy,
                 MaxInputLead = maxInputLead,
+                PredictedSpawnIds = Math.Max(0, predictedSpawnIds),
                 PredictionHistory = predictionHistory,
                 ReconcileInterval = reconcileInterval,
                 PhysicsBackend = physics.Backend,

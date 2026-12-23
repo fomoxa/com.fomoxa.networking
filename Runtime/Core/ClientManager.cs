@@ -73,6 +73,8 @@ namespace Fomoxa.Networking
             session.SetTransferringHandler(Transfer);
             Objects = new ClientObjects(session, objectProtocol, Entities, sceneProtocol, new HostAwareSceneHost(this));
             Entities.Attach(Objects);
+            Entities.OnPredictedSpawnRejected += entity => OnPredictedSpawnRejected?.Invoke(entity);
+            Entities.OnOwnershipRejected += entity => OnOwnershipRejected?.Invoke(entity);
             Scenes = new ClientScenes(this);
             Objects.OnObjectMismatch += RaiseObjectMismatch;
             Objects.OnLocalPeerAssigned += HideUnobservedOnHost;
@@ -108,6 +110,10 @@ namespace Fomoxa.Networking
         public event Action<ObjectMismatchArgs> OnObjectMismatch;
 
         public event Action<TransferringArgs> OnTransferring;
+
+        public event Action<INetworkEntity> OnPredictedSpawnRejected;
+
+        public event Action<INetworkEntity> OnOwnershipRejected;
 
         public event Action<ulong> OnLocalPeerAssigned
         {
@@ -248,6 +254,61 @@ namespace Fomoxa.Networking
         }
 
         public void StopConnection() => reconnector.Stop();
+
+        public int PredictedSpawnIdsLeft => Objects.PredictedSpawnIdsLeft;
+
+        public void Spawn(INetworkEntity networkObject)
+        {
+            if (networkObject == null)
+            {
+                throw new ArgumentNullException(nameof(networkObject));
+            }
+
+            if (connectedLocally)
+            {
+                if (!serverManager.Entities.SpawnPredictedOnHost(networkObject, LocalPeerId))
+                {
+                    OnPredictedSpawnRejected?.Invoke(networkObject);
+                }
+
+                return;
+            }
+
+            EntityRecord record = Entities.SpawnPredicted(networkObject);
+            Prediction.StartPredicting(record);
+        }
+
+        public void TakeOwnership(INetworkEntity networkObject)
+        {
+            if (networkObject == null)
+            {
+                throw new ArgumentNullException(nameof(networkObject));
+            }
+
+            EntityRecord record = networkObject.Record;
+            if (record == null || record.Client != Entities || !Objects.TryGet(record.ObjectId, out _))
+            {
+                throw new InvalidOperationException($"{serverManager.Entities.NameOf(networkObject)} is not spawned on this client");
+            }
+
+            if (!serverManager.Entities.AllowsTakeOwnership(networkObject))
+            {
+                throw new InvalidOperationException($"{serverManager.Entities.NameOf(networkObject)} does not allow taking ownership; turn on AllowTakeOwnership on its prefab");
+            }
+
+            if (connectedLocally)
+            {
+                if (!serverManager.Entities.TakeOwnershipOnHost(networkObject, LocalPeerId))
+                {
+                    OnOwnershipRejected?.Invoke(networkObject);
+                }
+
+                return;
+            }
+
+            Objects.ClaimOwnership(record.ObjectId);
+            Prediction.StartPredicting(record);
+        }
 
         public SendResult Send(uint messageId, ReadOnlySpan<byte> payload) => session.Send(messageId, payload);
 

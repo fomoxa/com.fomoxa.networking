@@ -285,11 +285,21 @@ namespace Fomoxa.Networking
             return new ReadOnlyMemory<byte>(pendingState, 0, pendingLength);
         }
 
-        public bool MatchesAt(uint tick, ReadOnlyMemory<byte> server) =>
-            Predicting
-            && TryFind(tick, out Entry entry)
-            && entry.HasState
-            && Reconcile.Matches(server, entry.State);
+        public bool CorrectsNext { get; set; }
+
+        public bool MatchesAt(uint tick, ReadOnlyMemory<byte> server)
+        {
+            if (CorrectsNext)
+            {
+                CorrectsNext = false;
+                return false;
+            }
+
+            return Predicting
+                && TryFind(tick, out Entry entry)
+                && entry.HasState
+                && Reconcile.Matches(server, entry.State);
+        }
 
         public void ReplayInput(uint tick)
         {
@@ -314,6 +324,7 @@ namespace Fomoxa.Networking
             newest = -1;
             HasPending = false;
             hasHandled = false;
+            CorrectsNext = false;
         }
 
         private void Replay(uint tick)

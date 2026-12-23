@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using Fomoxa.Networking.Messaging;
 using Fomoxa.Networking.Objects;
 using Fomoxa.Networking.Simulation;
@@ -122,6 +123,27 @@ namespace Fomoxa.Networking.Standalone
             {
                 prefabs.Ended?.Invoke(entity);
             }
+        }
+
+        public INetworkEntity CreatePredicted(uint prefabId, uint fingerprint, Vector3 position, Quaternion rotation, Vector3 scale, NetworkScene scene)
+        {
+            if (!prefabs.TryGet(prefabId, out uint registered, out Func<StandaloneEntity> create) || registered != fingerprint)
+            {
+                return null;
+            }
+
+            StandaloneEntity instance = create()
+                ?? throw new InvalidOperationException($"the factory of prefab 0x{prefabId:X8} returned no NetworkObject");
+            if (instance.Record != null)
+            {
+                throw new InvalidOperationException($"the factory of prefab 0x{prefabId:X8} returned an entity that is already spawned");
+            }
+
+            instance.Scene = scene;
+            instance.Position = position;
+            instance.Rotation = rotation;
+            instance.Scale = scale;
+            return instance.Representation;
         }
 
         public INetworkEntity NestedParentOf(INetworkEntity entity, out ushort index)

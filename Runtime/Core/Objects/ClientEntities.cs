@@ -36,6 +36,11 @@ namespace Fomoxa.Networking.Objects
         private readonly StateDelta ownerStateDelta = new StateDelta();
         private AnimatorAuthority animatorAuthority = new AnimatorAuthority();
         private uint ownerTicks;
+        private readonly Dictionary<uint, INetworkEntity> predictedEntities = new Dictionary<uint, INetworkEntity>();
+        private readonly List<bool> contentDiffers = new List<bool>();
+        private readonly List<ReadOnlyMemory<byte>> predictedStates = new List<ReadOnlyMemory<byte>>();
+        private readonly List<ReadOnlyMemory<byte>> predictedCollections = new List<ReadOnlyMemory<byte>>();
+        private CollectionContents predictedContents = new CollectionContents();
 
         public ClientEntities(
             object owner,
@@ -73,6 +78,10 @@ namespace Fomoxa.Networking.Objects
 
         public event Action<EntityRecord> OnDespawning;
 
+        public event Action<INetworkEntity> OnPredictedSpawnRejected;
+
+        public event Action<INetworkEntity> OnOwnershipRejected;
+
         public object Owner { get; }
 
         public ClientObjects Objects { get; private set; }
@@ -93,6 +102,272 @@ namespace Fomoxa.Networking.Objects
             objects.OnOwnerChanged += RaiseOwnerChanged;
             objects.OnSceneMoved += RaiseSceneMoved;
             objects.OnParentChanged += RaiseParentChanged;
+            objects.PredictedSpawnConfirmed = ConfirmPredicted;
+            objects.OnPredictedSpawnRejected += RaisePredictedSpawnRejected;
+            objects.OnOwnershipRejected += RaiseOwnershipRejected;
+        }
+
+        public EntityRecord SpawnPredicted(INetworkEntity entity)
+        {
+            if (session.State != ConnectionState.Started || Objects.LocalPeerId == 0)
+            {
+                throw new InvalidOperationException("the client is not started");
+            }
+
+            if (entity.Record != null)
+            {
+                throw new ArgumentException($"{hostServer.NameOf(entity)} is already spawned", nameof(entity));
+            }
+
+            hostServer.CheckPredictedSpawn(entity, out uint fingerprint, out NetworkScene scene);
+            if (scene != default && !Objects.HasLoadedScene(scene))
+            {
+                throw new InvalidOperationException($"{hostServer.NameOf(entity)} is in network scene {scene.Id}, which this client has not loaded");
+            }
+
+            uint objectId = Objects.TakeGrantedId();
+            backend.PreparePredicted(entity);
+            var record = new EntityRecord(entity, fingerprint) { ObjectId = objectId, Client = this };
+            entity.Bind(record);
+            spawned.Add(objectId, record);
+            bool added = false;
+            try
+            {
+                IReadOnlyList<EntityBehaviour> behaviours = entity.EntityBehaviourList();
+                foreach (EntityBehaviour behaviour in behaviours)
+                {
+                    if (behaviour.TransformSlot != null)
+                    {
+                        behaviour.TransformSlot.Record = record;
+                        behaviour.TransformSlot.Sync.HasDownstreamPosition = false;
+                    }
+
+                    behaviour.Register(rpcIds, channels, stateProtocol, InputRules);
+                    record.HasInput |= behaviour.InputSlot != null;
+                }
+
+                WritePredictedStates(behaviours);
+                entity.ReadRootPose(out Vector3 position, out Quaternion rotation, out Vector3 scale);
+                added = Objects.AddPredicted(new ObjectRow(objectId, entity.PrefabId, 0, Objects.LocalPeerId, scene, 0, false, 0));
+                if (!added)
+                {
+                    throw new InvalidOperationException($"object id {objectId} kept for a predicted spawn is already in use on this client");
+                }
+
+                Objects.SendPredictedSpawn(objectId, entity.PrefabId, scene, new SpawnData(fingerprint, position, rotation, scale, predictedStates, predictedCollections));
+                predictedEntities.Add(objectId, entity);
+                ResetReceive(behaviours);
+                RouteRpcs(behaviours);
+                RouteStates(behaviours);
+                foreach (EntityBehaviour behaviour in behaviours)
+                {
+                    behaviour.OnStartClient();
+                }
+
+                foreach (EntityBehaviour behaviour in behaviours)
+                {
+                    behaviour.OnClientStarted();
+                }
+            }
+            catch
+            {
+                if (!predictedEntities.ContainsKey(objectId))
+                {
+                    if (added)
+                    {
+                        Objects.ForgetPredicted(objectId);
+                    }
+
+                    Objects.ReturnGrantedId(objectId);
+                    spawned.Remove(objectId);
+                    StopSending(record);
+                    record.Client = null;
+                    entity.Unbind(record);
+                }
+
+                throw;
+            }
+
+            return record;
+        }
+
+        private void WritePredictedStates(IReadOnlyList<EntityBehaviour> behaviours)
+        {
+            predictedStates.Clear();
+            predictedCollections.Clear();
+            foreach (EntityBehaviour behaviour in behaviours)
+            {
+                predictedStates.Add(behaviour.StateSlot?.KeepCurrent() ?? ReadOnlyMemory<byte>.Empty);
+                if (behaviour.Collections.Count == 0)
+                {
+                    predictedCollections.Add(ReadOnlyMemory<byte>.Empty);
+                    continue;
+                }
+
+                predictedContents.Collections.Clear();
+                foreach (CollectionSlot slot in behaviour.Collections)
+                {
+                    predictedContents.Collections.Add(slot.Content());
+                }
+
+                predictedCollections.Add(stateProtocol.Collections.ContentsCodec.Encode(predictedContents).ToArray());
+            }
+        }
+
+        private bool ConfirmPredicted(SpawnedObject confirmed)
+        {
+            predictedEntities.Remove(confirmed.ObjectId);
+            if (!spawned.TryGetValue(confirmed.ObjectId, out EntityRecord record))
+            {
+                return true;
+            }
+
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
+            if (!TryStageConfirmedCollections(behaviours, confirmed.Collections) || !TryValidateStates(behaviours, confirmed.States))
+            {
+                return false;
+            }
+
+            int at = 0;
+            foreach (EntityBehaviour behaviour in behaviours)
+            {
+                foreach (CollectionSlot slot in behaviour.Collections)
+                {
+                    slot.Commit(false, contentDiffers[at++]);
+                }
+            }
+
+            for (int index = 0; index < behaviours.Count; index++)
+            {
+                StateSlot slot = behaviours[index].StateSlot;
+                if (slot == null)
+                {
+                    continue;
+                }
+
+                slot.ApplyHidden();
+                if (!slot.MatchesReceived(confirmed.States[index]))
+                {
+                    slot.Receive(confirmed.States[index], false);
+                }
+            }
+
+            return true;
+        }
+
+        private bool TryStageConfirmedCollections(IReadOnlyList<EntityBehaviour> behaviours, IReadOnlyList<ReadOnlyMemory<byte>> collections)
+        {
+            contentDiffers.Clear();
+            if (collections.Count != behaviours.Count)
+            {
+                return false;
+            }
+
+            for (int index = 0; index < behaviours.Count; index++)
+            {
+                IReadOnlyList<CollectionSlot> slots = behaviours[index].Collections;
+                if (slots.Count == 0 || collections[index].IsEmpty)
+                {
+                    if (slots.Count != 0 || !collections[index].IsEmpty)
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
+                try
+                {
+                    stateProtocol.Collections.ContentsCodec.Decode(collections[index], ref spawnContents);
+                    if (spawnContents.Collections.Count != slots.Count)
+                    {
+                        return false;
+                    }
+
+                    for (int at = 0; at < slots.Count; at++)
+                    {
+                        CollectionContent received = spawnContents.Collections[at];
+                        contentDiffers.Add(!SameContent(slots[at].Content(), received));
+                        slots[at].Stage(received);
+                    }
+                }
+                catch (MessageDecodeException)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool SameContent(CollectionContent current, CollectionContent received) =>
+            SameSegments(current.Keys, received.Keys) && SameSegments(current.Values, received.Values);
+
+        private static bool SameSegments(List<ReadOnlyMemory<byte>> current, List<ReadOnlyMemory<byte>> received)
+        {
+            if (current.Count != received.Count)
+            {
+                return false;
+            }
+
+            for (int index = 0; index < current.Count; index++)
+            {
+                if (!current[index].Span.SequenceEqual(received[index].Span))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool TryValidateStates(IReadOnlyList<EntityBehaviour> behaviours, IReadOnlyList<ReadOnlyMemory<byte>> states)
+        {
+            if (states.Count != behaviours.Count)
+            {
+                return false;
+            }
+
+            for (int index = 0; index < behaviours.Count; index++)
+            {
+                StateSlot slot = behaviours[index].StateSlot;
+                if (slot == null || states[index].IsEmpty)
+                {
+                    if (slot != null || !states[index].IsEmpty)
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
+                try
+                {
+                    slot.Validate(states[index]);
+                }
+                catch (MessageDecodeException)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private void RaisePredictedSpawnRejected(uint objectId)
+        {
+            if (predictedEntities.Remove(objectId, out INetworkEntity entity))
+            {
+                OnPredictedSpawnRejected?.Invoke(entity);
+            }
+        }
+
+        private void RaiseOwnershipRejected(uint objectId)
+        {
+            if (spawned.TryGetValue(objectId, out EntityRecord record))
+            {
+                OnOwnershipRejected?.Invoke(record.Representation);
+            }
         }
 
         public SpawnResult Spawn(in SpawnedObject spawnedObject)
@@ -226,6 +501,11 @@ namespace Fomoxa.Networking.Objects
 
         public void Despawn(uint objectId)
         {
+            if (session.State != ConnectionState.Started)
+            {
+                predictedEntities.Remove(objectId);
+            }
+
             if (session.State == ConnectionState.Started && spawned.TryGetValue(objectId, out EntityRecord shared) && shared.Server != null)
             {
                 backend.HideOnHost(shared.Representation);

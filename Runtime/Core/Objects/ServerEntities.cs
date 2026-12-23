@@ -68,6 +68,9 @@ namespace Fomoxa.Networking.Objects
         private readonly List<PhysicsBody> collectedBodies = new List<PhysicsBody>();
         private readonly List<PhysicsBody2D> collectedBodies2D = new List<PhysicsBody2D>();
         private int anchorGeneration = 1;
+        private uint predictedObjectId;
+        private CollectionContents predictedContents = new CollectionContents();
+        private readonly List<INetworkEntity> predictedNested = new List<INetworkEntity>();
         private uint sentReconcileTick;
         private readonly List<TransformSlot> heldSlots = new List<TransformSlot>();
         private static readonly List<EntityRecord> NoRecords = new List<EntityRecord>();
@@ -117,6 +120,8 @@ namespace Fomoxa.Networking.Objects
             objects.Despawner = DespawnForLeavingOwner;
             objects.OnObserverAdded += RememberEntered;
             objects.HidesStateFromOthers = HidesStateFromOthers;
+            objects.PredictedSpawnRequested = AcceptPredictedSpawn;
+            objects.OwnershipRequested = AcceptOwnershipRequest;
             session.OnRemoteConnectionState += ForgetLeavingPeer;
             session.OnServerConnectionState += DespawnAllWhenStopped;
         }
@@ -126,6 +131,10 @@ namespace Fomoxa.Networking.Objects
         public event Action<EntityRecord> OnUnspawning;
 
         public event Action<ServerRpcRejectedArgs> OnServerRpcRejected;
+
+        public Func<ulong, INetworkEntity, bool> PredictedSpawnFilter { get; set; }
+
+        public Func<ulong, INetworkEntity, bool> OwnershipRequestFilter { get; set; }
 
         public object Owner { get; }
 
@@ -271,6 +280,10 @@ namespace Fomoxa.Networking.Objects
                 {
                     objectId = Objects.SpawnNested(parentRecord.ObjectId, nestedIndex, ownerId);
                 }
+                else if (predictedObjectId != 0)
+                {
+                    objectId = Objects.SpawnPredicted(predictedObjectId, entity.PrefabId, ownerId, scene);
+                }
                 else
                 {
                     objectId = Objects.Spawn(entity.PrefabId, ownerId, scene);
@@ -342,6 +355,216 @@ namespace Fomoxa.Networking.Objects
                     Spawn(child, ownerId);
                 }
             }
+        }
+
+        internal bool AllowsPredictedSpawn(INetworkEntity entity) => entity is IEntityPrediction prediction && prediction.AllowPredictedSpawn;
+
+        internal bool AllowsTakeOwnership(INetworkEntity entity) => entity is IEntityPrediction prediction && prediction.AllowTakeOwnership;
+
+        internal string NameOf(INetworkEntity entity) => backend.NameOf(entity);
+
+        internal void CheckPredictedSpawn(INetworkEntity entity, out uint fingerprint, out NetworkScene scene)
+        {
+            if (!AllowsPredictedSpawn(entity))
+            {
+                throw new InvalidOperationException($"{backend.NameOf(entity)} does not allow predicted spawns; turn on AllowPredictedSpawn on its prefab");
+            }
+
+            if (entity.PrefabId == 0 || entity.SceneObjectId != 0 || IsSceneObject(entity))
+            {
+                throw new InvalidOperationException($"{backend.NameOf(entity)} is an object of a scene; a client spawns only prefab instances");
+            }
+
+            if (backend.NestedParentOf(entity, out _) != null)
+            {
+                throw new InvalidOperationException($"{backend.NameOf(entity)} is nested in another network object; a client spawns only root objects");
+            }
+
+            predictedNested.Clear();
+            backend.CollectNestedToSpawn(entity, predictedNested);
+            bool hasNested = predictedNested.Count > 0;
+            predictedNested.Clear();
+            if (hasNested)
+            {
+                throw new InvalidOperationException($"{backend.NameOf(entity)} has nested network objects; a client spawns only objects without nested network objects");
+            }
+
+            backend.ValidateSpawn(entity);
+            fingerprint = backend.FingerprintOf(entity, false);
+            scene = backend.SceneOf(entity);
+        }
+
+        internal bool SpawnPredictedOnHost(INetworkEntity entity, ulong peerId)
+        {
+            CheckPredictedSpawn(entity, out _, out _);
+            if (PredictedSpawnFilter != null && !PredictedSpawnFilter(peerId, entity))
+            {
+                backend.End(entity, false);
+                return false;
+            }
+
+            Spawn(entity, peerId);
+            return true;
+        }
+
+        internal bool TakeOwnershipOnHost(INetworkEntity entity, ulong peerId) => AcceptOwnershipRequest(peerId, entity.Record.ObjectId);
+
+        private bool AcceptPredictedSpawn(ulong peerId, ObjectSpawn request, bool granted)
+        {
+            uint objectId = request.ObjectId;
+            if (!granted)
+            {
+                log.Warning($"Fomoxa rejected a predicted spawn of object {objectId} from peer {peerId}: the id is not kept for that peer");
+                return false;
+            }
+
+            var scene = new NetworkScene(request.Scene);
+            if (request.PrefabId == 0 || !SpawnTransform.TryUnpack(request.Mask, request.Values, out Vector3 position, out Quaternion rotation, out Vector3 scale) || !Objects.PeerHasScene(scene, peerId))
+            {
+                log.Warning($"Fomoxa rejected a predicted spawn of object {objectId} from peer {peerId}: the spawn is not valid");
+                return false;
+            }
+
+            INetworkEntity entity = backend.CreatePredicted(request.PrefabId, request.PrefabFingerprint, position, rotation, scale, scene);
+            if (entity == null)
+            {
+                log.Warning($"Fomoxa rejected a predicted spawn of object {objectId} from peer {peerId}: prefab 0x{request.PrefabId:X8} with fingerprint 0x{request.PrefabFingerprint:X8} is not registered");
+                return false;
+            }
+
+            predictedNested.Clear();
+            backend.CollectNestedToSpawn(entity, predictedNested);
+            if (!AllowsPredictedSpawn(entity) || predictedNested.Count > 0)
+            {
+                log.Warning($"Fomoxa rejected a predicted spawn of object {objectId} from peer {peerId}: {backend.NameOf(entity)} does not allow predicted spawns");
+                backend.End(entity, false);
+                return false;
+            }
+
+            IReadOnlyList<EntityBehaviour> behaviours = entity.EntityBehaviourList();
+            foreach (EntityBehaviour behaviour in behaviours)
+            {
+                behaviour.Register(rpcIds, channels, stateProtocol, InputRules);
+            }
+
+            if (!TryApplyPredictedCollections(behaviours, request.Collections) || !ClientEntities.TryApplyStates(behaviours, request.States, false))
+            {
+                log.Warning($"Fomoxa rejected a predicted spawn of object {objectId} from peer {peerId}: its states do not match {backend.NameOf(entity)}");
+                backend.End(entity, false);
+                return false;
+            }
+
+            foreach (EntityBehaviour behaviour in behaviours)
+            {
+                foreach (CollectionSlot slot in behaviour.Collections)
+                {
+                    slot.Commit(false, false);
+                }
+            }
+
+            bool approved;
+            try
+            {
+                approved = PredictedSpawnFilter == null || PredictedSpawnFilter(peerId, entity);
+            }
+            catch
+            {
+                backend.End(entity, false);
+                throw;
+            }
+
+            if (!approved)
+            {
+                backend.End(entity, false);
+                return false;
+            }
+
+            predictedObjectId = objectId;
+            try
+            {
+                Spawn(entity, peerId);
+            }
+            finally
+            {
+                predictedObjectId = 0;
+            }
+
+            return true;
+        }
+
+        private bool TryApplyPredictedCollections(IReadOnlyList<EntityBehaviour> behaviours, IReadOnlyList<ReadOnlyMemory<byte>> collections)
+        {
+            if (collections.Count != behaviours.Count)
+            {
+                return false;
+            }
+
+            for (int index = 0; index < behaviours.Count; index++)
+            {
+                IReadOnlyList<CollectionSlot> slots = behaviours[index].Collections;
+                if (slots.Count == 0 || collections[index].IsEmpty)
+                {
+                    if (slots.Count != 0 || !collections[index].IsEmpty)
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
+                try
+                {
+                    stateProtocol.Collections.ContentsCodec.Decode(collections[index], ref predictedContents);
+                    if (predictedContents.Collections.Count != slots.Count)
+                    {
+                        return false;
+                    }
+
+                    for (int at = 0; at < slots.Count; at++)
+                    {
+                        slots[at].Stage(predictedContents.Collections[at]);
+                    }
+                }
+                catch (MessageDecodeException)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private bool AcceptOwnershipRequest(ulong peerId, uint objectId)
+        {
+            if (!spawned.TryGetValue(objectId, out EntityRecord record))
+            {
+                log.Warning($"Fomoxa rejected an ownership request for object {objectId} from peer {peerId}: the object is not spawned");
+                return false;
+            }
+
+            if (!AllowsTakeOwnership(record.Representation))
+            {
+                log.Warning($"Fomoxa rejected an ownership request for object {objectId} from peer {peerId}: {backend.NameOf(record.Representation)} does not allow taking ownership");
+                return false;
+            }
+
+            if (!Objects.IsObserver(objectId, peerId))
+            {
+                log.Warning($"Fomoxa rejected an ownership request for object {objectId} from peer {peerId}: the peer does not observe the object");
+                return false;
+            }
+
+            if (record.OwnerId == peerId)
+            {
+                return true;
+            }
+
+            if (OwnershipRequestFilter != null && !OwnershipRequestFilter(peerId, record.Representation))
+            {
+                return false;
+            }
+
+            return ChangeOwner(record.Representation, peerId);
         }
 
         private List<INetworkEntity> ParentsFirst(IReadOnlyList<INetworkEntity> found)

@@ -24,6 +24,13 @@ namespace Fomoxa.Networking.Objects
         private ObjectSceneMove sceneMove = new ObjectSceneMove();
         private ObjectParentChange parentChange = new ObjectParentChange();
         private ObjectNestedSpawn nestedSpawn = new ObjectNestedSpawn();
+        private ObjectIdGrant idGrant = new ObjectIdGrant();
+        private OwnershipAnswer ownershipAnswer = new OwnershipAnswer();
+        private readonly OwnershipRequest ownershipRequest = new OwnershipRequest();
+        private readonly ObjectSpawn predictedSpawn = new ObjectSpawn();
+        private readonly Queue<uint> grantedIds = new Queue<uint>();
+        private readonly HashSet<uint> predicted = new HashSet<uint>();
+        private readonly Dictionary<uint, OwnershipClaim> claims = new Dictionary<uint, OwnershipClaim>();
         private readonly HashSet<uint> cleared = new HashSet<uint>();
         private readonly SceneProtocol sceneProtocol;
         private readonly ISceneHost sceneHost;
@@ -62,6 +69,11 @@ namespace Fomoxa.Networking.Objects
             dispatcher.Register(protocol.SceneMoveCodec.MessageId, OnSceneMove);
             dispatcher.Register(protocol.ParentChangeCodec.MessageId, OnParentChange);
             dispatcher.Register(protocol.NestedSpawnCodec.MessageId, OnNestedSpawn);
+            if (protocol.HasPrediction)
+            {
+                dispatcher.Register(protocol.IdGrantCodec.MessageId, OnIdGrant);
+                dispatcher.Register(protocol.OwnershipAnswerCodec.MessageId, OnOwnershipAnswer);
+            }
             if (sceneProtocol != null)
             {
                 dispatcher.Register(sceneProtocol.LoadCodec.MessageId, OnSceneLoad);
@@ -81,6 +93,10 @@ namespace Fomoxa.Networking.Objects
 
         public event Action<ulong> OnLocalPeerAssigned;
 
+        public event Action<uint> OnPredictedSpawnRejected;
+
+        public event Action<uint> OnOwnershipRejected;
+
         public event Action<NetworkScene, uint> OnSceneLoadStarted;
 
         public event Action<NetworkScene, float> OnSceneLoadProgress;
@@ -97,11 +113,21 @@ namespace Fomoxa.Networking.Objects
 
         public int Count => table.Count;
 
+        public int PredictedSpawnIdsLeft => grantedIds.Count;
+
+        public bool IsPredicted(uint objectId) => predicted.Contains(objectId);
+
+        public bool IsClaimingOwnership(uint objectId) => claims.ContainsKey(objectId);
+
+        internal Func<SpawnedObject, bool> PredictedSpawnConfirmed { get; set; }
+
         public bool TryGet(uint objectId, out ObjectRow row) => table.TryGet(objectId, out row);
 
         public IReadOnlyList<uint> ChildrenOf(uint objectId) => table.ChildrenOf(objectId);
 
         public IReadOnlyCollection<NetworkScene> LoadedScenes => loadedScenes.Keys;
+
+        internal bool HasLoadedScene(NetworkScene scene) => loadedScenes.ContainsKey(scene);
 
         public uint SceneIdOf(NetworkScene scene)
         {
@@ -119,6 +145,131 @@ namespace Fomoxa.Networking.Objects
         public void ForgetLoadedScenes()
         {
             loadedScenes.Clear();
+        }
+
+        internal uint TakeGrantedId()
+        {
+            if (grantedIds.Count == 0)
+            {
+                throw new InvalidOperationException("no object id is kept for a predicted spawn; the server keeps PredictedSpawnIds ids for each client and sends a new one after each predicted spawn it answers");
+            }
+
+            return grantedIds.Dequeue();
+        }
+
+        internal void ReturnGrantedId(uint objectId)
+        {
+            var kept = new List<uint>(grantedIds);
+            grantedIds.Clear();
+            grantedIds.Enqueue(objectId);
+            foreach (uint id in kept)
+            {
+                grantedIds.Enqueue(id);
+            }
+        }
+
+        internal bool AddPredicted(ObjectRow row)
+        {
+            if (!table.TryAdd(row))
+            {
+                return false;
+            }
+
+            predicted.Add(row.ObjectId);
+            return true;
+        }
+
+        internal void ForgetPredicted(uint objectId)
+        {
+            predicted.Remove(objectId);
+            Forget(objectId);
+        }
+
+        internal void SendPredictedSpawn(uint objectId, uint prefabId, NetworkScene scene, in SpawnData data)
+        {
+            predictedSpawn.ObjectId = objectId;
+            predictedSpawn.PrefabId = prefabId;
+            predictedSpawn.OwnerId = 0;
+            predictedSpawn.ParentId = 0;
+            predictedSpawn.Scene = scene.Id;
+            predictedSpawn.PrefabFingerprint = data.PrefabFingerprint;
+            SpawnTransform.Pack(data, predictedSpawn);
+            session.EnqueueObjectMessage(protocol.SpawnCodec.MessageId, protocol.SpawnCodec.Encode(predictedSpawn).Span);
+        }
+
+        internal void ClaimOwnership(uint objectId)
+        {
+            if (!table.TryGet(objectId, out ObjectRow row))
+            {
+                throw new InvalidOperationException($"object {objectId} is not spawned on this client");
+            }
+
+            if (!claims.TryGetValue(objectId, out OwnershipClaim claim))
+            {
+                claim = new OwnershipClaim { ServerOwnerId = row.OwnerId };
+                claims.Add(objectId, claim);
+            }
+
+            claim.Pending++;
+            ownershipRequest.ObjectId = objectId;
+            session.EnqueueObjectMessage(protocol.OwnershipRequestCodec.MessageId, protocol.OwnershipRequestCodec.Encode(ownershipRequest).Span);
+            table.SetOwner(objectId, LocalPeerId, out ulong previousOwnerId);
+            if (previousOwnerId != LocalPeerId)
+            {
+                OnOwnerChanged?.Invoke(new ObjectOwnerChangedArgs(objectId, previousOwnerId, LocalPeerId));
+            }
+        }
+
+        private void OnIdGrant(ulong peerId, ReadOnlyMemory<byte> payload)
+        {
+            if (!TryDecode(protocol.IdGrantCodec, payload, ref idGrant))
+            {
+                return;
+            }
+
+            foreach (uint objectId in idGrant.Ids)
+            {
+                if (objectId != 0)
+                {
+                    grantedIds.Enqueue(objectId);
+                }
+            }
+        }
+
+        private void OnOwnershipAnswer(ulong peerId, ReadOnlyMemory<byte> payload)
+        {
+            if (!TryDecode(protocol.OwnershipAnswerCodec, payload, ref ownershipAnswer))
+            {
+                return;
+            }
+
+            uint objectId = ownershipAnswer.ObjectId;
+            if (!claims.TryGetValue(objectId, out OwnershipClaim claim))
+            {
+                return;
+            }
+
+            claim.Pending--;
+            if (claim.Pending > 0)
+            {
+                if (!ownershipAnswer.Accepted)
+                {
+                    OnOwnershipRejected?.Invoke(objectId);
+                }
+
+                return;
+            }
+
+            claims.Remove(objectId);
+            if (table.SetOwner(objectId, claim.ServerOwnerId, out ulong previousOwnerId) && previousOwnerId != claim.ServerOwnerId)
+            {
+                OnOwnerChanged?.Invoke(new ObjectOwnerChangedArgs(objectId, previousOwnerId, claim.ServerOwnerId));
+            }
+
+            if (!ownershipAnswer.Accepted)
+            {
+                OnOwnershipRejected?.Invoke(objectId);
+            }
         }
 
         private void OnLocalPeer(ulong peerId, ReadOnlyMemory<byte> payload)
@@ -158,6 +309,12 @@ namespace Fomoxa.Networking.Objects
                 return;
             }
 
+            if (predicted.Contains(spawn.ObjectId))
+            {
+                ConfirmPredicted();
+                return;
+            }
+
             var scene = new NetworkScene(spawn.Scene);
             if (scene != default && !loadedScenes.ContainsKey(scene))
             {
@@ -166,6 +323,23 @@ namespace Fomoxa.Networking.Objects
             }
 
             Spawn(spawn.ObjectId, spawn.PrefabId, 0, spawn.PrefabFingerprint, spawn.OwnerId, spawn.Mask, spawn.Values, spawn.States, spawn.Collections, scene, spawn.ParentId, false, 0);
+        }
+
+        private void ConfirmPredicted()
+        {
+            uint objectId = spawn.ObjectId;
+            table.TryGet(objectId, out ObjectRow row);
+            if (spawn.PrefabId != row.PrefabId || spawn.OwnerId != LocalPeerId || spawn.ParentId != 0 || !SpawnTransform.TryUnpack(spawn.Mask, spawn.Values, out Vector3 position, out Quaternion rotation, out Vector3 scale))
+            {
+                Mismatch(ObjectMismatchKind.InvalidSpawn, objectId, spawn.PrefabId, 0);
+                return;
+            }
+
+            predicted.Remove(objectId);
+            if (PredictedSpawnConfirmed != null && !PredictedSpawnConfirmed(new SpawnedObject(objectId, spawn.PrefabId, 0, spawn.PrefabFingerprint, spawn.OwnerId, position, rotation, scale, spawn.States, row.Scene, spawn.Collections, 0, false, 0)))
+            {
+                Mismatch(ObjectMismatchKind.InvalidSpawn, objectId, spawn.PrefabId, 0);
+            }
         }
 
         private void OnNestedSpawn(ulong peerId, ReadOnlyMemory<byte> payload)
@@ -292,7 +466,12 @@ namespace Fomoxa.Networking.Objects
                 return;
             }
 
+            bool rejected = predicted.Remove(objectId);
             DespawnTree(objectId, row);
+            if (rejected)
+            {
+                OnPredictedSpawnRejected?.Invoke(objectId);
+            }
         }
 
         private void DespawnTree(uint objectId, ObjectRow row)
@@ -372,6 +551,12 @@ namespace Fomoxa.Networking.Objects
             }
 
             uint objectId = ownerChange.ObjectId;
+            if (claims.TryGetValue(objectId, out OwnershipClaim claim) && table.Contains(objectId))
+            {
+                claim.ServerOwnerId = ownerChange.OwnerId;
+                return;
+            }
+
             if (!table.SetOwner(objectId, ownerChange.OwnerId, out ulong previousOwnerId))
             {
                 Mismatch(ObjectMismatchKind.UnknownObject, objectId, 0, 0);
@@ -606,6 +791,8 @@ namespace Fomoxa.Networking.Objects
             }
 
             table.Remove(objectId);
+            predicted.Remove(objectId);
+            claims.Remove(objectId);
             sceneObjectIds.Remove((row.Scene, row.SceneObjectId));
             if (row.IsNested && row.SceneObjectId == 0)
             {
@@ -638,6 +825,9 @@ namespace Fomoxa.Networking.Objects
             clearing.Reverse();
             cleared.Clear();
             table.Clear();
+            predicted.Clear();
+            claims.Clear();
+            grantedIds.Clear();
             sceneObjectIds.Clear();
             nestedSlots.Clear();
             sceneSteps.Clear();
@@ -687,6 +877,13 @@ namespace Fomoxa.Networking.Objects
                 new SceneStep(new NetworkScene(sceneRef.Scene), new SceneRef { Scene = sceneRef.Scene, SceneId = sceneRef.SceneId, Physics = sceneRef.Physics }, true);
 
             public static SceneStep Unloading(NetworkScene scene) => new SceneStep(scene, null, false);
+        }
+    
+        private sealed class OwnershipClaim
+        {
+            public int Pending { get; set; }
+
+            public ulong ServerOwnerId { get; set; }
         }
     }
 }

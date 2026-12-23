@@ -15,6 +15,23 @@ namespace Fomoxa.Networking.Objects
             IMessageCodec<ObjectParentChange> parentChangeCodec,
             IMessageCodec<ObjectNestedSpawn> nestedSpawnCodec,
             MessageChannels channels)
+            : this(localPeerCodec, spawnCodec, sceneSpawnCodec, despawnCodec, ownerChangeCodec, sceneMoveCodec, parentChangeCodec, nestedSpawnCodec, null, null, null, channels)
+        {
+        }
+
+        public ObjectProtocol(
+            IMessageCodec<LocalPeer> localPeerCodec,
+            IMessageCodec<ObjectSpawn> spawnCodec,
+            IMessageCodec<ObjectSceneSpawn> sceneSpawnCodec,
+            IMessageCodec<ObjectDespawn> despawnCodec,
+            IMessageCodec<ObjectOwnerChange> ownerChangeCodec,
+            IMessageCodec<ObjectSceneMove> sceneMoveCodec,
+            IMessageCodec<ObjectParentChange> parentChangeCodec,
+            IMessageCodec<ObjectNestedSpawn> nestedSpawnCodec,
+            IMessageCodec<ObjectIdGrant> idGrantCodec,
+            IMessageCodec<OwnershipRequest> ownershipRequestCodec,
+            IMessageCodec<OwnershipAnswer> ownershipAnswerCodec,
+            MessageChannels channels)
         {
             LocalPeerCodec = localPeerCodec ?? throw new ArgumentNullException(nameof(localPeerCodec));
             SpawnCodec = spawnCodec ?? throw new ArgumentNullException(nameof(spawnCodec));
@@ -37,7 +54,30 @@ namespace Fomoxa.Networking.Objects
             EnsureReliable(channels, sceneMoveCodec.MessageId, nameof(ObjectSceneMove));
             EnsureReliable(channels, parentChangeCodec.MessageId, nameof(ObjectParentChange));
             EnsureReliable(channels, nestedSpawnCodec.MessageId, nameof(ObjectNestedSpawn));
+            if ((idGrantCodec == null) != (ownershipRequestCodec == null) || (idGrantCodec == null) != (ownershipAnswerCodec == null))
+            {
+                throw new ArgumentException("predicted spawn and ownership need ObjectIdGrant, OwnershipRequest and OwnershipAnswer together", nameof(idGrantCodec));
+            }
+
+            if (idGrantCodec != null)
+            {
+                EnsureReliable(channels, idGrantCodec.MessageId, nameof(ObjectIdGrant));
+                EnsureReliable(channels, ownershipRequestCodec.MessageId, nameof(OwnershipRequest));
+                EnsureReliable(channels, ownershipAnswerCodec.MessageId, nameof(OwnershipAnswer));
+            }
+
+            IdGrantCodec = idGrantCodec;
+            OwnershipRequestCodec = ownershipRequestCodec;
+            OwnershipAnswerCodec = ownershipAnswerCodec;
         }
+
+        public IMessageCodec<ObjectIdGrant> IdGrantCodec { get; }
+
+        public IMessageCodec<OwnershipRequest> OwnershipRequestCodec { get; }
+
+        public IMessageCodec<OwnershipAnswer> OwnershipAnswerCodec { get; }
+
+        public bool HasPrediction => IdGrantCodec != null;
 
         public IMessageCodec<LocalPeer> LocalPeerCodec { get; }
 
@@ -71,6 +111,9 @@ namespace Fomoxa.Networking.Objects
                 registry.Codec<ObjectSceneMove>(),
                 registry.Codec<ObjectParentChange>(),
                 registry.Codec<ObjectNestedSpawn>(),
+                registry.Codec<ObjectIdGrant>(),
+                registry.Codec<OwnershipRequest>(),
+                registry.Codec<OwnershipAnswer>(),
                 registry.Channels);
         }
 

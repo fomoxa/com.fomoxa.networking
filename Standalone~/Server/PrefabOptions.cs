@@ -19,5 +19,9 @@ namespace Fomoxa.Networking
         public IReadOnlyList<IObserverRule> ObserverRules { get; set; } = Array.Empty<IObserverRule>();
 
         public bool LagCompensated { get; set; }
+
+        public bool AllowPredictedSpawn { get; set; }
+
+        public bool AllowTakeOwnership { get; set; }
     }
 }

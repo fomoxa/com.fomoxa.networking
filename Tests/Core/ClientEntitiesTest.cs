@@ -461,6 +461,8 @@ namespace Fomoxa.Networking.Tests
             }
 
             public void EndNested(INetworkEntity entity, bool alone) => EndedNested.Add((entity, alone));
+
+            public INetworkEntity CreatePredicted(uint prefabId, uint fingerprint, Vector3 position, Quaternion rotation, Vector3 scale, NetworkScene scene) => null;
         }
 
         internal sealed class FakeClientBackend : IClientEntityBackend
@@ -486,6 +488,10 @@ namespace Fomoxa.Networking.Tests
                 }
 
                 return spawned.PrefabFingerprint == Fingerprint ? SpawnResult.Spawned : SpawnResult.IncompatiblePrefab;
+            }
+
+            public void PreparePredicted(INetworkEntity entity)
+            {
             }
 
             public INetworkEntity Create(in SpawnedObject spawned)

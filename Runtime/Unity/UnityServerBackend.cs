@@ -173,6 +173,51 @@ namespace Fomoxa.Unity
             networkObject.DestroyGameObject();
         }
 
+        public INetworkEntity CreatePredicted(uint prefabId, uint fingerprint, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, System.Numerics.Vector3 scale, NetworkScene scene)
+        {
+            if (!prefabs.TryGet(prefabId, out PrefabEntry entry) || entry.Fingerprint != fingerprint)
+            {
+                return null;
+            }
+
+            Scene target = SceneManager.GetActiveScene();
+            if (scene != default && !scenes.TryGetScene(scene, out target))
+            {
+                return null;
+            }
+
+            NetworkObject instance;
+            if (entry.Pooled && entry.Prefab != null)
+            {
+                instance = prefabs.Take(prefabId, position, rotation, scene);
+            }
+            else
+            {
+                instance = entry.Create == null
+                    ? UnityEngine.Object.Instantiate(entry.Prefab, position.ToUnity(), rotation.ToUnity())
+                    : entry.Create(position.ToUnity(), rotation.ToUnity());
+                if (instance == null)
+                {
+                    throw new InvalidOperationException($"the factory of prefab 0x{prefabId:X8} returned no NetworkObject");
+                }
+
+                if (instance.IsSpawned)
+                {
+                    throw new InvalidOperationException($"the factory of prefab 0x{prefabId:X8} returned {instance.name}, which is already spawned");
+                }
+
+                instance.SetPrefabId(entry.PrefabId);
+                if (instance.gameObject.scene != target)
+                {
+                    SceneManager.MoveGameObjectToScene(instance.gameObject, target);
+                }
+            }
+
+            instance.transform.localScale = scale.ToUnity();
+            instance.CollectBehaviours();
+            return instance;
+        }
+
         public INetworkEntity NestedParentOf(INetworkEntity entity, out ushort index)
         {
             var networkObject = (NetworkObject)entity;

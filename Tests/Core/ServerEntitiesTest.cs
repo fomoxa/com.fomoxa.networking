@@ -207,6 +207,8 @@ namespace Fomoxa.Networking.Tests
             }
 
             public void EndNested(INetworkEntity entity, bool alone) => Calls.Add(alone ? "end nested alone" : "end nested");
+
+            public INetworkEntity CreatePredicted(uint prefabId, uint fingerprint, Vector3 position, Quaternion rotation, Vector3 scale, NetworkScene scene) => null;
         }
 
         private sealed class FakeEntity : INetworkEntity, IEntityBehaviours

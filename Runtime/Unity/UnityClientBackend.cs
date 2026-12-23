@@ -52,6 +52,19 @@ namespace Fomoxa.Unity
             return true;
         }
 
+        public void PreparePredicted(INetworkEntity entity)
+        {
+            var networkObject = (NetworkObject)entity;
+            if (networkObject.TakenFromPool)
+            {
+                networkObject.TakenFromPool = false;
+                networkObject.gameObject.SetActive(true);
+                networkObject.SettleBodies();
+            }
+
+            networkObject.CollectBehaviours();
+        }
+
         public SpawnResult CheckPrefab(in SpawnedObject spawned)
         {
             if (!prefabs.TryGet(spawned.PrefabId, out PrefabEntry entry))

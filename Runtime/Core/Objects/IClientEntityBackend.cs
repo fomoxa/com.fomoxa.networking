@@ -21,5 +21,7 @@ namespace Fomoxa.Networking.Objects
         void ShowOnHost(INetworkEntity entity);
 
         void PrepareSceneObjects();
+
+        void PreparePredicted(INetworkEntity entity);
     }
 }

@@ -66,6 +66,35 @@ namespace Fomoxa.Networking.Prediction
             }
         }
 
+        public void StartPredicting(EntityRecord record)
+        {
+            if (entities.ConnectedLocally)
+            {
+                return;
+            }
+
+            IReadOnlyList<EntityBehaviour> behaviours = record.Representation.EntityBehaviourList();
+            bool started = false;
+            foreach (EntityBehaviour behaviour in behaviours)
+            {
+                InputSlot slot = behaviour.InputSlot;
+                if (slot?.Reconcile == null || slot.Predicting)
+                {
+                    continue;
+                }
+
+                if (!started)
+                {
+                    started = true;
+                    ClientEntities.ResetReceive(behaviours);
+                    backend.EndProxy(record.Representation);
+                }
+
+                slot.Predicting = true;
+                slot.CorrectsNext = true;
+            }
+        }
+
         public void EndProxies()
         {
             foreach (EntityRecord record in entities.Spawned.Values)

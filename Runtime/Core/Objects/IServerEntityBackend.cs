@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Numerics;
 
 namespace Fomoxa.Networking.Objects
 {
@@ -29,5 +30,7 @@ namespace Fomoxa.Networking.Objects
         void CollectNestedToSpawn(INetworkEntity entity, List<INetworkEntity> nested);
 
         void EndNested(INetworkEntity entity, bool alone);
+
+        INetworkEntity CreatePredicted(uint prefabId, uint fingerprint, Vector3 position, Quaternion rotation, Vector3 scale, NetworkScene scene);
     }
 }

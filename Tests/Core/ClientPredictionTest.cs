@@ -174,6 +174,31 @@ namespace Fomoxa.Networking.Tests
         }
 
         [Test]
+        public void PredictionStartedAtOnceAppliesInputsAndCorrectsWithTheFirstReconcileStateOnly()
+        {
+            var rig = new Rig();
+            Mover mover = rig.Spawn();
+            EntityRecord record = rig.World.Backend.Created[rig.World.Backend.Created.Count - 1].Record;
+
+            rig.Prediction.StartPredicting(record);
+            Assert.IsTrue(mover.InputSlot.Predicting);
+            rig.Tick(3);
+            Assert.AreEqual(1, mover.Position);
+            rig.Tick(4);
+            Assert.AreEqual(2, mover.Position);
+            rig.Backend.Corrections.Clear();
+
+            mover.InputSlot.HoldPending(3, Value.Encode(1));
+            rig.Tick(5);
+            Assert.That(rig.Backend.Corrections, Has.Some.StartsWith("end"));
+            rig.Backend.Corrections.Clear();
+
+            mover.InputSlot.HoldPending(4, Value.Encode(2));
+            rig.Tick(6);
+            Assert.That(rig.Backend.Corrections, Has.None.StartsWith("end"));
+        }
+
+        [Test]
         public void AWorldReplayEndsTheCorrectionOfEveryEntityInTheGroupWithTheCorrectedTick()
         {
             var rig = new Rig();

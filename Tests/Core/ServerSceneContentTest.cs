@@ -386,6 +386,8 @@ namespace Fomoxa.Networking.Tests
             {
             }
 
+            public INetworkEntity CreatePredicted(uint prefabId, uint fingerprint, Vector3 position, Quaternion rotation, Vector3 scale, NetworkScene scene) => null;
+
             public void EndNested(INetworkEntity entity, bool alone)
             {
             }

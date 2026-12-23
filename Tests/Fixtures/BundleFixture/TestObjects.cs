@@ -30,6 +30,12 @@ namespace BundleFixture
 
         public static uint NestedSpawnId => ObjectNestedSpawnNetAdapter.Instance.MessageId;
 
+        public static uint IdGrantId => ObjectIdGrantNetAdapter.Instance.MessageId;
+
+        public static uint OwnershipRequestId => OwnershipRequestNetAdapter.Instance.MessageId;
+
+        public static uint OwnershipAnswerId => OwnershipAnswerNetAdapter.Instance.MessageId;
+
         public static uint StateDeltaId => StateDeltaNetAdapter.Instance.MessageId;
 
         public static uint StateResyncId => StateResyncNetAdapter.Instance.MessageId;
@@ -78,6 +84,9 @@ namespace BundleFixture
                 new MessageSchema(Handshake.ObjectSceneMoveNetMessageId, Handshake.ObjectSceneMoveNetFingerprint, Handshake.ObjectSceneMoveNetPrefixes),
                 new MessageSchema(Handshake.ObjectParentChangeNetMessageId, Handshake.ObjectParentChangeNetFingerprint, Handshake.ObjectParentChangeNetPrefixes),
                 new MessageSchema(Handshake.ObjectNestedSpawnNetMessageId, Handshake.ObjectNestedSpawnNetFingerprint, Handshake.ObjectNestedSpawnNetPrefixes),
+                new MessageSchema(Handshake.ObjectIdGrantNetMessageId, Handshake.ObjectIdGrantNetFingerprint, Handshake.ObjectIdGrantNetPrefixes),
+                new MessageSchema(Handshake.OwnershipRequestNetMessageId, Handshake.OwnershipRequestNetFingerprint, Handshake.OwnershipRequestNetPrefixes),
+                new MessageSchema(Handshake.OwnershipAnswerNetMessageId, Handshake.OwnershipAnswerNetFingerprint, Handshake.OwnershipAnswerNetPrefixes),
                 new MessageSchema(Handshake.StateDeltaNetMessageId, Handshake.StateDeltaNetFingerprint, Handshake.StateDeltaNetPrefixes),
                 new MessageSchema(Handshake.StateResyncNetMessageId, Handshake.StateResyncNetFingerprint, Handshake.StateResyncNetPrefixes),
                 new MessageSchema(Handshake.TransformFrameNetMessageId, Handshake.TransformFrameNetFingerprint, Handshake.TransformFrameNetPrefixes),
@@ -134,6 +143,9 @@ namespace BundleFixture
             registry.SetCodec(ObjectSceneMoveNetAdapter.Instance);
             registry.SetCodec(ObjectParentChangeNetAdapter.Instance);
             registry.SetCodec(ObjectNestedSpawnNetAdapter.Instance);
+            registry.SetCodec(ObjectIdGrantNetAdapter.Instance);
+            registry.SetCodec(OwnershipRequestNetAdapter.Instance);
+            registry.SetCodec(OwnershipAnswerNetAdapter.Instance);
             registry.SetCodec(StateDeltaNetAdapter.Instance);
             registry.SetCodec(StateResyncNetAdapter.Instance);
             registry.SetCodec(TransformFrameNetAdapter.Instance);
@@ -189,6 +201,9 @@ namespace BundleFixture
             registry.Channels.Set(SceneMoveId, Channel.ReliableOrdered);
             registry.Channels.Set(ParentChangeId, Channel.ReliableOrdered);
             registry.Channels.Set(NestedSpawnId, Channel.ReliableOrdered);
+            registry.Channels.Set(IdGrantId, Channel.ReliableOrdered);
+            registry.Channels.Set(OwnershipRequestId, Channel.ReliableOrdered);
+            registry.Channels.Set(OwnershipAnswerId, Channel.ReliableOrdered);
             registry.Channels.Set(StateDeltaId, Channel.ReliableOrdered);
             registry.Channels.Set(StateResyncId, Channel.ReliableOrdered);
             registry.Channels.Set(TransformSettleId, Channel.ReliableOrdered);
@@ -215,6 +230,9 @@ namespace BundleFixture
             channels.Set(SceneMoveId, Channel.ReliableOrdered);
             channels.Set(ParentChangeId, Channel.ReliableOrdered);
             channels.Set(NestedSpawnId, Channel.ReliableOrdered);
+            channels.Set(IdGrantId, Channel.ReliableOrdered);
+            channels.Set(OwnershipRequestId, Channel.ReliableOrdered);
+            channels.Set(OwnershipAnswerId, Channel.ReliableOrdered);
             channels.Set(StateDeltaId, Channel.ReliableOrdered);
             channels.Set(StateResyncId, Channel.ReliableOrdered);
             channels.Set(TransformSettleId, Channel.ReliableOrdered);
@@ -240,6 +258,9 @@ namespace BundleFixture
                 ObjectSceneMoveNetAdapter.Instance,
                 ObjectParentChangeNetAdapter.Instance,
                 ObjectNestedSpawnNetAdapter.Instance,
+                ObjectIdGrantNetAdapter.Instance,
+                OwnershipRequestNetAdapter.Instance,
+                OwnershipAnswerNetAdapter.Instance,
                 channels);
 
         public static StateProtocol StateProtocol(MessageChannels channels) =>

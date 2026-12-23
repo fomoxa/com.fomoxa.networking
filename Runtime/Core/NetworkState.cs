@@ -373,6 +373,14 @@ namespace Fomoxa.Networking
             OutOfSync = false;
         }
 
+        public ReadOnlyMemory<byte> KeepCurrent()
+        {
+            ApplyHidden();
+            return Received;
+        }
+
+        public bool MatchesReceived(ReadOnlyMemory<byte> bytes) => bytes.Span.SequenceEqual(Received.Span);
+
         public void Receive(ReadOnlyMemory<byte> bytes, bool shared)
         {
             DecodeSpare(bytes);
