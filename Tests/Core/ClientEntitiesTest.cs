@@ -625,7 +625,9 @@ namespace Fomoxa.Networking.Tests
 
             SendResult IBehaviourLink.SendToServer(uint messageId, byte behaviourIndex, ReadOnlySpan<byte> body) => throw new NotSupportedException();
 
-            int IBehaviourLink.SendToObservers(uint messageId, byte behaviourIndex, ReadOnlySpan<byte> body) => throw new NotSupportedException();
+            ulong IBehaviourLink.LocalClientPeerId => 0;
+
+            int IBehaviourLink.SendToObservers(uint messageId, byte behaviourIndex, ReadOnlySpan<byte> body, RpcOptions options) => throw new NotSupportedException();
 
             SendResult IBehaviourLink.SendToObserver(ulong peerId, uint messageId, byte behaviourIndex, ReadOnlySpan<byte> body) => throw new NotSupportedException();
         }

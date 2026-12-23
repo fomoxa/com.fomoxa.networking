@@ -51,6 +51,10 @@ namespace Fomoxa.Networking.Objects
         private CollectionResync collectionResync = new CollectionResync();
         private readonly Dictionary<ulong, AnchorPositions> anchors = new Dictionary<ulong, AnchorPositions>();
         private readonly List<ObserverAddedArgs> enteredObservers = new List<ObserverAddedArgs>();
+        private readonly List<long> enteredVersions = new List<long>();
+        private readonly List<EnteredBuffered> enteringBuffered = new List<EnteredBuffered>();
+        private readonly Dictionary<uint, List<BufferedRpc>> bufferedRpcs = new Dictionary<uint, List<BufferedRpc>>();
+        private long bufferedVersion;
         private readonly TransformFrames transformFrames;
         private readonly TransformSettle transformSettle = new TransformSettle();
         private readonly TransformAuthority transformAuthority = new TransformAuthority();
@@ -111,7 +115,7 @@ namespace Fomoxa.Networking.Objects
             objects.OnOwnerChanged += RaiseOwnerChanged;
             objects.DespawnWithOwner = objectId => !spawned.TryGetValue(objectId, out EntityRecord record) || record.Representation.DespawnWithOwner;
             objects.Despawner = DespawnForLeavingOwner;
-            objects.OnObserverAdded += enteredObservers.Add;
+            objects.OnObserverAdded += RememberEntered;
             session.OnRemoteConnectionState += ForgetLeavingPeer;
             session.OnServerConnectionState += DespawnAllWhenStopped;
         }
@@ -667,11 +671,17 @@ namespace Fomoxa.Networking.Objects
         public void SyncTransforms(uint tick)
         {
             transformFrames.Begin(tick);
-            foreach (ObserverAddedArgs entered in enteredObservers)
+            for (int enteredIndex = 0; enteredIndex < enteredObservers.Count; enteredIndex++)
             {
+                ObserverAddedArgs entered = enteredObservers[enteredIndex];
                 if (!spawned.TryGetValue(entered.ObjectId, out EntityRecord enteredRecord) || !Objects.IsObserver(entered.ObjectId, entered.PeerId))
                 {
                     continue;
+                }
+
+                if (bufferedRpcs.ContainsKey(entered.ObjectId))
+                {
+                    enteringBuffered.Add(new EnteredBuffered(entered.ObjectId, entered.PeerId, enteredVersions[enteredIndex]));
                 }
 
                 IReadOnlyList<EntityBehaviour> enteredBehaviours = enteredRecord.Representation.EntityBehaviourList();
@@ -710,6 +720,7 @@ namespace Fomoxa.Networking.Objects
             }
 
             enteredObservers.Clear();
+            enteredVersions.Clear();
             (queuedTransforms, syncingTransforms) = (syncingTransforms, queuedTransforms);
             if (syncingTransforms.Count > 1)
             {
@@ -741,6 +752,7 @@ namespace Fomoxa.Networking.Objects
 
             syncingTransforms.Clear();
             transformFrames.Flush();
+            SendBufferedRpcs();
             SendPendingAuthority();
             SendPendingStateAuthority();
         }
@@ -843,6 +855,73 @@ namespace Fomoxa.Networking.Objects
             {
                 QueueTransform(record);
             }
+        }
+
+        public int SendRpcToObservers(uint messageId, uint objectId, byte behaviourIndex, ReadOnlySpan<byte> body, RpcOptions options, ulong localClientPeerId)
+        {
+            if (options == RpcOptions.None)
+            {
+                return Objects.SendToObservers(messageId, objectId, behaviourIndex, body);
+            }
+
+            ulong ownerId = (options & RpcOptions.ExcludeOwner) != 0 && Objects.TryGet(objectId, out ObjectRow row) ? row.OwnerId : 0;
+            ulong localId = (options & RpcOptions.RunLocally) != 0 ? localClientPeerId : 0;
+            if ((options & RpcOptions.BufferLast) != 0 && (spawned.ContainsKey(objectId) || Spawning?.ObjectId == objectId))
+            {
+                Buffer(objectId, behaviourIndex, messageId, body, options, localId);
+            }
+
+            return Objects.SendToObservers(messageId, objectId, behaviourIndex, body, ownerId, localId);
+        }
+
+        private void Buffer(uint objectId, byte behaviourIndex, uint messageId, ReadOnlySpan<byte> body, RpcOptions options, ulong localClientPeerId)
+        {
+            if (!bufferedRpcs.TryGetValue(objectId, out List<BufferedRpc> buffered))
+            {
+                buffered = new List<BufferedRpc>();
+                bufferedRpcs.Add(objectId, buffered);
+            }
+
+            for (int index = 0; index < buffered.Count; index++)
+            {
+                if (buffered[index].BehaviourIndex == behaviourIndex && buffered[index].MessageId == messageId)
+                {
+                    buffered.RemoveAt(index);
+                    break;
+                }
+            }
+
+            buffered.Add(new BufferedRpc(behaviourIndex, messageId, body.ToArray(), options, localClientPeerId, ++bufferedVersion));
+        }
+
+        private void RememberEntered(ObserverAddedArgs entered)
+        {
+            enteredObservers.Add(entered);
+            enteredVersions.Add(bufferedVersion);
+        }
+
+        private void SendBufferedRpcs()
+        {
+            foreach (EnteredBuffered entered in enteringBuffered)
+            {
+                if (!bufferedRpcs.TryGetValue(entered.ObjectId, out List<BufferedRpc> buffered) || !Objects.IsObserver(entered.ObjectId, entered.PeerId))
+                {
+                    continue;
+                }
+
+                ulong ownerId = Objects.TryGet(entered.ObjectId, out ObjectRow row) ? row.OwnerId : 0;
+                foreach (BufferedRpc rpc in buffered)
+                {
+                    bool toOwner = (rpc.Options & RpcOptions.ExcludeOwner) != 0 && entered.PeerId == ownerId;
+                    bool ranThere = rpc.LocalClientPeerId != 0 && entered.PeerId == rpc.LocalClientPeerId;
+                    if (rpc.Version <= entered.Version && !toOwner && !ranThere)
+                    {
+                        session.SendToObject(entered.PeerId, rpc.MessageId, entered.ObjectId, rpc.BehaviourIndex, rpc.Body);
+                    }
+                }
+            }
+
+            enteringBuffered.Clear();
         }
 
         private void AddToObserverFrames(uint objectId, ulong exceptPeerId)
@@ -1236,6 +1315,8 @@ namespace Fomoxa.Networking.Objects
             {
                 return false;
             }
+
+            bufferedRpcs.Remove(record.ObjectId);
 
             record.ServerParent = null;
 
@@ -2513,6 +2594,47 @@ namespace Fomoxa.Networking.Objects
             public readonly List<Vector3> Positions = new List<Vector3>();
 
             public int Generation;
+        }
+
+        private readonly struct EnteredBuffered
+        {
+            public EnteredBuffered(uint objectId, ulong peerId, long version)
+            {
+                ObjectId = objectId;
+                PeerId = peerId;
+                Version = version;
+            }
+
+            public uint ObjectId { get; }
+
+            public ulong PeerId { get; }
+
+            public long Version { get; }
+        }
+
+        private sealed class BufferedRpc
+        {
+            public BufferedRpc(byte behaviourIndex, uint messageId, byte[] body, RpcOptions options, ulong localClientPeerId, long version)
+            {
+                BehaviourIndex = behaviourIndex;
+                MessageId = messageId;
+                Body = body;
+                Options = options;
+                LocalClientPeerId = localClientPeerId;
+                Version = version;
+            }
+
+            public byte BehaviourIndex { get; }
+
+            public uint MessageId { get; }
+
+            public byte[] Body { get; }
+
+            public RpcOptions Options { get; }
+
+            public ulong LocalClientPeerId { get; }
+
+            public long Version { get; }
         }
     }
 }

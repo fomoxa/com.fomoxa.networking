@@ -17,7 +17,9 @@ namespace Fomoxa.Networking
 
         SendResult SendToServer(uint messageId, byte behaviourIndex, ReadOnlySpan<byte> body);
 
-        int SendToObservers(uint messageId, byte behaviourIndex, ReadOnlySpan<byte> body);
+        ulong LocalClientPeerId { get; }
+
+        int SendToObservers(uint messageId, byte behaviourIndex, ReadOnlySpan<byte> body, RpcOptions options);
 
         SendResult SendToObserver(ulong peerId, uint messageId, byte behaviourIndex, ReadOnlySpan<byte> body);
     }

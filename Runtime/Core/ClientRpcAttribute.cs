@@ -19,5 +19,11 @@ namespace Fomoxa.Networking
         public string Codec { get; set; }
 
         public Channel Channel { get; set; } = Channel.ReliableOrdered;
+
+        public bool ExcludeOwner { get; set; }
+
+        public bool BufferLast { get; set; }
+
+        public bool RunLocally { get; set; }
     }
 }

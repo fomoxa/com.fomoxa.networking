@@ -1078,6 +1078,129 @@ namespace Fomoxa.Networking.Standalone.Tests
             CollectionAssert.AreEqual(new[] { 0, 1 }, order);
         }
 
+        [Test]
+        public void ExcludeOwnerLeavesTheOwnerOutOfAnObserversRpc()
+        {
+            StandaloneEntity player = SpawnWithOptions(out OptionsBehaviour onServer, observers: true, ownedByClient: true);
+
+            Assert.AreEqual(1, onServer.Shout(4));
+            Run(5);
+
+            CollectionAssert.AreEqual(new[] { "start" }, OptionsOn(client, player).Calls);
+            CollectionAssert.AreEqual(new[] { "start", "shout 4" }, OptionsOn(observer, player).Calls);
+        }
+
+        [Test]
+        public void RunLocallyRunsTheClientHandlerOnTheServerOnceBesideEveryObserver()
+        {
+            StandaloneEntity player = SpawnWithOptions(out OptionsBehaviour onServer, observers: true, ownedByClient: false);
+
+            Assert.AreEqual(2, onServer.Wave(5));
+            CollectionAssert.AreEqual(new[] { "wave 5" }, onServer.Calls);
+            Run(5);
+
+            CollectionAssert.AreEqual(new[] { "wave 5" }, onServer.Calls);
+            CollectionAssert.AreEqual(new[] { "start", "wave 5" }, OptionsOn(client, player).Calls);
+            CollectionAssert.AreEqual(new[] { "start", "wave 5" }, OptionsOn(observer, player).Calls);
+        }
+
+        [Test]
+        public void RunLocallyRunsTheServerHandlerOnTheSendingClientWithItsPeerId()
+        {
+            StandaloneEntity player = SpawnWithOptions(out OptionsBehaviour onServer, observers: false, ownedByClient: true);
+            OptionsBehaviour onClient = OptionsOn(client, player);
+            string ping = $"ping {client.ClientManager.LocalPeerId} 3";
+
+            Assert.AreEqual(SendResult.Queued, onClient.Ping(3));
+            CollectionAssert.AreEqual(new[] { "start", ping }, onClient.Calls);
+            CollectionAssert.IsEmpty(onServer.Calls);
+            Run(5);
+
+            CollectionAssert.AreEqual(new[] { ping }, onServer.Calls);
+            CollectionAssert.AreEqual(new[] { "start", ping }, onClient.Calls);
+        }
+
+        [Test]
+        public void ALaterObserverGetsTheLastBufferedCallsInTheOrderOfTheirLastCall()
+        {
+            StandaloneEntity player = SpawnWithOptions(out OptionsBehaviour onServer, observers: false, ownedByClient: true);
+
+            onServer.Mark(1);
+            onServer.Mark(2);
+            onServer.Flag(7);
+            onServer.Mark(3);
+            Run(5);
+            ConnectObserver();
+            Run(5);
+
+            CollectionAssert.AreEqual(new[] { "start", "mark 1", "mark 2", "mark 3" }, OptionsOn(client, player).Calls);
+            CollectionAssert.AreEqual(new[] { "start", "flag 7", "mark 3" }, OptionsOn(observer, player).Calls);
+        }
+
+        [Test]
+        public void AnObserverThatEntersBeforeACallInTheSameTickGetsItOnce()
+        {
+            var rule = new SwitchRule();
+            StandaloneEntity player = SpawnWithOptions(out OptionsBehaviour onServer, observers: false, ownedByClient: false, rule);
+            onServer.Mark(1);
+            Run(5);
+
+            rule.Open = true;
+            server.ServerManager.RebuildObservers();
+            onServer.Mark(2);
+            Run(5);
+
+            CollectionAssert.AreEqual(new[] { "start", "mark 2" }, OptionsOn(client, player).Calls);
+        }
+
+        [Test]
+        public void ANewOwnerThatEntersDoesNotGetABufferedCallThatExcludesTheOwner()
+        {
+            StandaloneEntity player = SpawnWithOptions(out OptionsBehaviour onServer, observers: false, ownedByClient: false, new SwitchRule());
+            onServer.Flag(7);
+            onServer.Mark(3);
+            Run(5);
+
+            Assert.IsTrue(server.ServerManager.ChangeOwner(player, client.ClientManager.LocalPeerId));
+            Run(5);
+
+            CollectionAssert.AreEqual(new[] { "start", "mark 3" }, OptionsOn(client, player).Calls);
+        }
+
+        [Test]
+        public void DespawnForgetsTheBufferedCalls()
+        {
+            StandaloneEntity player = SpawnWithOptions(out OptionsBehaviour onServer, observers: false, ownedByClient: false);
+            onServer.Mark(3);
+            Run(5);
+
+            server.ServerManager.Despawn(player);
+            Run(5);
+            server.ServerManager.Spawn(player);
+            Run(5);
+
+            CollectionAssert.AreEqual(new[] { "start" }, OptionsOn(client, player).Calls);
+        }
+
+        private StandaloneEntity SpawnWithOptions(out OptionsBehaviour onServer, bool observers, bool ownedByClient, params IObserverRule[] rules)
+        {
+            clientPrefabs.Register(PlayerPrefabId, PlayerFingerprint, () => new StandaloneEntity(PlayerPrefabId, new EntityBehaviour[] { new OptionsBehaviour() }));
+            Connect();
+            if (observers)
+            {
+                ConnectObserver();
+            }
+
+            onServer = new OptionsBehaviour();
+            var player = new StandaloneEntity(PlayerPrefabId, new EntityBehaviour[] { onServer }) { ObserverRules = rules };
+            server.ServerManager.Spawn(player, ownedByClient ? client.ClientManager.LocalPeerId : 0);
+            Run(5);
+            return player;
+        }
+
+        private static OptionsBehaviour OptionsOn(NetworkRuntime runtime, StandaloneEntity onServer) =>
+            (OptionsBehaviour)runtime.ClientManager.Spawned[onServer.Record.ObjectId].EntityBehaviourList()[0];
+
         private List<PoseGlider> RegisterPoseGliders(bool syncScale = false)
         {
             var onClient = new List<PoseGlider>();
@@ -1138,6 +1261,11 @@ namespace Fomoxa.Networking.Standalone.Tests
             public static readonly CountCodec State = new CountCodec(0x2000_0010);
             public static readonly CountCodec Add = new CountCodec(0x2000_0011);
             public static readonly CountCodec Echo = new CountCodec(0x2000_0012);
+            public static readonly CountCodec Ping = new CountCodec(0x2000_0013);
+            public static readonly CountCodec Shout = new CountCodec(0x2000_0014);
+            public static readonly CountCodec Wave = new CountCodec(0x2000_0015);
+            public static readonly CountCodec Mark = new CountCodec(0x2000_0016);
+            public static readonly CountCodec Flag = new CountCodec(0x2000_0017);
 
             private readonly byte[] buffer = new byte[sizeof(int)];
 
@@ -1146,7 +1274,7 @@ namespace Fomoxa.Networking.Standalone.Tests
                 MessageId = messageId;
             }
 
-            public static IEnumerable<CountCodec> All => new[] { State, Add, Echo };
+            public static IEnumerable<CountCodec> All => new[] { State, Add, Echo, Ping, Shout, Wave, Mark, Flag };
 
             public uint MessageId { get; }
 
@@ -1211,6 +1339,32 @@ namespace Fomoxa.Networking.Standalone.Tests
                     SendObserversRpc(CountCodec.Echo, new Count { Value = State.Value });
                 }, requireOwnership: false);
                 rpc.OnClient(CountCodec.Echo, total => Echoes.Add(total.Value));
+            }
+        }
+
+        private sealed class OptionsBehaviour : EntityBehaviour
+        {
+            public List<string> Calls { get; } = new List<string>();
+
+            public SendResult Ping(int value) => SendServerRpc(CountCodec.Ping, new Count { Value = value });
+
+            public int Shout(int value) => SendObserversRpc(CountCodec.Shout, new Count { Value = value });
+
+            public int Wave(int value) => SendObserversRpc(CountCodec.Wave, new Count { Value = value });
+
+            public int Mark(int value) => SendObserversRpc(CountCodec.Mark, new Count { Value = value });
+
+            public int Flag(int value) => SendObserversRpc(CountCodec.Flag, new Count { Value = value });
+
+            public override void OnStartClient() => Calls.Add("start");
+
+            protected override void OnRegisterRpcs(NetworkRpcs rpc)
+            {
+                rpc.OnServer(CountCodec.Ping, (peerId, count) => Calls.Add($"ping {peerId} {count.Value}"), true, RpcOptions.RunLocally);
+                rpc.OnClient(CountCodec.Shout, count => Calls.Add($"shout {count.Value}"), RpcOptions.ExcludeOwner);
+                rpc.OnClient(CountCodec.Wave, count => Calls.Add($"wave {count.Value}"), RpcOptions.RunLocally);
+                rpc.OnClient(CountCodec.Mark, count => Calls.Add($"mark {count.Value}"), RpcOptions.BufferLast);
+                rpc.OnClient(CountCodec.Flag, count => Calls.Add($"flag {count.Value}"), RpcOptions.BufferLast | RpcOptions.ExcludeOwner);
             }
         }
 

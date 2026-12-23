@@ -593,8 +593,10 @@ namespace Fomoxa.Networking
         SendResult IBehaviourLink.SendToServer(uint messageId, byte behaviourIndex, ReadOnlySpan<byte> body) =>
             Client.SendToObject(messageId, ObjectId, behaviourIndex, body);
 
-        int IBehaviourLink.SendToObservers(uint messageId, byte behaviourIndex, ReadOnlySpan<byte> body) =>
-            Server.BroadcastToObject(messageId, ObjectId, behaviourIndex, body);
+        ulong IBehaviourLink.LocalClientPeerId => Client?.LocalPeerId ?? 0;
+
+        int IBehaviourLink.SendToObservers(uint messageId, byte behaviourIndex, ReadOnlySpan<byte> body, RpcOptions options) =>
+            Server.SendRpcToObservers(messageId, ObjectId, behaviourIndex, body, options, Client?.LocalPeerId ?? 0);
 
         SendResult IBehaviourLink.SendToObserver(ulong peerId, uint messageId, byte behaviourIndex, ReadOnlySpan<byte> body) =>
             Server.SendToObserver(peerId, messageId, ObjectId, behaviourIndex, body);

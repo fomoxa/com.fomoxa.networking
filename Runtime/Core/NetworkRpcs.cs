@@ -15,7 +15,7 @@ namespace Fomoxa.Networking
             this.rpcIds = rpcIds;
         }
 
-        public void OnServer<T>(IMessageCodec<T> codec, Action<ulong, T> handler, bool requireOwnership = true)
+        public void OnServer<T>(IMessageCodec<T> codec, Action<ulong, T> handler, bool requireOwnership = true, RpcOptions options = RpcOptions.None)
             where T : new()
         {
             if (codec == null)
@@ -28,10 +28,10 @@ namespace Fomoxa.Networking
                 throw new ArgumentNullException(nameof(handler));
             }
 
-            behaviour.AddServerRpc(codec.MessageId, new ServerRpc<T>(codec, handler, requireOwnership));
+            behaviour.AddServerRpc(codec.MessageId, new ServerRpc<T>(codec, handler, requireOwnership, ServerOptions(options)));
         }
 
-        public void OnClient<T>(IMessageCodec<T> codec, Action<T> handler)
+        public void OnClient<T>(IMessageCodec<T> codec, Action<T> handler, RpcOptions options = RpcOptions.None)
             where T : new()
         {
             if (codec == null)
@@ -44,10 +44,10 @@ namespace Fomoxa.Networking
                 throw new ArgumentNullException(nameof(handler));
             }
 
-            behaviour.AddClientRpc(codec.MessageId, new ClientRpc<T>(codec, handler));
+            behaviour.AddClientRpc(codec.MessageId, new ClientRpc<T>(codec, handler, ClientOptions(options)));
         }
 
-        public void OnServer(string rpc, Action<ulong> handler, bool requireOwnership = true)
+        public void OnServer(string rpc, Action<ulong> handler, bool requireOwnership = true, RpcOptions options = RpcOptions.None)
         {
             if (rpc == null)
             {
@@ -59,10 +59,10 @@ namespace Fomoxa.Networking
                 throw new ArgumentNullException(nameof(handler));
             }
 
-            behaviour.AddServerRpc(MessageIdOf(rpc), new EmptyServerRpc(handler, requireOwnership));
+            behaviour.AddServerRpc(MessageIdOf(rpc), new EmptyServerRpc(handler, requireOwnership, ServerOptions(options)));
         }
 
-        public void OnClient(string rpc, Action handler)
+        public void OnClient(string rpc, Action handler, RpcOptions options = RpcOptions.None)
         {
             if (rpc == null)
             {
@@ -74,7 +74,7 @@ namespace Fomoxa.Networking
                 throw new ArgumentNullException(nameof(handler));
             }
 
-            behaviour.AddClientRpc(MessageIdOf(rpc), new EmptyClientRpc(handler));
+            behaviour.AddClientRpc(MessageIdOf(rpc), new EmptyClientRpc(handler, ClientOptions(options)));
         }
 
         [EditorBrowsable(EditorBrowsableState.Never)]
@@ -104,6 +104,26 @@ namespace Fomoxa.Networking
 
         internal static string NotGenerated(Type type, string rpc) =>
             $"{type.FullName}.{rpc} has no generated parameterless RPC model; mark the method with [ServerRpc] or [ClientRpc] and run Tools > Fomoxa > Generate";
+
+        private static RpcOptions ServerOptions(RpcOptions options)
+        {
+            if ((options & ~RpcOptions.RunLocally) != 0)
+            {
+                throw new ArgumentException("a server RPC takes only RpcOptions.RunLocally", nameof(options));
+            }
+
+            return options;
+        }
+
+        private static RpcOptions ClientOptions(RpcOptions options)
+        {
+            if ((options & ~(RpcOptions.ExcludeOwner | RpcOptions.RunLocally | RpcOptions.BufferLast)) != 0)
+            {
+                throw new ArgumentException($"unknown RpcOptions {options}", nameof(options));
+            }
+
+            return options;
+        }
 
         private uint MessageIdOf(string rpc)
         {
@@ -154,12 +174,15 @@ namespace Fomoxa.Networking
 
     internal abstract class ServerRpc
     {
-        protected ServerRpc(bool requireOwnership)
+        protected ServerRpc(bool requireOwnership, RpcOptions options)
         {
             RequireOwnership = requireOwnership;
+            Options = options;
         }
 
         public bool RequireOwnership { get; }
+
+        public RpcOptions Options { get; }
 
         public abstract void Invoke(ulong peerId, ReadOnlyMemory<byte> body);
     }
@@ -170,8 +193,8 @@ namespace Fomoxa.Networking
         private readonly IMessageCodec<T> codec;
         private readonly Action<ulong, T> handler;
 
-        public ServerRpc(IMessageCodec<T> codec, Action<ulong, T> handler, bool requireOwnership)
-            : base(requireOwnership)
+        public ServerRpc(IMessageCodec<T> codec, Action<ulong, T> handler, bool requireOwnership, RpcOptions options)
+            : base(requireOwnership, options)
         {
             this.codec = codec;
             this.handler = handler;
@@ -189,8 +212,8 @@ namespace Fomoxa.Networking
     {
         private readonly Action<ulong> handler;
 
-        public EmptyServerRpc(Action<ulong> handler, bool requireOwnership)
-            : base(requireOwnership)
+        public EmptyServerRpc(Action<ulong> handler, bool requireOwnership, RpcOptions options)
+            : base(requireOwnership, options)
         {
             this.handler = handler;
         }
@@ -200,6 +223,13 @@ namespace Fomoxa.Networking
 
     internal abstract class ClientRpc
     {
+        protected ClientRpc(RpcOptions options)
+        {
+            Options = options;
+        }
+
+        public RpcOptions Options { get; }
+
         public abstract void Invoke(ReadOnlyMemory<byte> body);
     }
 
@@ -209,7 +239,8 @@ namespace Fomoxa.Networking
         private readonly IMessageCodec<T> codec;
         private readonly Action<T> handler;
 
-        public ClientRpc(IMessageCodec<T> codec, Action<T> handler)
+        public ClientRpc(IMessageCodec<T> codec, Action<T> handler, RpcOptions options)
+            : base(options)
         {
             this.codec = codec;
             this.handler = handler;
@@ -227,7 +258,8 @@ namespace Fomoxa.Networking
     {
         private readonly Action handler;
 
-        public EmptyClientRpc(Action handler)
+        public EmptyClientRpc(Action handler, RpcOptions options)
+            : base(options)
         {
             this.handler = handler;
         }

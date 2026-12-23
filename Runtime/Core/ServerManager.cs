@@ -354,6 +354,9 @@ namespace Fomoxa.Networking
         internal int BroadcastToObject(uint messageId, uint objectId, byte behaviourIndex, ReadOnlySpan<byte> body) =>
             Objects.SendToObservers(messageId, objectId, behaviourIndex, body);
 
+        internal int SendRpcToObservers(uint messageId, uint objectId, byte behaviourIndex, ReadOnlySpan<byte> body, RpcOptions options, ulong localClientPeerId) =>
+            Entities.SendRpcToObservers(messageId, objectId, behaviourIndex, body, options, localClientPeerId);
+
         internal SendResult SendToObserver(ulong peerId, uint messageId, uint objectId, byte behaviourIndex, ReadOnlySpan<byte> body) =>
             Objects.SendToObserver(peerId, messageId, objectId, behaviourIndex, body);
 

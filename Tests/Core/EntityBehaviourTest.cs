@@ -190,6 +190,58 @@ namespace Fomoxa.Networking.Tests
             StringAssert.Contains(typeof(RecordingBehaviour).FullName + " registers the parameters of RPC Aim twice", error.Message);
         }
 
+        [TestCase(RpcOptions.ExcludeOwner)]
+        [TestCase(RpcOptions.BufferLast)]
+        public void AServerRpcTakesOnlyRunLocally(RpcOptions options)
+        {
+            var behaviour = new RecordingBehaviour { ServerOptions = options };
+
+            var error = Assert.Catch<ArgumentException>(() => Register(behaviour));
+
+            StringAssert.Contains("a server RPC takes only RpcOptions.RunLocally", error.Message);
+        }
+
+        [Test]
+        public void AClientRpcRefusesAnUnknownOption()
+        {
+            var behaviour = new RecordingBehaviour { ClientOptions = (RpcOptions)8 };
+
+            var error = Assert.Catch<ArgumentException>(() => Register(behaviour));
+
+            StringAssert.Contains("unknown RpcOptions 8", error.Message);
+        }
+
+        [Test]
+        public void AnObserversRpcHandsItsOptionsToTheLinkAndRunsLocallyAfterQueuing()
+        {
+            var behaviour = new RecordingBehaviour { ClientOptions = RpcOptions.RunLocally | RpcOptions.BufferLast };
+            Register(behaviour);
+            var link = new FakeLink { Server = true };
+            behaviour.Attach(link, 1);
+
+            Assert.AreEqual(1, behaviour.BroadcastPing());
+
+            CollectionAssert.AreEqual(new[] { RpcOptions.RunLocally | RpcOptions.BufferLast }, link.ObserverOptions);
+            CollectionAssert.AreEqual(new[] { "generated", "rpcs", "state", "input", "observed" }, behaviour.Calls);
+        }
+
+        [Test]
+        public void AServerRpcWithRunLocallyRunsOnTheClientWithItsPeerIdButNotOnTheHost()
+        {
+            var onClient = new RecordingBehaviour { ServerOptions = RpcOptions.RunLocally };
+            Register(onClient);
+            onClient.Attach(new FakeLink { Client = true, LocalClientPeerId = 9 }, 0);
+            var onHost = new RecordingBehaviour { ServerOptions = RpcOptions.RunLocally };
+            Register(onHost);
+            onHost.Attach(new FakeLink { Client = true, Server = true, LocalClientPeerId = 4 }, 0);
+
+            onClient.SendPing();
+            onHost.SendPing();
+
+            Assert.AreEqual("ping 9", onClient.Calls[onClient.Calls.Count - 1]);
+            CollectionAssert.DoesNotContain(onHost.Calls, "ping 4");
+        }
+
         private static void Register(EntityBehaviour behaviour) =>
             behaviour.Register(new RpcMessageIds(), TestObjects.Channels(), TestObjects.StateProtocol(TestObjects.Channels()), new InputRules { Allowed = true });
 
@@ -207,6 +259,10 @@ namespace Fomoxa.Networking.Tests
 
             public object StateCodec { get; set; }
 
+            public RpcOptions? ServerOptions { get; set; }
+
+            public RpcOptions? ClientOptions { get; set; }
+
             public SendResult SendPing() => SendServerRpc(TickPingNetAdapter.Instance, new TickPing());
 
             public int BroadcastPing() => SendObserversRpc(TickPingNetAdapter.Instance, new TickPing());
@@ -221,6 +277,16 @@ namespace Fomoxa.Networking.Tests
                 if (ServerRpc)
                 {
                     rpc.OnServer(TickPingNetAdapter.Instance, (peerId, ping) => { });
+                }
+
+                if (ServerOptions is RpcOptions serverOptions)
+                {
+                    rpc.OnServer(TickPingNetAdapter.Instance, (peerId, ping) => Calls.Add($"ping {peerId}"), true, serverOptions);
+                }
+
+                if (ClientOptions is RpcOptions clientOptions)
+                {
+                    rpc.OnClient(TickPingNetAdapter.Instance, ping => Calls.Add("observed"), clientOptions);
                 }
 
                 if (ServerRpcTwice)
@@ -285,8 +351,13 @@ namespace Fomoxa.Networking.Tests
                 return SendResult.Queued;
             }
 
-            public int SendToObservers(uint messageId, byte behaviourIndex, ReadOnlySpan<byte> body)
+            public ulong LocalClientPeerId { get; set; }
+
+            public readonly List<RpcOptions> ObserverOptions = new List<RpcOptions>();
+
+            public int SendToObservers(uint messageId, byte behaviourIndex, ReadOnlySpan<byte> body, RpcOptions options)
             {
+                ObserverOptions.Add(options);
                 Sent.Add((messageId, behaviourIndex, 0));
                 Bodies.Add(body.ToArray());
                 return 1;

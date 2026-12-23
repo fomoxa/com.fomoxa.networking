@@ -21,5 +21,7 @@ namespace Fomoxa.Networking
         public Channel Channel { get; set; } = Channel.ReliableOrdered;
 
         public bool RequireOwnership { get; set; } = true;
+
+        public bool RunLocally { get; set; }
     }
 }
