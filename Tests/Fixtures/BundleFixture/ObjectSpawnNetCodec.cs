@@ -5,8 +5,8 @@
 // model: ObjectSpawn
 // codec: net
 // fingerprint: sha256:96033e55160e453db72b79fc303a415dac74fcbdeac3baf8a28972ede251ea42
-// fomoxac-version: 0.2.3
-// generated-at: 2026-12-04T03:10:59Z
+// fomoxac-version: 0.2.4
+// generated-at: 2026-12-24T08:59:38Z
 
 namespace BundleFixture
 {
@@ -71,7 +71,7 @@ public static class ObjectSpawnNetCodec
     /// Fields this codec does not carry are left as they were, which is what lets one
     /// model be split across several codecs.
     ///
-    /// A field the stream ended before takes its zero value (RFC-0002 §9.1); a field
+    /// In the outermost model, a field the stream ended before takes its zero value (RFC-0002 §9.1); a field
     /// the stream ended inside is an error. Bytes left over after the last field
     /// belong to a newer writer's model and are ignored.
     /// </remarks>
@@ -82,7 +82,7 @@ public static class ObjectSpawnNetCodec
         value.PrefabFingerprint = reader.FieldAbsent() ? 0 : reader.ReadU32();
         value.OwnerId = reader.FieldAbsent() ? 0 : reader.ReadU64();
         value.Mask = reader.FieldAbsent() ? (byte)0 : reader.ReadU8();
-        int valuesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int valuesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(4);
         var valuesValueList = ArrayField.Reuse(value.Values, valuesValueCount);
         for (int i = 0; i < valuesValueCount; i++)
         {
@@ -98,7 +98,7 @@ public static class ObjectSpawnNetCodec
         }
         ArrayField.Trim(valuesValueList, valuesValueCount);
         value.Values = valuesValueList;
-        int statesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int statesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(4);
         var statesValueList = ArrayField.Reuse(value.States, statesValueCount);
         for (int i = 0; i < statesValueCount; i++)
         {
@@ -116,7 +116,7 @@ public static class ObjectSpawnNetCodec
         ArrayField.Trim(statesValueList, statesValueCount);
         value.States = statesValueList;
         value.Scene = reader.FieldAbsent() ? 0 : reader.ReadU32();
-        int collectionsValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int collectionsValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(4);
         var collectionsValueList = ArrayField.Reuse(value.Collections, collectionsValueCount);
         for (int i = 0; i < collectionsValueCount; i++)
         {

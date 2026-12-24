@@ -5,8 +5,8 @@
 // model: TransformFrame
 // codec: net
 // fingerprint: sha256:690ba202ea6d1d31962c80c385c90b15f253d6bf94121a806304145dcc1acc52
-// fomoxac-version: 0.2.3
-// generated-at: 2026-11-29T09:27:19Z
+// fomoxac-version: 0.2.4
+// generated-at: 2026-12-24T08:59:38Z
 
 namespace BundleFixture
 {
@@ -43,7 +43,7 @@ public static class TransformFrameNetCodec
     /// Fields this codec does not carry are left as they were, which is what lets one
     /// model be split across several codecs.
     ///
-    /// A field the stream ended before takes its zero value (RFC-0002 §9.1); a field
+    /// In the outermost model, a field the stream ended before takes its zero value (RFC-0002 §9.1); a field
     /// the stream ended inside is an error. Bytes left over after the last field
     /// belong to a newer writer's model and are ignored.
     /// </remarks>

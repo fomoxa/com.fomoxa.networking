@@ -5,8 +5,8 @@
 // model: CollectionChanges
 // codec: net
 // fingerprint: sha256:778cc5b9ff4b77392641fd2814d7460b9b1d74dd8688bff019bf3c140a2d395c
-// fomoxac-version: 0.2.3
-// generated-at: 2026-11-11T02:37:25Z
+// fomoxac-version: 0.2.4
+// generated-at: 2026-12-24T08:59:38Z
 
 namespace BundleFixture
 {
@@ -63,7 +63,7 @@ public static class CollectionChangesNetCodec
     /// Fields this codec does not carry are left as they were, which is what lets one
     /// model be split across several codecs.
     ///
-    /// A field the stream ended before takes its zero value (RFC-0002 §9.1); a field
+    /// In the outermost model, a field the stream ended before takes its zero value (RFC-0002 §9.1); a field
     /// the stream ended inside is an error. Bytes left over after the last field
     /// belong to a newer writer's model and are ignored.
     /// </remarks>
@@ -81,7 +81,7 @@ public static class CollectionChangesNetCodec
             reader.ReadBytes(ref kindsValue);
         }
         value.Kinds = kindsValue;
-        int indexesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int indexesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(4);
         var indexesValueList = ArrayField.Reuse(value.Indexes, indexesValueCount);
         for (int i = 0; i < indexesValueCount; i++)
         {
@@ -97,7 +97,7 @@ public static class CollectionChangesNetCodec
         }
         ArrayField.Trim(indexesValueList, indexesValueCount);
         value.Indexes = indexesValueList;
-        int keysValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int keysValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(4);
         var keysValueList = ArrayField.Reuse(value.Keys, keysValueCount);
         for (int i = 0; i < keysValueCount; i++)
         {
@@ -114,7 +114,7 @@ public static class CollectionChangesNetCodec
         }
         ArrayField.Trim(keysValueList, keysValueCount);
         value.Keys = keysValueList;
-        int valuesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int valuesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(4);
         var valuesValueList = ArrayField.Reuse(value.Values, valuesValueCount);
         for (int i = 0; i < valuesValueCount; i++)
         {

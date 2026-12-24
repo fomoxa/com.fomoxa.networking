@@ -5,8 +5,8 @@
 // model: BundleEntry
 // codec: net
 // fingerprint: sha256:9adca46177a3570704e3f058abe3ca6e851391cbc460bb7ffa402ec69b68ba34
-// fomoxac-version: 0.2.3
-// generated-at: 2026-11-11T02:37:25Z
+// fomoxac-version: 0.2.4
+// generated-at: 2026-12-24T08:59:38Z
 
 namespace BundleFixture
 {
@@ -43,7 +43,7 @@ public static class BundleEntryNetCodec
     /// Fields this codec does not carry are left as they were, which is what lets one
     /// model be split across several codecs.
     ///
-    /// A field the stream ended before takes its zero value (RFC-0002 §9.1); a field
+    /// In the outermost model, a field the stream ended before takes its zero value (RFC-0002 §9.1); a field
     /// the stream ended inside is an error. Bytes left over after the last field
     /// belong to a newer writer's model and are ignored.
     /// </remarks>

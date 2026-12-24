@@ -5,8 +5,8 @@
 // model: ReliableObjectFrame
 // codec: net
 // fingerprint: sha256:c65332f12de5ddb1c50f4cb5f54f53e6a98a8c68d22f46b2e62425923ff5cbdc
-// fomoxac-version: 0.2.3
-// generated-at: 2026-12-03T07:46:52Z
+// fomoxac-version: 0.2.4
+// generated-at: 2026-12-24T08:59:38Z
 
 namespace BundleFixture
 {
@@ -45,7 +45,7 @@ public static class ReliableObjectFrameNetCodec
     /// Fields this codec does not carry are left as they were, which is what lets one
     /// model be split across several codecs.
     ///
-    /// A field the stream ended before takes its zero value (RFC-0002 §9.1); a field
+    /// In the outermost model, a field the stream ended before takes its zero value (RFC-0002 §9.1); a field
     /// the stream ended inside is an error. Bytes left over after the last field
     /// belong to a newer writer's model and are ignored.
     /// </remarks>

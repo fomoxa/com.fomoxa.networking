@@ -5,8 +5,8 @@
 // model: SceneFile
 // codec: net
 // fingerprint: sha256:b81959f8bf2113231984adf88d28bca55a1c8a8b6c8910bc8b04b04a7d5e6b7b
-// fomoxac-version: 0.2.3
-// generated-at: 2026-12-04T07:41:11Z
+// fomoxac-version: 0.2.4
+// generated-at: 2026-12-24T08:59:38Z
 
 namespace BundleFixture
 {
@@ -77,15 +77,16 @@ public static class SceneFileNetCodec
     /// Fields this codec does not carry are left as they were, which is what lets one
     /// model be split across several codecs.
     ///
-    /// A field the stream ended before takes its zero value (RFC-0002 §9.1); a field
+    /// In the outermost model, a field the stream ended before takes its zero value (RFC-0002 §9.1); a field
     /// the stream ended inside is an error. Bytes left over after the last field
     /// belong to a newer writer's model and are ignored.
     /// </remarks>
     public static void Decode(ref Reader reader, ref Fomoxa.Networking.Messaging.SceneFile value)
     {
         value.SceneId = reader.FieldAbsent() ? 0 : reader.ReadU32();
-        int objectsValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int objectsValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(127);
         var objectsValueList = ArrayField.Reuse(value.Objects, objectsValueCount);
+        int objectsValueOuter = reader.EnterNested();
         for (int i = 0; i < objectsValueCount; i++)
         {
             var element = i < objectsValueList.Count ? objectsValueList[i] : new Fomoxa.Networking.Messaging.SceneFileObject();
@@ -99,10 +100,12 @@ public static class SceneFileNetCodec
                 objectsValueList.Add(element);
             }
         }
+        reader.LeaveNested(objectsValueOuter);
         ArrayField.Trim(objectsValueList, objectsValueCount);
         value.Objects = objectsValueList;
-        int collidersValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int collidersValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(69);
         var collidersValueList = ArrayField.Reuse(value.Colliders, collidersValueCount);
+        int collidersValueOuter = reader.EnterNested();
         for (int i = 0; i < collidersValueCount; i++)
         {
             var element = i < collidersValueList.Count ? collidersValueList[i] : new Fomoxa.Networking.Messaging.SceneFileCollider();
@@ -116,10 +119,12 @@ public static class SceneFileNetCodec
                 collidersValueList.Add(element);
             }
         }
+        reader.LeaveNested(collidersValueOuter);
         ArrayField.Trim(collidersValueList, collidersValueCount);
         value.Colliders = collidersValueList;
-        int colliders2DValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int colliders2DValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(47);
         var colliders2DValueList = ArrayField.Reuse(value.Colliders2D, colliders2DValueCount);
+        int colliders2DValueOuter = reader.EnterNested();
         for (int i = 0; i < colliders2DValueCount; i++)
         {
             var element = i < colliders2DValueList.Count ? colliders2DValueList[i] : new Fomoxa.Networking.Messaging.SceneFileCollider2D();
@@ -133,9 +138,10 @@ public static class SceneFileNetCodec
                 colliders2DValueList.Add(element);
             }
         }
+        reader.LeaveNested(colliders2DValueOuter);
         ArrayField.Trim(colliders2DValueList, colliders2DValueCount);
         value.Colliders2D = colliders2DValueList;
-        int layerCollisionsValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int layerCollisionsValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(4);
         var layerCollisionsValueList = ArrayField.Reuse(value.LayerCollisions, layerCollisionsValueCount);
         for (int i = 0; i < layerCollisionsValueCount; i++)
         {
@@ -151,7 +157,7 @@ public static class SceneFileNetCodec
         }
         ArrayField.Trim(layerCollisionsValueList, layerCollisionsValueCount);
         value.LayerCollisions = layerCollisionsValueList;
-        int layerCollisions2DValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int layerCollisions2DValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(4);
         var layerCollisions2DValueList = ArrayField.Reuse(value.LayerCollisions2D, layerCollisions2DValueCount);
         for (int i = 0; i < layerCollisions2DValueCount; i++)
         {
@@ -167,8 +173,9 @@ public static class SceneFileNetCodec
         }
         ArrayField.Trim(layerCollisions2DValueList, layerCollisions2DValueCount);
         value.LayerCollisions2D = layerCollisions2DValueList;
-        int effectors2DValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int effectors2DValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(85);
         var effectors2DValueList = ArrayField.Reuse(value.Effectors2D, effectors2DValueCount);
+        int effectors2DValueOuter = reader.EnterNested();
         for (int i = 0; i < effectors2DValueCount; i++)
         {
             var element = i < effectors2DValueList.Count ? effectors2DValueList[i] : new Fomoxa.Networking.Messaging.SceneFileEffector2D();
@@ -182,6 +189,7 @@ public static class SceneFileNetCodec
                 effectors2DValueList.Add(element);
             }
         }
+        reader.LeaveNested(effectors2DValueOuter);
         ArrayField.Trim(effectors2DValueList, effectors2DValueCount);
         value.Effectors2D = effectors2DValueList;
     }

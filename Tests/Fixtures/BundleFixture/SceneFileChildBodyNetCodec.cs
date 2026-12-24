@@ -5,8 +5,8 @@
 // model: SceneFileChildBody
 // codec: net
 // fingerprint: sha256:85f8f108a1a50d11eddb20783bef4e7e40de7e3455de3a673b309eaf33343888
-// fomoxac-version: 0.2.3
-// generated-at: 2026-11-11T02:37:25Z
+// fomoxac-version: 0.2.4
+// generated-at: 2026-12-24T08:59:38Z
 
 namespace BundleFixture
 {
@@ -55,7 +55,7 @@ public static class SceneFileChildBodyNetCodec
     /// Fields this codec does not carry are left as they were, which is what lets one
     /// model be split across several codecs.
     ///
-    /// A field the stream ended before takes its zero value (RFC-0002 §9.1); a field
+    /// In the outermost model, a field the stream ended before takes its zero value (RFC-0002 §9.1); a field
     /// the stream ended inside is an error. Bytes left over after the last field
     /// belong to a newer writer's model and are ignored.
     /// </remarks>
@@ -69,7 +69,9 @@ public static class SceneFileChildBodyNetCodec
         value.RotationZ = reader.FieldAbsent() ? 0f : reader.ReadF32();
         value.RotationW = reader.FieldAbsent() ? 0f : reader.ReadF32();
         var bodyValue = value.Body;
+        int bodyValueOuter = reader.EnterNested();
         SceneFileBodyNetCodec.Decode(ref reader, ref bodyValue);
+        reader.LeaveNested(bodyValueOuter);
         value.Body = bodyValue;
     }
 }

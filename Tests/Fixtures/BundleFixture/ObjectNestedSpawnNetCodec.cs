@@ -5,8 +5,8 @@
 // model: ObjectNestedSpawn
 // codec: net
 // fingerprint: sha256:6321054379aa8f45017a204871c3d137d91aff485e4258746111ce57fdc179ac
-// fomoxac-version: 0.2.3
-// generated-at: 2026-12-04T07:32:59Z
+// fomoxac-version: 0.2.4
+// generated-at: 2026-12-24T08:59:38Z
 
 namespace BundleFixture
 {
@@ -67,7 +67,7 @@ public static class ObjectNestedSpawnNetCodec
     /// Fields this codec does not carry are left as they were, which is what lets one
     /// model be split across several codecs.
     ///
-    /// A field the stream ended before takes its zero value (RFC-0002 §9.1); a field
+    /// In the outermost model, a field the stream ended before takes its zero value (RFC-0002 §9.1); a field
     /// the stream ended inside is an error. Bytes left over after the last field
     /// belong to a newer writer's model and are ignored.
     /// </remarks>
@@ -78,7 +78,7 @@ public static class ObjectNestedSpawnNetCodec
         value.Index = reader.FieldAbsent() ? (ushort)0 : reader.ReadU16();
         value.OwnerId = reader.FieldAbsent() ? 0 : reader.ReadU64();
         value.Mask = reader.FieldAbsent() ? (byte)0 : reader.ReadU8();
-        int valuesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int valuesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(4);
         var valuesValueList = ArrayField.Reuse(value.Values, valuesValueCount);
         for (int i = 0; i < valuesValueCount; i++)
         {
@@ -94,7 +94,7 @@ public static class ObjectNestedSpawnNetCodec
         }
         ArrayField.Trim(valuesValueList, valuesValueCount);
         value.Values = valuesValueList;
-        int statesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int statesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(4);
         var statesValueList = ArrayField.Reuse(value.States, statesValueCount);
         for (int i = 0; i < statesValueCount; i++)
         {
@@ -111,7 +111,7 @@ public static class ObjectNestedSpawnNetCodec
         }
         ArrayField.Trim(statesValueList, statesValueCount);
         value.States = statesValueList;
-        int collectionsValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int collectionsValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(4);
         var collectionsValueList = ArrayField.Reuse(value.Collections, collectionsValueCount);
         for (int i = 0; i < collectionsValueCount; i++)
         {

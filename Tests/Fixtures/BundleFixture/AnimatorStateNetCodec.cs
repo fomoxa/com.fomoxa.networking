@@ -5,8 +5,8 @@
 // model: AnimatorState
 // codec: net
 // fingerprint: sha256:9050832b72e3eb957f2462d8f787fdb5509d0f1bf5001b1011bfa6bf30bd3915
-// fomoxac-version: 0.2.3
-// generated-at: 2026-12-20T12:46:32Z
+// fomoxac-version: 0.2.4
+// generated-at: 2026-12-24T08:59:38Z
 
 namespace BundleFixture
 {
@@ -85,7 +85,7 @@ public static class AnimatorStateNetCodec
     /// Fields this codec does not carry are left as they were, which is what lets one
     /// model be split across several codecs.
     ///
-    /// A field the stream ended before takes its zero value (RFC-0002 §9.1); a field
+    /// In the outermost model, a field the stream ended before takes its zero value (RFC-0002 §9.1); a field
     /// the stream ended inside is an error. Bytes left over after the last field
     /// belong to a newer writer's model and are ignored.
     /// </remarks>
@@ -93,7 +93,7 @@ public static class AnimatorStateNetCodec
     {
         value.Layout = reader.FieldAbsent() ? 0 : reader.ReadU32();
         value.Speed = reader.FieldAbsent() ? 0f : reader.ReadF32();
-        int floatsValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int floatsValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(4);
         var floatsValueList = ArrayField.Reuse(value.Floats, floatsValueCount);
         for (int i = 0; i < floatsValueCount; i++)
         {
@@ -109,7 +109,7 @@ public static class AnimatorStateNetCodec
         }
         ArrayField.Trim(floatsValueList, floatsValueCount);
         value.Floats = floatsValueList;
-        int intsValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int intsValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(4);
         var intsValueList = ArrayField.Reuse(value.Ints, intsValueCount);
         for (int i = 0; i < intsValueCount; i++)
         {
@@ -125,7 +125,7 @@ public static class AnimatorStateNetCodec
         }
         ArrayField.Trim(intsValueList, intsValueCount);
         value.Ints = intsValueList;
-        int boolsValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int boolsValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(1);
         var boolsValueList = ArrayField.Reuse(value.Bools, boolsValueCount);
         for (int i = 0; i < boolsValueCount; i++)
         {
@@ -141,7 +141,7 @@ public static class AnimatorStateNetCodec
         }
         ArrayField.Trim(boolsValueList, boolsValueCount);
         value.Bools = boolsValueList;
-        int triggersValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int triggersValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(1);
         var triggersValueList = ArrayField.Reuse(value.Triggers, triggersValueCount);
         for (int i = 0; i < triggersValueCount; i++)
         {
@@ -157,7 +157,7 @@ public static class AnimatorStateNetCodec
         }
         ArrayField.Trim(triggersValueList, triggersValueCount);
         value.Triggers = triggersValueList;
-        int layerWeightsValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int layerWeightsValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(4);
         var layerWeightsValueList = ArrayField.Reuse(value.LayerWeights, layerWeightsValueCount);
         for (int i = 0; i < layerWeightsValueCount; i++)
         {
@@ -173,7 +173,7 @@ public static class AnimatorStateNetCodec
         }
         ArrayField.Trim(layerWeightsValueList, layerWeightsValueCount);
         value.LayerWeights = layerWeightsValueList;
-        int layerStatesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int layerStatesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(4);
         var layerStatesValueList = ArrayField.Reuse(value.LayerStates, layerStatesValueCount);
         for (int i = 0; i < layerStatesValueCount; i++)
         {
@@ -189,7 +189,7 @@ public static class AnimatorStateNetCodec
         }
         ArrayField.Trim(layerStatesValueList, layerStatesValueCount);
         value.LayerStates = layerStatesValueList;
-        int layerStartsValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int layerStartsValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(1);
         var layerStartsValueList = ArrayField.Reuse(value.LayerStarts, layerStartsValueCount);
         for (int i = 0; i < layerStartsValueCount; i++)
         {

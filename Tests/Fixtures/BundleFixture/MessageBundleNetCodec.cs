@@ -5,8 +5,8 @@
 // model: MessageBundle
 // codec: net
 // fingerprint: sha256:50cb0322cc54be41084fafb314ee2f3967b6d8b73cf2b231e61afbd04e5a1483
-// fomoxac-version: 0.2.3
-// generated-at: 2026-11-11T02:37:25Z
+// fomoxac-version: 0.2.4
+// generated-at: 2026-12-24T08:59:38Z
 
 namespace BundleFixture
 {
@@ -45,14 +45,15 @@ public static class MessageBundleNetCodec
     /// Fields this codec does not carry are left as they were, which is what lets one
     /// model be split across several codecs.
     ///
-    /// A field the stream ended before takes its zero value (RFC-0002 §9.1); a field
+    /// In the outermost model, a field the stream ended before takes its zero value (RFC-0002 §9.1); a field
     /// the stream ended inside is an error. Bytes left over after the last field
     /// belong to a newer writer's model and are ignored.
     /// </remarks>
     public static void Decode(ref Reader reader, ref Fomoxa.Networking.Messaging.MessageBundle value)
     {
-        int entriesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int entriesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(8);
         var entriesValueList = ArrayField.Reuse(value.Entries, entriesValueCount);
+        int entriesValueOuter = reader.EnterNested();
         for (int i = 0; i < entriesValueCount; i++)
         {
             var element = i < entriesValueList.Count ? entriesValueList[i] : new Fomoxa.Networking.Messaging.BundleEntry();
@@ -66,6 +67,7 @@ public static class MessageBundleNetCodec
                 entriesValueList.Add(element);
             }
         }
+        reader.LeaveNested(entriesValueOuter);
         ArrayField.Trim(entriesValueList, entriesValueCount);
         value.Entries = entriesValueList;
     }

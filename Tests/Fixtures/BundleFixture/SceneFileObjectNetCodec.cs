@@ -5,8 +5,8 @@
 // model: SceneFileObject
 // codec: net
 // fingerprint: sha256:80cb3a05a6fdfc7cc661b3197a3f034a8536701fbc5d3c1a96bf8163c46c62a7
-// fomoxac-version: 0.2.3
-// generated-at: 2026-12-04T07:41:11Z
+// fomoxac-version: 0.2.4
+// generated-at: 2026-12-24T08:59:38Z
 
 namespace BundleFixture
 {
@@ -81,7 +81,7 @@ public static class SceneFileObjectNetCodec
     /// Fields this codec does not carry are left as they were, which is what lets one
     /// model be split across several codecs.
     ///
-    /// A field the stream ended before takes its zero value (RFC-0002 §9.1); a field
+    /// In the outermost model, a field the stream ended before takes its zero value (RFC-0002 §9.1); a field
     /// the stream ended inside is an error. Bytes left over after the last field
     /// belong to a newer writer's model and are ignored.
     /// </remarks>
@@ -89,7 +89,7 @@ public static class SceneFileObjectNetCodec
     {
         value.SceneObjectId = reader.FieldAbsent() ? 0 : reader.ReadU64();
         value.Fingerprint = reader.FieldAbsent() ? 0 : reader.ReadU32();
-        int behaviourTypesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int behaviourTypesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(4);
         var behaviourTypesValueList = ArrayField.Reuse(value.BehaviourTypes, behaviourTypesValueCount);
         for (int i = 0; i < behaviourTypesValueCount; i++)
         {
@@ -107,16 +107,23 @@ public static class SceneFileObjectNetCodec
         ArrayField.Trim(behaviourTypesValueList, behaviourTypesValueCount);
         value.BehaviourTypes = behaviourTypesValueList;
         var poseValue = value.Pose;
+        int poseValueOuter = reader.EnterNested();
         SceneFilePoseNetCodec.Decode(ref reader, ref poseValue);
+        reader.LeaveNested(poseValueOuter);
         value.Pose = poseValue;
         var bodyValue = value.Body;
+        int bodyValueOuter = reader.EnterNested();
         SceneFileBodyNetCodec.Decode(ref reader, ref bodyValue);
+        reader.LeaveNested(bodyValueOuter);
         value.Body = bodyValue;
         var body2DValue = value.Body2D;
+        int body2DValueOuter = reader.EnterNested();
         SceneFileBody2DNetCodec.Decode(ref reader, ref body2DValue);
+        reader.LeaveNested(body2DValueOuter);
         value.Body2D = body2DValue;
-        int childBodiesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int childBodiesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(48);
         var childBodiesValueList = ArrayField.Reuse(value.ChildBodies, childBodiesValueCount);
+        int childBodiesValueOuter = reader.EnterNested();
         for (int i = 0; i < childBodiesValueCount; i++)
         {
             var element = i < childBodiesValueList.Count ? childBodiesValueList[i] : new Fomoxa.Networking.Messaging.SceneFileChildBody();
@@ -130,10 +137,12 @@ public static class SceneFileObjectNetCodec
                 childBodiesValueList.Add(element);
             }
         }
+        reader.LeaveNested(childBodiesValueOuter);
         ArrayField.Trim(childBodiesValueList, childBodiesValueCount);
         value.ChildBodies = childBodiesValueList;
-        int childBodies2DValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int childBodies2DValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(39);
         var childBodies2DValueList = ArrayField.Reuse(value.ChildBodies2D, childBodies2DValueCount);
+        int childBodies2DValueOuter = reader.EnterNested();
         for (int i = 0; i < childBodies2DValueCount; i++)
         {
             var element = i < childBodies2DValueList.Count ? childBodies2DValueList[i] : new Fomoxa.Networking.Messaging.SceneFileChildBody2D();
@@ -147,9 +156,10 @@ public static class SceneFileObjectNetCodec
                 childBodies2DValueList.Add(element);
             }
         }
+        reader.LeaveNested(childBodies2DValueOuter);
         ArrayField.Trim(childBodies2DValueList, childBodies2DValueCount);
         value.ChildBodies2D = childBodies2DValueList;
-        int behaviourBodiesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int behaviourBodiesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(4);
         var behaviourBodiesValueList = ArrayField.Reuse(value.BehaviourBodies, behaviourBodiesValueCount);
         for (int i = 0; i < behaviourBodiesValueCount; i++)
         {
@@ -165,7 +175,7 @@ public static class SceneFileObjectNetCodec
         }
         ArrayField.Trim(behaviourBodiesValueList, behaviourBodiesValueCount);
         value.BehaviourBodies = behaviourBodiesValueList;
-        int behaviourBodies2DValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int behaviourBodies2DValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(4);
         var behaviourBodies2DValueList = ArrayField.Reuse(value.BehaviourBodies2D, behaviourBodies2DValueCount);
         for (int i = 0; i < behaviourBodies2DValueCount; i++)
         {

@@ -5,8 +5,8 @@
 // model: SceneLoad
 // codec: net
 // fingerprint: sha256:758cad5cb719fd5944a0f4d06b7c70911441d4e624072ec13ba216d77ad201b9
-// fomoxac-version: 0.2.3
-// generated-at: 2026-11-27T03:23:10Z
+// fomoxac-version: 0.2.4
+// generated-at: 2026-12-24T08:59:38Z
 
 namespace BundleFixture
 {
@@ -47,15 +47,16 @@ public static class SceneLoadNetCodec
     /// Fields this codec does not carry are left as they were, which is what lets one
     /// model be split across several codecs.
     ///
-    /// A field the stream ended before takes its zero value (RFC-0002 §9.1); a field
+    /// In the outermost model, a field the stream ended before takes its zero value (RFC-0002 §9.1); a field
     /// the stream ended inside is an error. Bytes left over after the last field
     /// belong to a newer writer's model and are ignored.
     /// </remarks>
     public static void Decode(ref Reader reader, ref Fomoxa.Networking.Messaging.SceneLoad value)
     {
         value.Full = reader.FieldAbsent() ? false : reader.ReadBool();
-        int scenesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int scenesValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(9);
         var scenesValueList = ArrayField.Reuse(value.Scenes, scenesValueCount);
+        int scenesValueOuter = reader.EnterNested();
         for (int i = 0; i < scenesValueCount; i++)
         {
             var element = i < scenesValueList.Count ? scenesValueList[i] : new Fomoxa.Networking.Messaging.SceneRef();
@@ -69,6 +70,7 @@ public static class SceneLoadNetCodec
                 scenesValueList.Add(element);
             }
         }
+        reader.LeaveNested(scenesValueOuter);
         ArrayField.Trim(scenesValueList, scenesValueCount);
         value.Scenes = scenesValueList;
     }

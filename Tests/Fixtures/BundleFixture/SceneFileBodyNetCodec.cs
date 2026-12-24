@@ -5,8 +5,8 @@
 // model: SceneFileBody
 // codec: net
 // fingerprint: sha256:0cbd5189c9f84622e8d64e780c82067754d97599d2427d6cf8c51eb95360dda1
-// fomoxac-version: 0.2.3
-// generated-at: 2026-11-11T02:37:25Z
+// fomoxac-version: 0.2.4
+// generated-at: 2026-12-24T08:59:38Z
 
 namespace BundleFixture
 {
@@ -59,7 +59,7 @@ public static class SceneFileBodyNetCodec
     /// Fields this codec does not carry are left as they were, which is what lets one
     /// model be split across several codecs.
     ///
-    /// A field the stream ended before takes its zero value (RFC-0002 §9.1); a field
+    /// In the outermost model, a field the stream ended before takes its zero value (RFC-0002 §9.1); a field
     /// the stream ended inside is an error. Bytes left over after the last field
     /// belong to a newer writer's model and are ignored.
     /// </remarks>
@@ -67,8 +67,9 @@ public static class SceneFileBodyNetCodec
     {
         value.Kind = reader.FieldAbsent() ? (byte)0 : reader.ReadU8();
         value.Mass = reader.FieldAbsent() ? 0f : reader.ReadF32();
-        int collidersValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount();
+        int collidersValueCount = reader.FieldAbsent() ? 0 : reader.ReadArrayCount(69);
         var collidersValueList = ArrayField.Reuse(value.Colliders, collidersValueCount);
+        int collidersValueOuter = reader.EnterNested();
         for (int i = 0; i < collidersValueCount; i++)
         {
             var element = i < collidersValueList.Count ? collidersValueList[i] : new Fomoxa.Networking.Messaging.SceneFileCollider();
@@ -82,6 +83,7 @@ public static class SceneFileBodyNetCodec
                 collidersValueList.Add(element);
             }
         }
+        reader.LeaveNested(collidersValueOuter);
         ArrayField.Trim(collidersValueList, collidersValueCount);
         value.Colliders = collidersValueList;
         value.Locks = reader.FieldAbsent() ? (byte)0 : reader.ReadU8();
