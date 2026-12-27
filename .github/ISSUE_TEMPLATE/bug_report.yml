@@ -1,0 +1,75 @@
+name: Bug report
+description: Something breaks, or does not do what the documentation says
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Also say what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The shortest way from a new project or the Quickstart sample to the problem. A link to a small project helps a lot.
+      placeholder: |
+        1. Import the Quickstart sample
+        2. Start a host in the Editor and a client in a build
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: package-version
+    attributes:
+      label: Package version
+      description: The Package Manager shows it next to Fomoxa Networking.
+      placeholder: "0.12.2"
+    validations:
+      required: true
+  - type: input
+    id: unity-version
+    attributes:
+      label: Unity version
+      placeholder: "6000.5.7f1"
+    validations:
+      required: true
+  - type: dropdown
+    id: server
+    attributes:
+      label: How does the server run?
+      options:
+        - Host (server and client in one process)
+        - Unity dedicated server
+        - .NET console server
+        - .NET console server with Native AOT
+        - It does not get that far
+    validations:
+      required: true
+  - type: dropdown
+    id: transport
+    attributes:
+      label: Transport
+      multiple: true
+      options:
+        - UDP
+        - Encrypted UDP
+        - TCP
+        - TCP with TLS
+        - WebSocket
+        - Encrypted WebSocket
+        - Steam
+        - My own transport
+  - type: input
+    id: platforms
+    attributes:
+      label: Platforms
+      description: The Editor and the builds in which you see it, and the scripting backend of the builds.
+      placeholder: Windows Editor, Android build with IL2CPP
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Paste the errors from the Console or the player log, from the server and the client if you have both. Remove addresses, keys and tokens first.
+      render: text
