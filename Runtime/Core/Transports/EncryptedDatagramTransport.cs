@@ -10,6 +10,8 @@ namespace Fomoxa.Networking.Transports
 {
     internal interface IDatagramLink : IDisposable
     {
+        bool SignalsClose { get; }
+
         SendOutcome Send(byte[] datagram, int length);
 
         UdpReceiveStatus Receive(byte[] buffer, out int count);
@@ -27,6 +29,8 @@ namespace Fomoxa.Networking.Transports
             this.socket = socket;
             this.peer = peer;
         }
+
+        public bool SignalsClose => false;
 
         public SendOutcome Send(byte[] datagram, int length) => UdpSockets.SendTo(socket, datagram, length, peer);
 
@@ -52,6 +56,8 @@ namespace Fomoxa.Networking.Transports
         {
             this.transport = transport;
         }
+
+        public bool SignalsClose => true;
 
         public SendOutcome Send(byte[] datagram, int length) => transport.Send(new ReadOnlySpan<byte>(datagram, 0, length));
 
@@ -118,6 +124,8 @@ namespace Fomoxa.Networking.Transports
         }
 
         public TransportKind Kind => TransportKind.Message;
+
+        public bool SignalsClose => link.SignalsClose;
 
         public SendOutcome Send(ReadOnlySpan<byte> bytes)
         {

@@ -326,6 +326,29 @@ namespace Fomoxa.Networking.Tests
         }
 
         [Test]
+        public void AClosedTransportDiscardsWhatStillArrivesUntilTheOtherSideEnds()
+        {
+            using var backend = new BackendListener();
+            using var proxy = new TlsTestProxy(backend.Port, Leaf, Middle) { SentAfterCloseNotify = new byte[50_000], EndsAfterCloseNotify = false };
+            using ITransportConnector connector = new TcpTransportFactory(Trusting(Root)).CreateConnector("localhost", proxy.Port);
+            using ITransport transport = ConnectedTransport(connector);
+            using Socket accepted = backend.Accept();
+
+            transport.CloseGracefully();
+            Assert.IsTrue(SpinWait.SpinUntil(() => proxy.CloseNotifies == 1, 5000));
+            var clock = Stopwatch.StartNew();
+            while (clock.Elapsed < TimeSpan.FromMilliseconds(100))
+            {
+                Assert.AreEqual(TransportSignal.WouldBlock, transport.Receive(new byte[16]).Signal);
+                Thread.Sleep(1);
+            }
+
+            proxy.EndsAfterCloseNotify = true;
+            Assert.IsTrue(SpinWait.SpinUntil(() => transport.Receive(new byte[16]).Signal != TransportSignal.WouldBlock, 5000));
+            Assert.AreEqual(TransportSignal.Closed, transport.Receive(new byte[16]).Signal);
+        }
+
+        [Test]
         public void TcpWithoutTlsSettingsStaysPlain()
         {
             Assert.IsNull(new TcpTransportFactory().Tls);

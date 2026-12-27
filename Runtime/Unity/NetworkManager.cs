@@ -342,6 +342,7 @@ namespace Fomoxa.Networking
             }
             finally
             {
+                ClientManager.DisposeClosing();
                 ServerManager.StopConnection();
             }
         }

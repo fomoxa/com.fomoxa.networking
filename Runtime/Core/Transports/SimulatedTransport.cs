@@ -28,6 +28,8 @@ namespace Fomoxa.Networking.Transports
 
         public TransportKind Kind => inner.Kind;
 
+        public ITransport Inner => inner;
+
         public ReadOnlyMemory<byte> ConnectionData => (inner as IConnectionData)?.ConnectionData ?? ReadOnlyMemory<byte>.Empty;
 
         public bool ArrivedOverWebSocket => (inner as IGatewayArrival)?.ArrivedOverWebSocket ?? false;

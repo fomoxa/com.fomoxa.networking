@@ -384,6 +384,48 @@ namespace Fomoxa.Unity.Tests
         }
 
         [Test]
+        public void AClientThatLeftIsDroppedWhenTheManagerStops()
+        {
+            var transport = new GameObject("Tcp").AddComponent<TcpNetworkTransport>();
+            extraObjects.Add(transport.gameObject);
+            using var listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            listener.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+            listener.Listen(1);
+            NetworkManager client = Create(TimingMode.Variable, transport);
+            client.ClientManager.StartConnection("127.0.0.1", (ushort)((IPEndPoint)listener.LocalEndPoint).Port);
+            RunInRealTime(() => listener.Poll(0, SelectMode.SelectRead), client);
+            using Socket server = listener.Accept();
+            server.Blocking = false;
+            RunInRealTime(() => server.Available > 0, client);
+            client.ClientManager.StopConnection();
+            RunInRealTime(() => ReachedTheEnd(server), client);
+            Assert.IsFalse(IsReset(server));
+
+            var stop = typeof(NetworkManager).GetMethod("StopConnections", BindingFlags.NonPublic | BindingFlags.Instance);
+            stop.Invoke(client, null);
+
+            var clock = Stopwatch.StartNew();
+            while (!IsReset(server) && clock.Elapsed < TimeSpan.FromSeconds(1))
+            {
+                Thread.Sleep(1);
+            }
+
+            Assert.IsTrue(IsReset(server));
+        }
+
+        private static bool ReachedTheEnd(Socket socket)
+        {
+            int read = socket.Receive(new byte[4096], SocketFlags.None, out SocketError error);
+            return read == 0 && error == SocketError.Success;
+        }
+
+        private static bool IsReset(Socket socket)
+        {
+            socket.Send(new byte[1], SocketFlags.None, out SocketError error);
+            return error != SocketError.Success && error != SocketError.WouldBlock;
+        }
+
+        [Test]
         public void HeartbeatSettingsOfTheManagerEndASilentSession()
         {
             var network = new GameObject("InMemoryNetwork").AddComponent<InMemoryNetworkTransport>();

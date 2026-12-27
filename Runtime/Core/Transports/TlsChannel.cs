@@ -34,6 +34,7 @@ namespace Fomoxa.Networking.Transports
         private int pendingEnd;
         private bool failed;
         private bool peerClosed;
+        private bool shutDown;
         private bool released;
 
         public TlsChannel(Socket socket, string host, TlsSettings settings)
@@ -127,6 +128,12 @@ namespace Fomoxa.Networking.Transports
 
         public int Receive(Span<byte> buffer, out SocketError error)
         {
+            if (shutDown)
+            {
+                error = DiscardArrived();
+                return 0;
+            }
+
             Flush();
             while (!failed)
             {
@@ -188,6 +195,7 @@ namespace Fomoxa.Networking.Transports
                 return;
             }
 
+            shutDown = true;
             try
             {
                 protocol.Close();
@@ -214,6 +222,23 @@ namespace Fomoxa.Networking.Transports
 
             released = true;
             socket.Dispose();
+        }
+
+        private SocketError DiscardArrived()
+        {
+            while (!failed && !peerClosed)
+            {
+                int read = socket.Receive(received, 0, received.Length, SocketFlags.None, out SocketError error);
+                if (error == SocketError.WouldBlock)
+                {
+                    return SocketError.WouldBlock;
+                }
+
+                failed = error != SocketError.Success;
+                peerClosed = !failed && read == 0;
+            }
+
+            return failed ? SocketError.SocketError : SocketError.Success;
         }
 
         private void OfferDuringHandshake(int read)

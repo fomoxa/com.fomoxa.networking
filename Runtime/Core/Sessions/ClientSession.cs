@@ -19,12 +19,14 @@ namespace Fomoxa.Networking.Sessions
         private readonly SessionProtocol protocol;
         private readonly SessionInbox inbox;
         private readonly PeerLeave leave = new PeerLeave();
+        private readonly ClosingTransports closing = new ClosingTransports();
 
         private ITransportConnector connector;
         private FomoxaConnection connection;
         private SessionOutbox outbox;
         private MessageSender sender;
         private TimeSpan lastNow;
+        private bool closedHere;
         private int discarded;
         private Action stopped;
         private Action<ClientAuthenticationContext> authenticating;
@@ -120,6 +122,7 @@ namespace Fomoxa.Networking.Sessions
 
         public void Tick(TimeSpan now)
         {
+            closing.Tick(now);
             if (State == ConnectionState.Stopped)
             {
                 return;
@@ -200,7 +203,7 @@ namespace Fomoxa.Networking.Sessions
             }
             finally
             {
-                connection?.Close();
+                Close();
                 End(StopReason.LocalStop, default);
             }
         }
@@ -252,6 +255,8 @@ namespace Fomoxa.Networking.Sessions
             return SendResults.From(outbox.EnqueueAuthentication(messageId, payload));
         }
 
+        internal void DisposeClosing() => closing.DisposeAll();
+
         internal void Abort(StopReason reason)
         {
             if (State == ConnectionState.Stopped)
@@ -259,7 +264,7 @@ namespace Fomoxa.Networking.Sessions
                 return;
             }
 
-            connection?.Close();
+            Close();
             End(reason, default);
         }
 
@@ -287,12 +292,12 @@ namespace Fomoxa.Networking.Sessions
             }
             else if (inbox.TakeViolation() && State != ConnectionState.Stopped)
             {
-                connection.Close();
+                Close();
                 End(StopReason.InvalidFragment, default);
             }
             else if (inbox.TakeRefusal() && State != ConnectionState.Stopped)
             {
-                connection.Close();
+                Close();
                 End(StopReason.UnauthenticatedMessage, default);
             }
             else if (inbox.TakeTransfer(out PeerTransfer target) && State != ConnectionState.Stopped)
@@ -301,7 +306,7 @@ namespace Fomoxa.Networking.Sessions
             }
             else if (inbox.TakeClose(out SessionCloseReason closeReason) && State != ConnectionState.Stopped)
             {
-                connection.Close();
+                Close();
                 End(StopReason.ServerClosed, default, closeReason);
             }
         }
@@ -315,7 +320,7 @@ namespace Fomoxa.Networking.Sessions
                 return;
             }
 
-            connection.Close();
+            Close();
             End(StopReason.Transferred, default);
         }
 
@@ -381,7 +386,7 @@ namespace Fomoxa.Networking.Sessions
                 return;
             }
 
-            connection.Close();
+            Close();
             End(StopReason.HandlerException, default);
         }
 
@@ -410,6 +415,35 @@ namespace Fomoxa.Networking.Sessions
             lastNow = now;
         }
 
+        private void Close()
+        {
+            if (connection != null)
+            {
+                closedHere = true;
+                connection.Close();
+            }
+        }
+
+        private void Release()
+        {
+            if (connection == null)
+            {
+                return;
+            }
+
+            if (closedHere)
+            {
+                closing.Add(connection.Transport, lastNow);
+            }
+            else
+            {
+                connection.Dispose();
+            }
+
+            connection = null;
+            closedHere = false;
+        }
+
         private void End(StopReason reason, HandshakeFailure failure, SessionCloseReason closeReason = SessionCloseReason.Unspecified)
         {
             int total = discarded + outbox.Clear();
@@ -417,9 +451,8 @@ namespace Fomoxa.Networking.Sessions
             authentication = null;
             authenticationCancellation = null;
             connector?.Dispose();
-            connection?.Dispose();
             connector = null;
-            connection = null;
+            Release();
             outbox = null;
             sender = null;
             discarded = 0;

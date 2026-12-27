@@ -153,6 +153,10 @@ namespace Fomoxa.Networking.Tests
 
         public bool KeepSocketAfterClose { get; set; }
 
+        public byte[] SentAfterCloseNotify { get; set; } = Array.Empty<byte>();
+
+        public volatile bool EndsAfterCloseNotify = true;
+
         public int CloseNotifies
         {
             get
@@ -283,11 +287,18 @@ namespace Fomoxa.Networking.Tests
 
                             if (protocol.IsClosed)
                             {
+                                client.Send(SentAfterCloseNotify);
                                 lock (gate)
                                 {
                                     closeNotifies++;
                                 }
 
+                                while (!EndsAfterCloseNotify && !stopping)
+                                {
+                                    Thread.Sleep(1);
+                                }
+
+                                client.Shutdown(SocketShutdown.Send);
                                 break;
                             }
                         }

@@ -327,6 +327,8 @@ namespace Fomoxa.Networking
 
         internal void Tick(TimeSpan now) => reconnector.Tick(now);
 
+        internal void DisposeClosing() => session.DisposeClosing();
+
         internal void PlaceProxies() => Prediction.PlaceProxies();
 
         internal void EndProxies() => Prediction.EndProxies();

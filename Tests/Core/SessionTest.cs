@@ -259,8 +259,129 @@ namespace Fomoxa.Networking.Tests
             ConnectionStateArgs stopped = host.ClientStates[host.ClientStates.Count - 1];
             Assert.AreEqual(ConnectionState.Stopped, stopped.State);
             Assert.AreEqual(StopReason.LocalStop, stopped.Reason);
-            Assert.IsTrue(transport.Disposed);
             Assert.DoesNotThrow(host.Client.Stop);
+
+            host.Step(5);
+            Assert.IsTrue(transport.Disposed);
+        }
+
+        [Test]
+        public void AStoppedClientKeepsItsTransportUntilTheServerHasClosed()
+        {
+            var host = new Host();
+            var transport = new ThrowingTransport(host.Listener.Connect());
+            host.Client.Start(transport, host.Now);
+            host.Step(20);
+
+            host.Client.Stop();
+
+            Assert.AreEqual(ConnectionState.Stopped, host.Client.State);
+            host.Client.Tick(host.Now);
+            Assert.IsFalse(transport.Disposed);
+
+            host.Server.Tick(host.Now);
+            host.Client.Tick(host.Now);
+            Assert.IsTrue(transport.Disposed);
+        }
+
+        [Test]
+        public void AClientThatConnectsAgainStillFinishesTheOldTransport()
+        {
+            var host = new Host();
+            var old = new ThrowingTransport(host.Listener.Connect());
+            host.Client.Start(old, host.Now);
+            host.Step(20);
+            host.Client.Stop();
+
+            var next = new ThrowingTransport(host.Listener.Connect());
+            host.Client.Start(next, host.Now);
+            Assert.IsFalse(old.Disposed);
+            host.Step(20);
+
+            Assert.IsTrue(old.Disposed);
+            Assert.IsFalse(next.Disposed);
+            Assert.AreEqual(ConnectionState.Started, host.Client.State);
+        }
+
+        [Test]
+        public void AKickedOrAbortedClientKeepsItsTransportToo([Values] bool kicked)
+        {
+            var host = new Host();
+            var transport = new ThrowingTransport(host.Listener.Connect());
+            host.Client.Start(transport, host.Now);
+            host.Step(20);
+            bool disposedWhenStopped = true;
+            host.Client.OnClientConnectionState += args => disposedWhenStopped = transport.Disposed;
+
+            if (kicked)
+            {
+                host.Server.Kick(host.OnlyPeerId);
+                host.Server.Flush();
+                host.Client.Tick(host.Now);
+            }
+            else
+            {
+                host.Client.Abort(StopReason.ObjectMismatch);
+            }
+
+            Assert.AreEqual(kicked ? StopReason.ServerClosed : StopReason.ObjectMismatch, host.ClientStates[host.ClientStates.Count - 1].Reason);
+            Assert.IsFalse(disposedWhenStopped);
+
+            host.Step(5);
+            Assert.IsTrue(transport.Disposed);
+        }
+
+        [Test]
+        public void AClientDisconnectedByTheServerDropsItsTransportAtOnce()
+        {
+            var host = new Host();
+            host.Client.Start(new ThrowingTransport(host.Listener.Connect()), host.Now);
+            host.Step(20);
+            host.Client.Stop();
+            host.Step(5);
+            var transport = new ThrowingTransport(host.Listener.Connect());
+            host.Client.Start(transport, host.Now);
+            host.Step(20);
+            bool disposedWhenStopped = false;
+            host.Client.OnClientConnectionState += args => disposedWhenStopped = transport.Disposed;
+
+            host.Server.Disconnect(host.PeerStates[host.PeerStates.Count - 1].PeerId);
+            host.Step(5);
+
+            Assert.AreEqual(StopReason.PeerClosed, host.ClientStates[host.ClientStates.Count - 1].Reason);
+            Assert.IsTrue(disposedWhenStopped);
+        }
+
+        [Test]
+        public void DisposeClosingDropsATransportThatStillWaits()
+        {
+            var host = new Host();
+            var transport = new ThrowingTransport(host.Listener.Connect());
+            host.Client.Start(transport, host.Now);
+            host.Step(20);
+            host.Client.Stop();
+            Assert.IsFalse(transport.Disposed);
+
+            host.Client.DisposeClosing();
+
+            Assert.IsTrue(transport.Disposed);
+        }
+
+        [Test]
+        public void TheWaitStartsAtTheLastFrameBeforeTheClientStopped()
+        {
+            var host = new Host();
+            var transport = new ThrowingTransport(host.Listener.Connect());
+            host.Client.Start(transport, host.Now);
+            host.Step(20);
+            TimeSpan stoppedAt = host.Now;
+            host.Client.Stop();
+
+            host.Client.Tick(stoppedAt + ClosingTransports.Patience - TimeSpan.FromTicks(1));
+            Assert.IsFalse(transport.Disposed);
+
+            host.Client.Tick(stoppedAt + ClosingTransports.Patience);
+            Assert.IsTrue(transport.Disposed);
         }
 
         [Test]
