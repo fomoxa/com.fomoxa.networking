@@ -5,7 +5,7 @@ The game that the [tutorial](https://github.com/fomoxa/unity-docs/blob/main/gett
 | Folder | Contents |
 |---|---|
 | `Scripts` | `Player.cs` (state, input and an RPC) and `Launcher.cs` (the Server, Host, Client and Stop buttons) |
-| `Prefabs` | `Player.prefab`: a capsule with `NetworkObject`, `NetworkTransform` and `Player` |
+| `Prefabs` | `Player.prefab`: a capsule with `NetworkObject`, `NetworkTransform` and `Player`. `Player.mat`: its unlit material, which works in the Built-in Render Pipeline and in URP |
 | `Scenes` | `Game.unity`: a `Network Manager` with a UDP transport, the launcher and the stats display |
 
 ## Before you import
