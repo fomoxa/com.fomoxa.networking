@@ -6,8 +6,8 @@ Write multiplayer code the way Unity code is written, and run the same game logi
 
 | | |
 |---|---|
-| Version | 0.12.2 |
-| Unity | 6000.5 or later |
+| Version | 0.12.3 |
+| Unity | 6000.3 or later |
 | Code generation | Windows x64, Linux x64 and macOS Editors; RPC send methods come from a source generator |
 | Servers | A Unity dedicated server, a host, or a .NET console server without Unity |
 | License | Apache-2.0 |
