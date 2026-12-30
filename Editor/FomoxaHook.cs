@@ -113,6 +113,28 @@ namespace Fomoxa.Unity.Editor
             }
 
             string projectRoot = Directory.GetParent(Application.dataPath).FullName;
+            DataDeclarations data = FomoxaDataScanner.Scan(projectRoot, settings.ModelsFolder, out string dataError);
+            IReadOnlyList<System.Type> dataTypes = FomoxaDataScanner.TypesForThisEditor();
+            bool assembliesAreOld = compilationFailed || EditorUtility.scriptCompilationFailed;
+            if (data != null && !assembliesAreOld)
+            {
+                dataError = FomoxaDataScanner.FindOutsideModelsFolder(data, settings.ModelsFolder, dataTypes);
+            }
+
+            if (dataError != null)
+            {
+                Debug.LogError("[Fomoxa] " + dataError);
+                return;
+            }
+
+            if (assembliesAreOld)
+            {
+                IReadOnlyList<string> removed = FomoxaDataScanner.CompiledOnly(data, dataTypes);
+                rpcs = rpcs.Where(rpc => !FomoxaDataScanner.UsesAny(rpc.Fields, removed)).ToList();
+                states = states.Where(state => !FomoxaDataScanner.UsesAny(state.Fields, removed)).ToList();
+                messages = messages.Where(message => !FomoxaDataScanner.UsesAny(message.Fields, removed)).ToList();
+            }
+
             FomoxaSourceResult sources = FomoxaSourceSteps.Prepare(
                 new FomoxaCompilation(projectRoot, settings.GeneratedFolder, compilationFailed, compilerErrors.ToArray()));
             if (!sources.Succeeded)
@@ -136,6 +158,7 @@ namespace Fomoxa.Unity.Editor
                 rpcs,
                 states,
                 messages,
+                data,
                 sources.SourceFolders);
 
             if (!result.Succeeded)

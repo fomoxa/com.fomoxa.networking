@@ -7,6 +7,7 @@ namespace Fomoxa.Unity.Editor
     internal static class FomoxaWireTypes
     {
         private const string NetworkAttributeName = "Fomoxa.NetworkAttribute";
+        private const string NetworkDataAttributeName = "Fomoxa.Networking.NetworkDataAttribute";
 
         private static readonly Dictionary<Type, (string WireType, string TypeName)> Primitives = new Dictionary<Type, (string, string)>
         {
@@ -63,7 +64,7 @@ namespace Fomoxa.Unity.Editor
             !string.IsNullOrWhiteSpace(wireType) && !wireType.Any(character => character == '"' || character == '\\' || char.IsControl(character));
 
         public static bool IsModel(Type type) =>
-            type.GetCustomAttributesData().Any(attribute => attribute.AttributeType.FullName == NetworkAttributeName);
+            type.GetCustomAttributesData().Any(attribute => attribute.AttributeType.FullName == NetworkAttributeName || attribute.AttributeType.FullName == NetworkDataAttributeName);
 
         public static string Readable(Type type) => CSharpName(type).Replace("global::", "");
 

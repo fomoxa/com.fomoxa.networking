@@ -169,6 +169,20 @@ namespace Fomoxa.Unity.Editor
             IReadOnlyList<RpcDeclaration> rpcs,
             IReadOnlyList<StateDeclaration> states,
             IReadOnlyList<MessageDeclaration> messages,
+            IReadOnlyList<string> extraSourceFolders) =>
+            Run(projectRoot, modelsFolder, generatedFolder, fomoxacPath, systemModelsSource, channels, rpcs, states, messages, DataDeclarations.None, extraSourceFolders);
+
+        public static FomoxaGenerateResult Run(
+            string projectRoot,
+            string modelsFolder,
+            string generatedFolder,
+            string fomoxacPath,
+            string systemModelsSource,
+            IReadOnlyList<ChannelDeclaration> channels,
+            IReadOnlyList<RpcDeclaration> rpcs,
+            IReadOnlyList<StateDeclaration> states,
+            IReadOnlyList<MessageDeclaration> messages,
+            DataDeclarations data,
             IReadOnlyList<string> extraSourceFolders)
         {
             if (channels == null)
@@ -189,6 +203,11 @@ namespace Fomoxa.Unity.Editor
             if (messages == null)
             {
                 throw new ArgumentNullException(nameof(messages));
+            }
+
+            if (data == null)
+            {
+                throw new ArgumentNullException(nameof(data));
             }
 
             if (extraSourceFolders == null)
@@ -240,7 +259,14 @@ namespace Fomoxa.Unity.Editor
             }
 
             changed |= messageModelsChanged;
-            changed |= WriteIfChanged(tomlPath, Toml(modelsFolder, generatedFolder, extraSourceFolders));
+            if (!FomoxaDataModels.WriteModels(projectRoot, data.Classes, out bool dataModelsChanged, out string dataError))
+            {
+                return FomoxaGenerateResult.Failure(dataError);
+            }
+
+            changed |= dataModelsChanged;
+            IReadOnlyList<string> sourceFolders = data.Classes.Count == 0 ? extraSourceFolders : new[] { FomoxaDataModels.Folder }.Concat(extraSourceFolders).ToList();
+            changed |= WriteIfChanged(tomlPath, Toml(modelsFolder, generatedFolder, sourceFolders));
 
             if (!RunFomoxac(fomoxacPath, projectRoot, out string warnings, out string error))
             {
@@ -254,7 +280,13 @@ namespace Fomoxa.Unity.Editor
                 return FomoxaGenerateResult.Failure($"fomoxac did not write a namespaced {Path.Combine(outputFolder, NetSchemaFileName)}");
             }
 
-            if (!FomoxaUnityCodecs.Write(projectRoot, outputFolder, namespaceName, out bool unityCodecsChanged, out string unityWarnings, out string unityError))
+            if (!FomoxaDataModels.WriteEnumCodecs(outputFolder, namespaceName, data.Enums, out bool enumCodecsChanged, out string enumError))
+            {
+                return FomoxaGenerateResult.Failure(enumError);
+            }
+
+            changed |= enumCodecsChanged;
+            if (!FomoxaUnityCodecs.Write(projectRoot, outputFolder, namespaceName, data.Enums, out bool unityCodecsChanged, out string unityWarnings, out string unityError))
             {
                 return FomoxaGenerateResult.Failure(unityError);
             }
@@ -267,7 +299,8 @@ namespace Fomoxa.Unity.Editor
                 .Concat(channels.Select(channel => channel.Model + "." + channel.Codec))
                 .Concat(rpcs.Select(rpc => rpc.Model + "." + SystemCodec))
                 .Concat(states.Select(state => state.Model + "." + SystemCodec))
-                .Concat(messages.Select(message => message.Model + "." + SystemCodec));
+                .Concat(messages.Select(message => message.Model + "." + SystemCodec))
+                .Concat(data.Classes.Select(declaration => declaration.Model + "." + SystemCodec));
             string missing = needed.FirstOrDefault(message => !codecs.ContainsKey(message));
             if (missing != null)
             {
