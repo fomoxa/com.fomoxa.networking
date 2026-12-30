@@ -129,7 +129,7 @@ namespace Fomoxa.Unity.Editor
 
             if (assembliesAreOld)
             {
-                IReadOnlyList<string> removed = FomoxaDataScanner.CompiledOnly(data, dataTypes);
+                IReadOnlyList<string> removed = FomoxaDataScanner.Removed(data, dataTypes, TypeCache.GetTypesWithAttribute<NetworkAttribute>(), compilerErrors);
                 rpcs = rpcs.Where(rpc => !FomoxaDataScanner.UsesAny(rpc.Fields, removed)).ToList();
                 states = states.Where(state => !FomoxaDataScanner.UsesAny(state.Fields, removed)).ToList();
                 messages = messages.Where(message => !FomoxaDataScanner.UsesAny(message.Fields, removed)).ToList();

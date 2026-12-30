@@ -176,6 +176,18 @@ namespace Fomoxa.Unity.Tests
                 FomoxaDataScanner.FindOutsideModelsFolder(data, "Models", new[] { typeof(FomoxaDataScannerTest) }));
         }
 
+        [Test]
+        public void OnlyModelsThatTheCompilerMissesAndTheTextLacksCountAsRemoved()
+        {
+            Write("Kept.cs", "namespace Fomoxa.Unity.Tests { [Network] public class FomoxaDataModelsTest { } }");
+            DataDeclarations data = ScanSucceeds();
+            Type[] models = { typeof(FomoxaDataModelsTest), typeof(FomoxaDataScannerTest), typeof(FomoxaGeneratorTest) };
+            string[] errors = { "x.cs(1,2): error CS0234: The type or namespace name 'FomoxaDataScannerTest' does not exist", "'FomoxaDataModelsTest'" };
+
+            CollectionAssert.AreEqual(new[] { typeof(FomoxaDataScannerTest).FullName }, FomoxaDataScanner.Removed(data, new Type[0], models, errors));
+            CollectionAssert.AreEqual(new[] { typeof(FomoxaGeneratorTest).FullName }, FomoxaDataScanner.Removed(data, new[] { typeof(FomoxaGeneratorTest) }, models, new string[0]));
+        }
+
         [TestCase("global::Game.Item", true)]
         [TestCase("global::System.Collections.Generic.List<global::Game.Item>", true)]
         [TestCase("global::System.Collections.Generic.Dictionary<int, global::Game.Item>", true)]

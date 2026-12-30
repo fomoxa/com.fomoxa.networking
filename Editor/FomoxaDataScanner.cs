@@ -72,6 +72,17 @@ namespace Fomoxa.Unity.Editor
             return types.Select(type => type.FullName.Replace('+', '.')).Where(type => !known.Contains(type)).OrderBy(type => type, StringComparer.Ordinal).ToList();
         }
 
+        public static IReadOnlyList<string> Removed(DataDeclarations declarations, IEnumerable<Type> dataTypes, IEnumerable<Type> modelTypes, IReadOnlyList<string> compilerErrors)
+        {
+            var known = new HashSet<string>(declarations.ExplicitModels.Concat(declarations.Classes.Select(declaration => declaration.Type)), StringComparer.Ordinal);
+            return CompiledOnly(declarations, dataTypes)
+                .Concat(modelTypes
+                    .Where(type => compilerErrors.Any(error => error.Contains("'" + type.Name + "'")))
+                    .Select(type => type.FullName.Replace('+', '.'))
+                    .Where(type => !known.Contains(type)))
+                .ToList();
+        }
+
         public static bool UsesAny(IEnumerable<RpcField> fields, IReadOnlyList<string> types) =>
             types.Count > 0 && fields.Any(field => field.TypeName.Split('<', '>', ',', ' ', '[', ']').Any(name => name.StartsWith("global::", StringComparison.Ordinal) && types.Contains(name.Substring("global::".Length))));
 
@@ -129,7 +140,7 @@ namespace Fomoxa.Unity.Editor
             }
 
             error = errors.Count == 0 ? null : string.Join("\n", errors);
-            return error == null ? new DataDeclarations(declarations, used.Values.ToList()) : null;
+            return error == null ? new DataDeclarations(declarations, used.Values.ToList(), classes.Where(type => type.IsModel).Select(type => type.FullName).ToList()) : null;
         }
 
         private static string WireType(DataSourceClass owner, IReadOnlyList<CSharpToken> type, IReadOnlyList<DataSourceClass> classes, IReadOnlyList<DataSourceEnum> enums, SortedDictionary<string, DataEnum> used, out string problem)

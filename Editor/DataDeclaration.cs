@@ -43,16 +43,19 @@ namespace Fomoxa.Unity.Editor
 
     public sealed class DataDeclarations
     {
-        public static readonly DataDeclarations None = new DataDeclarations(Array.Empty<DataDeclaration>(), Array.Empty<DataEnum>());
+        public static readonly DataDeclarations None = new DataDeclarations(Array.Empty<DataDeclaration>(), Array.Empty<DataEnum>(), Array.Empty<string>());
 
-        public DataDeclarations(IReadOnlyList<DataDeclaration> classes, IReadOnlyList<DataEnum> enums)
+        public DataDeclarations(IReadOnlyList<DataDeclaration> classes, IReadOnlyList<DataEnum> enums, IReadOnlyList<string> explicitModels)
         {
             Classes = classes ?? throw new ArgumentNullException(nameof(classes));
             Enums = enums ?? throw new ArgumentNullException(nameof(enums));
+            ExplicitModels = explicitModels ?? throw new ArgumentNullException(nameof(explicitModels));
         }
 
         public IReadOnlyList<DataDeclaration> Classes { get; }
 
         public IReadOnlyList<DataEnum> Enums { get; }
+
+        public IReadOnlyList<string> ExplicitModels { get; }
     }
 }
