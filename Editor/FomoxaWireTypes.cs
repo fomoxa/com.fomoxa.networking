@@ -28,7 +28,7 @@ namespace Fomoxa.Unity.Editor
         public static bool TryInfer(Type type, bool declared, string declaredWireType, out string wireType, out string typeName, out string initializer)
         {
             bool isPrimitive = Primitives.TryGetValue(type, out (string WireType, string TypeName) primitive);
-            typeName = isPrimitive ? primitive.TypeName : CSharpName(type);
+            typeName = isPrimitive ? primitive.TypeName : ModelTypeName(type);
             initializer = type == typeof(string)
                 ? "string.Empty"
                 : type.IsClass && !type.IsAbstract && type.GetConstructor(Type.EmptyTypes) != null ? "new " + typeName + "()" : null;
@@ -66,23 +66,32 @@ namespace Fomoxa.Unity.Editor
         public static bool IsModel(Type type) =>
             type.GetCustomAttributesData().Any(attribute => attribute.AttributeType.FullName == NetworkAttributeName || attribute.AttributeType.FullName == NetworkDataAttributeName);
 
+        public static bool IsData(Type type) =>
+            type.GetCustomAttributesData().Any(attribute => attribute.AttributeType.FullName == NetworkDataAttributeName);
+
+        public static string ModelTypeName(Type type) => CSharpName(type, true);
+
         public static string Readable(Type type) => CSharpName(type).Replace("global::", "");
 
-        public static string CSharpName(Type type)
+        public static string CSharpName(Type type) => CSharpName(type, false);
+
+        private static string CSharpName(Type type, bool dataModels)
         {
             if (type.IsArray)
             {
-                return CSharpName(type.GetElementType()) + "[" + new string(',', type.GetArrayRank() - 1) + "]";
+                return CSharpName(type.GetElementType(), dataModels) + "[" + new string(',', type.GetArrayRank() - 1) + "]";
             }
 
             if (type.IsGenericType)
             {
                 string definition = type.GetGenericTypeDefinition().FullName;
                 return "global::" + definition.Substring(0, definition.IndexOf('`')).Replace('+', '.')
-                    + "<" + string.Join(", ", type.GetGenericArguments().Select(CSharpName)) + ">";
+                    + "<" + string.Join(", ", type.GetGenericArguments().Select(argument => CSharpName(argument, dataModels))) + ">";
             }
 
-            return "global::" + type.FullName.Replace('+', '.');
+            return dataModels && IsData(type)
+                ? "global::" + FomoxaDataModels.Namespace + "." + type.Name
+                : "global::" + (type.FullName ?? type.Name).Replace('+', '.');
         }
     }
 }

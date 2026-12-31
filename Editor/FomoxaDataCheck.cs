@@ -36,15 +36,12 @@ namespace Fomoxa.Unity.Editor
                     : new[] { settingsError ?? "the project declares [NetworkData] classes but has no FomoxaSettings asset; create one with Assets > Create > Fomoxa > Settings" };
             }
 
-            string projectRoot = Directory.GetParent(Application.dataPath).FullName;
-            DataDeclarations data = FomoxaDataScanner.Scan(projectRoot, settings.ModelsFolder, out string scanError);
-            if (data == null)
-            {
-                return new[] { scanError };
-            }
-
-            string outside = FomoxaDataScanner.FindOutsideModelsFolder(data, settings.ModelsFolder, FomoxaDataScanner.TypesForThisEditor());
-            return outside == null ? FomoxaDataModels.Check(projectRoot, settings.GeneratedFolder, data) : new[] { outside };
+            IReadOnlyList<System.Type> types = FomoxaDataScanner.TypesForThisEditor();
+            IReadOnlyList<DataDeclaration> data = FomoxaDataScanner.Scan(types, FomoxaDataScanner.ModelsForThisEditor(), out string error);
+            error = error ?? FomoxaDataScanner.FindUnreachable(types, settings.GeneratedFolder);
+            return error == null
+                ? FomoxaDataModels.Check(Directory.GetParent(Application.dataPath).FullName, settings.GeneratedFolder, data)
+                : new[] { error };
         }
 
         private static void BlockPlayWhenOutOfDate(PlayModeStateChange change)

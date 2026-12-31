@@ -113,23 +113,19 @@ namespace Fomoxa.Unity.Editor
             }
 
             string projectRoot = Directory.GetParent(Application.dataPath).FullName;
-            DataDeclarations data = FomoxaDataScanner.Scan(projectRoot, settings.ModelsFolder, out string dataError);
             IReadOnlyList<System.Type> dataTypes = FomoxaDataScanner.TypesForThisEditor();
-            bool assembliesAreOld = compilationFailed || EditorUtility.scriptCompilationFailed;
-            if (data != null && !assembliesAreOld)
-            {
-                dataError = FomoxaDataScanner.FindOutsideModelsFolder(data, settings.ModelsFolder, dataTypes);
-            }
-
+            IReadOnlyList<System.Type> models = FomoxaDataScanner.ModelsForThisEditor();
+            IReadOnlyList<DataDeclaration> data = FomoxaDataScanner.Scan(dataTypes, models, out string dataError);
+            dataError = dataError ?? FomoxaDataScanner.FindUnreachable(dataTypes, settings.GeneratedFolder);
             if (dataError != null)
             {
                 Debug.LogError("[Fomoxa] " + dataError);
                 return;
             }
 
-            if (assembliesAreOld)
+            if (compilationFailed || EditorUtility.scriptCompilationFailed)
             {
-                IReadOnlyList<string> removed = FomoxaDataScanner.Removed(data, dataTypes, TypeCache.GetTypesWithAttribute<NetworkAttribute>(), compilerErrors);
+                IReadOnlyList<string> removed = FomoxaDataScanner.RemovedModels(projectRoot, settings.ModelsFolder, models, compilerErrors);
                 rpcs = rpcs.Where(rpc => !FomoxaDataScanner.UsesAny(rpc.Fields, removed)).ToList();
                 states = states.Where(state => !FomoxaDataScanner.UsesAny(state.Fields, removed)).ToList();
                 messages = messages.Where(message => !FomoxaDataScanner.UsesAny(message.Fields, removed)).ToList();

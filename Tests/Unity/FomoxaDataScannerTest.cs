@@ -1,191 +1,381 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Fomoxa.Networking;
 using Fomoxa.Unity.Editor;
 using NUnit.Framework;
+using UnityEngine;
+using Whole = System.UInt32;
+
+namespace Fomoxa.Unity.Tests.DataTypes
+{
+    public enum Kind : byte
+    {
+        Seed = 0,
+        Tool = 1,
+    }
+
+    public enum Facing
+    {
+        None = -1,
+        North = 0,
+    }
+
+    [NetworkData]
+    public class EveryType
+    {
+        public bool A;
+        public sbyte B;
+        public byte C;
+        public short D;
+        public ushort E;
+        public int F;
+        public Whole G;
+        public long H;
+        public ulong I;
+        public float J;
+        public double K { get; set; }
+        public string L = "";
+        public ReadOnlyMemory<byte> M { get; set; }
+        public Vector3 N;
+        public Color32 O;
+        public Kind P;
+        public Facing Q { get; set; }
+        public List<uint> R = new List<uint>();
+        public List<Kind> S { get; set; } = new List<Kind>();
+        public Leaf T = new Leaf();
+        public List<Leaf> U = new List<Leaf>();
+        public Coins V = new Coins();
+        public List<Coins> W = new List<Coins>();
+    }
+
+    [NetworkData]
+    public class Leaf : IComparable<Leaf>
+    {
+        public uint Id;
+
+        public int CompareTo(Leaf other) => Id.CompareTo(other.Id);
+    }
+
+    [Network]
+    [Codec("net")]
+    public class Coins
+    {
+        [Network("u32")]
+        [Codec("net")]
+        public uint Count { get; set; }
+    }
+
+    [NetworkData]
+    public class OnlySome
+    {
+        public const int Max = 4;
+        public static uint Shared;
+        public readonly uint Fixed;
+
+        public uint Id { get; set; }
+
+        [NetworkIgnore]
+        public Dictionary<int, string> Cache = new Dictionary<int, string>();
+
+        [NetworkIgnore]
+        public object Tag { get; set; }
+
+        public ushort Count = 3;
+        public int Left, Right;
+
+        public int Total => Left + Right;
+
+        public int Half
+        {
+            get => Total / 2;
+            set => Left = value;
+        }
+
+        public int Seen { get; private set; }
+
+        public int Written { get; }
+
+        protected internal uint Hidden;
+
+        public bool Last;
+    }
+
+    [NetworkData]
+    public class Declared
+    {
+        [NetworkType("u16")]
+        public ushort Bits;
+
+        [NetworkType("half")]
+        public float Yaw { get; set; }
+    }
+
+    [NetworkData]
+    public class Generic<T>
+    {
+        public int Value;
+    }
+
+    [NetworkData]
+    public class Derived : Leaf
+    {
+    }
+
+    [NetworkData]
+    public abstract class Abstract
+    {
+    }
+
+    [NetworkData]
+    public static class Static
+    {
+    }
+
+    [NetworkData]
+    internal class Internal
+    {
+    }
+
+    [Network]
+    [NetworkData]
+    public class Both
+    {
+    }
+
+    [NetworkData]
+    public class NoConstructor
+    {
+        public NoConstructor(int value)
+        {
+        }
+    }
+
+    public static class Outer
+    {
+        [NetworkData]
+        public class Inner
+        {
+        }
+    }
+
+    [NetworkData]
+    public class HasNullable
+    {
+        public int? A;
+    }
+
+    [NetworkData]
+    public class HasBytes
+    {
+        public byte[] A;
+    }
+
+    [NetworkData]
+    public class HasArray
+    {
+        public int[] A;
+    }
+
+    [NetworkData]
+    public class HasDictionary
+    {
+        public Dictionary<int, int> A = new Dictionary<int, int>();
+    }
+
+    [NetworkData]
+    public class HasPair
+    {
+        public (int, int) A;
+    }
+
+    [NetworkData]
+    public class HasObject
+    {
+        public object A;
+    }
+
+    [NetworkData]
+    public class HasVectors
+    {
+        public List<Vector3> A = new List<Vector3>();
+    }
+
+    [NetworkData]
+    public class HasLists
+    {
+        public List<List<int>> A = new List<List<int>>();
+    }
+
+    [NetworkData]
+    public class HasEmptyWireType
+    {
+        [NetworkType("")]
+        public int A;
+    }
+
+    [NetworkData]
+    public class Loop
+    {
+        public Turn Next;
+    }
+
+    [NetworkData]
+    public class Turn
+    {
+        public Loop Back;
+    }
+
+    [NetworkData]
+    public class Tree
+    {
+        public uint Id;
+        public List<Tree> Children = new List<Tree>();
+    }
+}
+
+namespace Fomoxa.Unity.Tests.OtherDataTypes
+{
+    [NetworkData]
+    public class Leaf
+    {
+    }
+
+    [Network]
+    [Codec("net")]
+    public class Tree
+    {
+    }
+}
 
 namespace Fomoxa.Unity.Tests
 {
     public sealed class FomoxaDataScannerTest
     {
-        private string projectRoot;
-
-        [SetUp]
-        public void CreateProject()
+        private static IReadOnlyList<DataDeclaration> Scan(params Type[] types)
         {
-            projectRoot = Path.GetFullPath(Path.Combine("Temp", "FomoxaDataScannerTest", Guid.NewGuid().ToString("N")));
-            Directory.CreateDirectory(Path.Combine(projectRoot, "Models", "Sub"));
-        }
-
-        [TearDown]
-        public void DeleteProject()
-        {
-            Directory.Delete(projectRoot, true);
-        }
-
-        private void Write(string name, string text) => File.WriteAllText(Path.Combine(projectRoot, "Models", name), text);
-
-        private DataDeclarations Scan(out string error) => FomoxaDataScanner.Scan(projectRoot, "Models", out error);
-
-        private DataDeclarations ScanSucceeds()
-        {
-            DataDeclarations data = Scan(out string error);
+            IReadOnlyList<DataDeclaration> data = FomoxaDataScanner.Scan(types, new Type[0], out string error);
             Assert.IsNull(error);
             return data;
         }
 
         private static string Fields(DataDeclaration declaration) => string.Join(", ", declaration.Fields.Select(field => field.Name + ":" + field.WireType));
 
-        private string FieldsOf(string body)
+        private static string ErrorOf(IEnumerable<Type> models, params Type[] types)
         {
-            Write("Item.cs", "using System; using System.Collections.Generic; using UnityEngine; using Fomoxa.Networking;\nnamespace Game.Items\n{\n    [NetworkData]\n    public class Item\n    {\n" + body + "\n    }\n}\n");
-            return Fields(ScanSucceeds().Classes.Single(declaration => declaration.Model == "Item"));
-        }
-
-        private string ErrorOf(string text)
-        {
-            Write("Item.cs", text);
-            Assert.IsNull(Scan(out string error));
+            Assert.IsNull(FomoxaDataScanner.Scan(types, models, out string error));
             return error;
         }
 
         [Test]
-        public void EveryPrimitiveAndUnityTypeIsInferredInDeclarationOrder()
+        public void EveryTypeIsInferredInDeclarationOrderAcrossFieldsAndProperties()
         {
             Assert.AreEqual(
-                "A:bool, B:i8, C:u8, D:i16, E:u16, F:i32, G:u32, H:i64, I:u64, J:f32, K:f64, L:string, M:bytes, N:Vector3, O:Color32, P:Array<u32>, Q:Array<Array<string>>",
-                FieldsOf(
-                    "public bool A; public sbyte B; public byte C; public short D; public ushort E; public int F; public uint G; public long H; public ulong I;"
-                    + "public float J; public double K; public string L = \"\"; public ReadOnlyMemory<byte> M; public Vector3 N; public UnityEngine.Color32 O;"
-                    + "public List<uint> P = new List<uint>(); public System.Collections.Generic.List<List<string>> Q { get; set; } = new List<List<string>>();"));
+                "A:bool, B:i8, C:u8, D:i16, E:u16, F:i32, G:u32, H:i64, I:u64, J:f32, K:f64, L:string, M:bytes, N:Vector3, O:Color32, P:u8, Q:i32, R:Array<u32>, S:Array<u8>, T:Leaf, U:Array<Leaf>, V:Coins, W:Array<Coins>",
+                Fields(Scan(typeof(DataTypes.EveryType)).Single()));
         }
 
         [Test]
-        public void OnlyPublicWritableFieldsAndAutomaticPropertiesAreSent()
+        public void TheModelNamesNoDataClassAndNoEnumOfTheUser()
         {
-            Assert.AreEqual(
-                "Id:u32, Count:u16, Left:i32, Right:i32, Last:bool",
-                FieldsOf(@"
-        private const string Text = ""} public uint Fake; {"";
-        public const int Max = 1 < 2 ? 3 : 4;
-        public static uint Shared;
-        public readonly uint Fixed;
-        public static readonly Dictionary<int, string> Names = new Dictionary<int, string> { [1] = ""a;b"" };
-        /* public uint Commented; */
-        // public uint AlsoCommented;
-        public uint Id { get; set; }
-        [NetworkIgnore] public Dictionary<int, string> Cache = new Dictionary<int, string>();
-        [Obsolete(""x""), NetworkIgnore] public object Tag { get; set; }
-        public ushort Count = (ushort)(1 + 2);
-        public int Left, Right;
-        public int Total => Left + Right;
-        public int Half { get { return Total / 2; } set { Left = value; } }
-        public int Seen { get; private set; }
-        public int Written { get; }
-        public int this[int index] => index;
-        public event Action Changed;
-        public Item() { }
-        public Item(uint id) : this() { Id = id; }
-        public static bool operator <(Item a, Item b) => a.Id < b.Id;
-        public static bool operator >(Item a, Item b) => a.Id > b.Id;
-        public T Cast<T>(Func<Item, T> cast) where T : class { char brace = '}'; string s = $""{brace}{{ {(true ? ""}"" : ""{"")} }}""; return cast(this); }
-        public (int, int) Pair() => (Left, Right);
-        protected internal uint Hidden;
-        public class Nested { public uint Inner; }
-        #region last
-        public bool Last;
-        #endregion"));
+            string model = FomoxaDataModels.Model(Scan(typeof(DataTypes.EveryType)).Single());
+            string code = model.Substring(model.IndexOf('\n'));
+            StringAssert.Contains("public byte P { get; set; }\n", code);
+            StringAssert.Contains("public int Q { get; set; }\n", code);
+            StringAssert.Contains("public global::System.Collections.Generic.List<byte> S { get; set; } = new global::System.Collections.Generic.List<byte>();", code);
+            StringAssert.Contains("public global::FomoxaDataModels.Leaf T { get; set; } = new global::FomoxaDataModels.Leaf();", code);
+            StringAssert.Contains("public global::System.Collections.Generic.List<global::FomoxaDataModels.Leaf> U { get; set; }", code);
+            StringAssert.Contains("public global::Fomoxa.Unity.Tests.DataTypes.Coins V { get; set; }", code);
+            foreach (string name in new[] { "Kind", "Facing", "DataTypes.Leaf", "DataTypes.EveryType" })
+            {
+                StringAssert.DoesNotContain(name, code);
+            }
         }
 
         [Test]
-        public void ADeclaredWireTypeReplacesTheInferredOne()
+        public void OnlyPublicWritableFieldsAndAutomaticPropertiesAreSent() =>
+            Assert.AreEqual("Id:u32, Count:u16, Left:i32, Right:i32, Last:bool", Fields(Scan(typeof(DataTypes.OnlySome)).Single()));
+
+        [Test]
+        public void ADeclaredWireTypeReplacesTheInferredOne() =>
+            Assert.AreEqual("Bits:u16, Yaw:half", Fields(Scan(typeof(DataTypes.Declared)).Single()));
+
+        [Test]
+        public void AListOfItsOwnClassIsAllowed() =>
+            Assert.AreEqual("Id:u32, Children:Array<Tree>", Fields(Scan(typeof(DataTypes.Tree)).Single()));
+
+        [Test]
+        public void ClassesAreSortedByName() =>
+            Assert.AreEqual("Declared, Leaf, OnlySome", string.Join(", ", Scan(typeof(DataTypes.OnlySome), typeof(DataTypes.Leaf), typeof(DataTypes.Declared)).Select(declaration => declaration.Model)));
+
+        [TestCase(typeof(DataTypes.Generic<>), "the class is generic; declare it as a [Network] model instead")]
+        [TestCase(typeof(DataTypes.Derived), "the class has a base class; declare it as a [Network] model instead")]
+        [TestCase(typeof(DataTypes.Abstract), "the class is abstract; declare it as a [Network] model instead")]
+        [TestCase(typeof(DataTypes.Static), "the class is static; declare it as a [Network] model instead")]
+        [TestCase(typeof(DataTypes.Internal), "the class must be public")]
+        [TestCase(typeof(DataTypes.Outer.Inner), "the class is inside another type; move it out")]
+        [TestCase(typeof(DataTypes.Both), "the class carries [Network] too; keep one of them")]
+        [TestCase(typeof(DataTypes.NoConstructor), "the class needs a public constructor without parameters")]
+        [TestCase(typeof(DataTypes.HasNullable), "HasNullable.A has the type System.Nullable<System.Int32>: a nullable field cannot travel")]
+        [TestCase(typeof(DataTypes.HasBytes), "use ReadOnlyMemory<byte>")]
+        [TestCase(typeof(DataTypes.HasArray), "use List<T>")]
+        [TestCase(typeof(DataTypes.HasDictionary), "the only generic types that travel are List<T> and ReadOnlyMemory<byte>")]
+        [TestCase(typeof(DataTypes.HasPair), "the only generic types that travel are List<T> and ReadOnlyMemory<byte>")]
+        [TestCase(typeof(DataTypes.HasObject), "it is not a primitive, an enum, a Unity type, a [NetworkData] class or a [Network] model")]
+        [TestCase(typeof(DataTypes.HasVectors), "a list of Unity types cannot travel")]
+        [TestCase(typeof(DataTypes.HasLists), "a list of lists cannot travel")]
+        [TestCase(typeof(DataTypes.HasEmptyWireType), "[NetworkType(\"\")] is not a wire type")]
+        public void WhatCannotTravelIsAnError(Type type, string expected) => StringAssert.Contains(expected, ErrorOf(new Type[0], type));
+
+        [Test]
+        public void ClassesThatContainEachOtherAreAnError()
         {
-            Assert.AreEqual("Bits:u16, Yaw:half", FieldsOf("[NetworkType(\"u16\")] public ushort Bits; [Fomoxa.Networking.NetworkTypeAttribute(@\"half\")] public float Yaw;"));
+            string error = ErrorOf(new Type[0], typeof(DataTypes.Loop), typeof(DataTypes.Turn));
+            StringAssert.Contains("[NetworkData] Fomoxa.Unity.Tests.DataTypes.Loop contains itself through Next", error);
+            StringAssert.Contains("send a List<Turn> instead", error);
         }
 
         [Test]
-        public void ModelsAndEnumsAreFoundInEveryFileAndNamespace()
+        public void TwoClassesWithOneNameAreAnError()
         {
-            Write("Sub/Kind.cs", "namespace Game.Kinds;\n\npublic enum Kind : byte { Seed = 0, Tool = 1 }\n\npublic enum Facing { None = -1, North }\n");
-            Write("Old.cs", "using Fomoxa;\nnamespace Game.Old { [Network] [Codec(\"net\")] public class Money { [Network(\"u32\")] [Codec(\"net\")] public uint Coins { get; set; } } }\n");
-            Write("Bag.cs", "using System.Collections.Generic; using Fomoxa.Networking; namespace Game { namespace Bags { [NetworkData] public sealed class Bag { public enum Size : ushort { Small } public List<Items.Item> Items; public Old.Money Money; public Size Wide; } } }\n");
-            Assert.AreEqual("Kind:KindU8, Facing:FacingI32, Bag:Bag", FieldsOf("public Kind Kind; public Game.Kinds.Facing Facing; public global::Game.Bags.Bag Bag;"));
-
-            DataDeclarations data = ScanSucceeds();
-            Assert.AreEqual("Bag, Item", string.Join(", ", data.Classes.Select(declaration => declaration.Model)));
-            Assert.AreEqual("Game.Bags.Bag", data.Classes[0].Type);
-            Assert.AreEqual("Models/Bag.cs", data.Classes[0].Source);
-            Assert.AreEqual("Items:Array<Item>, Money:Money, Wide:SizeU16", Fields(data.Classes[0]));
-            Assert.AreEqual("Game.Kinds.Facing int i32, Game.Kinds.Kind byte u8, Game.Bags.Bag.Size ushort u16", string.Join(", ", data.Enums.Select(type => $"{type.Type} {type.IntegerType} {type.WireType}")));
-        }
-
-        [Test]
-        public void AProjectWithoutDataClassesDeclaresNothing()
-        {
-            Write("Greeting.cs", "class Broken { \"");
-            Write("AssemblyInfo.cs", "[assembly: System.CLSCompliant(false)] // NetworkData\n");
-            Assert.AreEqual(0, ScanSucceeds().Classes.Count);
-            Assert.AreEqual(0, FomoxaDataScanner.Scan(projectRoot, "NoSuchFolder", out string error).Classes.Count);
-            Assert.IsNull(error);
-        }
-
-        [TestCase("[NetworkData] public struct Item { }", "a struct cannot be network data; use a class")]
-        [TestCase("[NetworkData] public record Item { }", "a record cannot be network data; use a class")]
-        [TestCase("[NetworkData] public record struct Item(int A);", "a record struct cannot be network data; use a class")]
-        [TestCase("[NetworkData] public class Item<T> { }", "the class is generic; declare it as a [Network] model instead")]
-        [TestCase("[NetworkData] public class Item : Base { }", "the class has a base class or an interface; declare it as a [Network] model instead")]
-        [TestCase("[NetworkData] public partial class Item { }", "the class is partial")]
-        [TestCase("[NetworkData] class Item { }", "the class must be public")]
-        [TestCase("public class Outer { [NetworkData] public class Item { } }", "the class is inside another type; move it out")]
-        [TestCase("[Network, NetworkData] public class Item { }", "the class carries [Network] too; keep one of them")]
-        [TestCase("[NetworkData] public class Item { public Item(int a) { } }", "the class needs a constructor without parameters")]
-        [TestCase("[NetworkData] public class Item {\n#if UNITY_EDITOR\npublic int A;\n#endif\n}", "the body contains #if UNITY_EDITOR (line 2)")]
-        [TestCase("[NetworkData] public class Item { [NetworkIgnore]\n#if X\npublic int A;\n#endif\n}", "the body contains #if X (line 2)")]
-        [TestCase("#if X\n[NetworkData] public class Item { }\n#endif", "the class is inside #if")]
-        [TestCase("[NetworkData] public class Item { public int? A; }", "Models/Item.cs(1): [NetworkData] Item.A has the type int?: a nullable field cannot travel")]
-        [TestCase("[NetworkData] public class Item { public byte[] A; }", "use ReadOnlyMemory<byte>")]
-        [TestCase("[NetworkData] public class Item { public int[] A; }", "use List<T>")]
-        [TestCase("[NetworkData] public class Item { public Dictionary<int, int> A = new Dictionary<int, int>(); }", "the only generic types that travel are List<T> and ReadOnlyMemory<byte>")]
-        [TestCase("[NetworkData] public class Item { public (int, int) A; }", "this form of type cannot travel")]
-        [TestCase("[NetworkData] public class Item { public Missing A; }", "it is not a primitive, a Unity type, or a [NetworkData] class")]
-        [TestCase("using Id = System.UInt32; [NetworkData] public class Item { public Id A; }", "Id is a using alias in this file; write the type itself")]
-        [TestCase("[NetworkData] public class Item { public List<Vector3> A; }", "a list of enums or Unity types cannot travel")]
-        [TestCase("public enum Kind { A } [NetworkData] public class Item { public List<Kind> A; }", "a list of enums or Unity types cannot travel")]
-        [TestCase("enum Kind { A } [NetworkData] public class Item { public Kind A; }", "the enum must be public")]
-        [TestCase("namespace X { public enum Kind { A } } namespace Y { public enum Kind { A } } [NetworkData] public class Item { public Kind A; }", "several enums match Kind: X.Kind in Models/Item.cs(1) and Y.Kind in Models/Item.cs(1); write its full name")]
-        [TestCase("namespace X { public enum Kind { A } } namespace Y { public enum Kind { A } } [NetworkData] public class Item { public X.Kind A; public Y.Kind B; }", "the enums X.Kind and Y.Kind have the same name; rename one of them")]
-        [TestCase("public enum Kind : byte { A } [NetworkData] public class KindU8 { } [NetworkData] public class Item { public Kind A; }", "the class name KindU8 is the name that com.fomoxa.networking gives an enum on the wire")]
-        [TestCase("[NetworkData] public class Item { [NetworkType(Wire)] public int A; }", "[NetworkType] takes one plain string")]
-        [TestCase("[NetworkData] public class Item { public int A = 1, B = 2; }", "declare each one on its own")]
-        [TestCase("namespace A { [NetworkData] public class Item { } } namespace B { [Network] public class Item { } }", "two network classes are named Item: A.Item in Models/Item.cs(1) and B.Item in Models/Item.cs(1)")]
-        [TestCase("[NetworkData] public class Item { public int A;", "cannot read Models/Item.cs: line 1: expected a closing } for Item")]
-        [TestCase("[NetworkData] public class Item { public string A = \"x; }\n", "cannot read Models/Item.cs: line 1: the string does not end on its line")]
-        public void WhatCannotBeReadWithCertaintyIsAnError(string text, string expected)
-        {
-            StringAssert.Contains(expected, ErrorOf(text));
-        }
-
-        [Test]
-        public void AClassOutsideTheModelsFolderIsReported()
-        {
-            Write("Item.cs", "namespace Fomoxa.Unity.Tests { [NetworkData] public class Item { } }");
-            DataDeclarations data = ScanSucceeds();
-            Assert.IsNull(FomoxaDataScanner.FindOutsideModelsFolder(data, "Models", new Type[0]));
             StringAssert.Contains(
-                "[NetworkData] Fomoxa.Unity.Tests.FomoxaDataScannerTest is not in the Models Folder; move its file into Models",
-                FomoxaDataScanner.FindOutsideModelsFolder(data, "Models", new[] { typeof(FomoxaDataScannerTest) }));
+                "two network classes are named Leaf: Fomoxa.Unity.Tests.DataTypes.Leaf and Fomoxa.Unity.Tests.OtherDataTypes.Leaf",
+                ErrorOf(new Type[0], typeof(DataTypes.Leaf), typeof(OtherDataTypes.Leaf)));
+            StringAssert.Contains(
+                "two network classes are named Tree: Fomoxa.Unity.Tests.DataTypes.Tree and Fomoxa.Unity.Tests.OtherDataTypes.Tree",
+                ErrorOf(new[] { typeof(OtherDataTypes.Tree) }, typeof(DataTypes.Tree)));
+        }
+
+        [Test]
+        public void ATypeInAnAssemblyTheGeneratedCodeCannotSeeIsReported()
+        {
+            string own = typeof(DataTypes.Leaf).Assembly.GetName().Name;
+            Type[] types = { typeof(DataTypes.Leaf) };
+            Assert.IsNull(FomoxaDataScanner.FindUnreachable(types, own, new string[0], new[] { own }));
+            Assert.IsNull(FomoxaDataScanner.FindUnreachable(types, "Game.Network", new[] { own }, new[] { own, "Game.Network" }));
+            StringAssert.Contains(
+                $"[NetworkData] Fomoxa.Unity.Tests.DataTypes.Leaf uses Fomoxa.Unity.Tests.DataTypes.Leaf of the assembly {own}, which the assembly Game.Network of the Generated Folder does not reference",
+                FomoxaDataScanner.FindUnreachable(types, "Game.Network", new string[0], new[] { own, "Game.Network" }));
         }
 
         [Test]
         public void OnlyModelsThatTheCompilerMissesAndTheTextLacksCountAsRemoved()
         {
-            Write("Kept.cs", "namespace Fomoxa.Unity.Tests { [Network] public class FomoxaDataModelsTest { } }");
-            DataDeclarations data = ScanSucceeds();
+            string projectRoot = Path.GetFullPath(Path.Combine("Temp", "FomoxaDataScannerTest", Guid.NewGuid().ToString("N")));
+            Directory.CreateDirectory(Path.Combine(projectRoot, "Models"));
+            File.WriteAllText(Path.Combine(projectRoot, "Models", "Kept.cs"), "namespace Fomoxa.Unity.Tests { [Network, Codec(\"net\")]\n[NetworkChannel(\"net\", Channel.Unreliable)]\npublic class FomoxaDataModelsTest { } [Network] public class FomoxaDataScannerTests { } [NetworkData] public class FomoxaGeneratorTest { } }");
             Type[] models = { typeof(FomoxaDataModelsTest), typeof(FomoxaDataScannerTest), typeof(FomoxaGeneratorTest) };
-            string[] errors = { "x.cs(1,2): error CS0234: The type or namespace name 'FomoxaDataScannerTest' does not exist", "'FomoxaDataModelsTest'" };
-
-            CollectionAssert.AreEqual(new[] { typeof(FomoxaDataScannerTest).FullName }, FomoxaDataScanner.Removed(data, new Type[0], models, errors));
-            CollectionAssert.AreEqual(new[] { typeof(FomoxaGeneratorTest).FullName }, FomoxaDataScanner.Removed(data, new[] { typeof(FomoxaGeneratorTest) }, models, new string[0]));
+            string[] errors = { "x.cs(1,2): error CS0234: The type or namespace name 'FomoxaDataScannerTest' does not exist", "'FomoxaDataModelsTest'", "The name 'FomoxaGeneratorTestNetCodec' does not exist" };
+            try
+            {
+                CollectionAssert.AreEqual(new[] { typeof(FomoxaDataScannerTest).FullName, typeof(FomoxaGeneratorTest).FullName }, FomoxaDataScanner.RemovedModels(projectRoot, "Models", models, errors));
+                CollectionAssert.IsEmpty(FomoxaDataScanner.RemovedModels(projectRoot, "Models", models, new string[0]));
+            }
+            finally
+            {
+                Directory.Delete(projectRoot, true);
+            }
         }
 
         [TestCase("global::Game.Item", true)]

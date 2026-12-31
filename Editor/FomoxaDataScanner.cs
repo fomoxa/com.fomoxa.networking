@@ -2,293 +2,305 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
 using Fomoxa.Networking;
 using UnityEditor;
+using UnityEditor.Compilation;
+using Assembly = UnityEditor.Compilation.Assembly;
 
 namespace Fomoxa.Unity.Editor
 {
     public static class FomoxaDataScanner
     {
-        private const string Marker = "NetworkData";
+        private const string Explicit = "; declare it as a [Network] model instead";
+        private const BindingFlags DeclaredFields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
-        private static readonly Dictionary<string, string> Integers = new Dictionary<string, string>(StringComparer.Ordinal)
+        private static readonly Regex BackingField = new Regex("^<(.+)>k__BackingField$");
+
+        private static readonly Regex ModelAttribute = new Regex(@"\bNetwork(Attribute)?\s*[\],(]");
+
+        private static readonly HashSet<string> GeneratedNamespaces = new HashSet<string>(StringComparer.Ordinal)
         {
-            ["sbyte"] = "i8",
-            ["byte"] = "u8",
-            ["short"] = "i16",
-            ["ushort"] = "u16",
-            ["int"] = "i32",
-            ["uint"] = "u32",
-            ["long"] = "i64",
-            ["ulong"] = "u64",
+            FomoxaGenerator.RpcModelsNamespace,
+            FomoxaGenerator.StateModelsNamespace,
+            FomoxaGenerator.MessageModelsNamespace,
+            FomoxaDataModels.Namespace,
         };
 
-        private static readonly Dictionary<string, string> Primitives = new Dictionary<string, string>(Integers, StringComparer.Ordinal)
-        {
-            ["bool"] = "bool",
-            ["float"] = "f32",
-            ["double"] = "f64",
-            ["string"] = "string",
-        };
+        public static IReadOnlyList<Type> TypesForThisEditor() => ProjectTypes(TypeCache.GetTypesWithAttribute<NetworkDataAttribute>());
 
-        public static DataDeclarations Scan(string projectRoot, string modelsFolder, out string error)
+        public static IReadOnlyList<Type> ModelsForThisEditor() =>
+            ProjectTypes(TypeCache.GetTypesWithAttribute<NetworkAttribute>()).Where(type => !GeneratedNamespaces.Contains(type.Namespace ?? "")).ToList();
+
+        public static IReadOnlyList<DataDeclaration> Scan(IEnumerable<Type> types, IEnumerable<Type> models, out string error)
         {
-            var files = new List<DataSourceFile>();
-            string folder = Path.Combine(projectRoot, modelsFolder);
-            foreach (string path in Directory.Exists(folder)
-                ? Directory.GetFiles(folder, "*.cs", SearchOption.AllDirectories).OrderBy(path => path, StringComparer.Ordinal)
-                : Enumerable.Empty<string>())
+            List<Type> data = types.Distinct().OrderBy(type => type.Name, StringComparer.Ordinal).ThenBy(type => type.FullName, StringComparer.Ordinal).ToList();
+            var errors = new List<string>();
+            foreach (IGrouping<string, Type> same in data.Concat(models).Distinct().GroupBy(type => type.Name).Where(group => group.Count() > 1 && group.Any(data.Contains)))
             {
-                string shown = (modelsFolder.TrimEnd('/', '\\') + path.Substring(folder.TrimEnd('/', '\\').Length)).Replace('\\', '/');
-                string text = File.ReadAllText(path);
-                try
+                errors.Add($"two network classes are named {same.Key}: {string.Join(" and ", same.Select(Readable))}; the message id comes from the class name without its namespace, so rename one of them");
+            }
+
+            var declarations = new List<DataDeclaration>();
+            var nested = new Dictionary<Type, List<MemberInfo>>();
+            foreach (Type type in data)
+            {
+                string problem = TypeProblem(type);
+                if (problem != null)
                 {
-                    files.Add(DataSourceParser.Parse(shown, text));
+                    errors.Add($"[NetworkData] {Readable(type)}: {problem}");
+                    continue;
                 }
-                catch (FormatException exception) when (text.Contains(Marker))
+
+                var fields = new List<RpcField>();
+                nested[type] = new List<MemberInfo>();
+                foreach (MemberInfo member in SentMembers(type))
                 {
-                    error = $"cannot read {shown}: {exception.Message}";
-                    return null;
+                    Type memberType = TypeOf(member);
+                    string declared = member.GetCustomAttribute<NetworkTypeAttribute>(false)?.WireType;
+                    if (!TryDescribe(memberType, declared, out string wireType, out string typeName, out string memberProblem))
+                    {
+                        errors.Add($"[NetworkData] {Readable(type)}.{member.Name} has the type {FomoxaWireTypes.Readable(memberType)}: {memberProblem}");
+                        continue;
+                    }
+
+                    if (FomoxaWireTypes.IsData(memberType))
+                    {
+                        nested[type].Add(member);
+                    }
+
+                    fields.Add(new RpcField(member.Name, wireType, typeName, Initializer(memberType, typeName)));
                 }
-                catch (FormatException)
+
+                declarations.Add(new DataDeclaration(Readable(type), fields));
+            }
+
+            foreach (Type type in nested.Keys.Where(type => Contains(type, type, nested, new HashSet<Type>())))
+            {
+                errors.Add($"[NetworkData] {Readable(type)} contains itself through {string.Join(", ", nested[type].Select(member => member.Name))}, so its data never ends; send a List<{type.Name}> instead");
+            }
+
+            error = errors.Count == 0 ? null : string.Join("\n", errors);
+            return error == null ? declarations : null;
+        }
+
+        public static string FindUnreachable(IEnumerable<Type> types, string generatedFolder)
+        {
+            string generated = CompilationPipeline.GetAssemblyNameFromScriptPath(generatedFolder.TrimEnd('/', '\\') + "/" + FomoxaGenerator.AdaptersFileName);
+            Assembly[] assemblies = CompilationPipeline.GetAssemblies(AssembliesType.PlayerWithoutTestAssemblies);
+            Assembly owner = assemblies.FirstOrDefault(assembly => assembly.name == Path.GetFileNameWithoutExtension(generated ?? ""));
+            return owner == null
+                ? null
+                : FindUnreachable(types, owner.name, new HashSet<string>(owner.assemblyReferences.Select(reference => reference.name)), new HashSet<string>(assemblies.Select(assembly => assembly.name)));
+        }
+
+        public static string FindUnreachable(IEnumerable<Type> types, string generatedAssembly, ICollection<string> references, ICollection<string> projectAssemblies)
+        {
+            foreach (Type type in types)
+            {
+                foreach (Type used in new[] { type }.Concat(SentMembers(type).Select(TypeOf).Select(Leaf)))
                 {
+                    string assembly = used.Assembly.GetName().Name;
+                    if (assembly != generatedAssembly && projectAssemblies.Contains(assembly) && !references.Contains(assembly))
+                    {
+                        return $"[NetworkData] {Readable(type)} uses {Readable(used)} of the assembly {assembly}, which the assembly {generatedAssembly} of the Generated Folder does not reference; add the reference to its assembly definition, or move the type";
+                    }
                 }
             }
 
-            return Resolve(files, out error);
+            return null;
         }
 
-        public static string FindOutsideModelsFolder(DataDeclarations declarations, string modelsFolder, IEnumerable<Type> types)
+        public static IReadOnlyList<string> RemovedModels(string projectRoot, string modelsFolder, IEnumerable<Type> models, IReadOnlyList<string> compilerErrors)
         {
-            string outside = CompiledOnly(declarations, types).FirstOrDefault();
-            return outside == null
-                ? null
-                : $"[NetworkData] {outside} is not in the Models Folder; move its file into {modelsFolder}, so that the package and a console server find it";
-        }
+            List<Type> suspects = models.Where(type => compilerErrors.Any(error => error.Contains("'" + type.Name + "'") || error.Contains("'" + FomoxaUnityCodecs.CodecClass(type.Name, FomoxaGenerator.SystemCodec) + "'"))).ToList();
+            string folder = Path.Combine(projectRoot, modelsFolder);
+            if (suspects.Count == 0 || !Directory.Exists(folder))
+            {
+                return suspects.Select(Readable).ToList();
+            }
 
-        public static IReadOnlyList<string> CompiledOnly(DataDeclarations declarations, IEnumerable<Type> types)
-        {
-            var known = new HashSet<string>(declarations.Classes.Select(declaration => declaration.Type), StringComparer.Ordinal);
-            return types.Select(type => type.FullName.Replace('+', '.')).Where(type => !known.Contains(type)).OrderBy(type => type, StringComparer.Ordinal).ToList();
-        }
-
-        public static IReadOnlyList<string> Removed(DataDeclarations declarations, IEnumerable<Type> dataTypes, IEnumerable<Type> modelTypes, IReadOnlyList<string> compilerErrors)
-        {
-            var known = new HashSet<string>(declarations.ExplicitModels.Concat(declarations.Classes.Select(declaration => declaration.Type)), StringComparer.Ordinal);
-            return CompiledOnly(declarations, dataTypes)
-                .Concat(modelTypes
-                    .Where(type => compilerErrors.Any(error => error.Contains("'" + type.Name + "'")))
-                    .Select(type => type.FullName.Replace('+', '.'))
-                    .Where(type => !known.Contains(type)))
+            List<string> sources = Directory.GetFiles(folder, "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText).ToList();
+            return suspects
+                .Where(type => !sources.Any(source => DeclaresModel(source, type.Name)))
+                .Select(Readable)
                 .ToList();
+        }
+
+        private static bool DeclaresModel(string source, string name)
+        {
+            Match declaration = Regex.Match(source, @"\bclass\s+" + Regex.Escape(name) + @"\b");
+            return declaration.Success
+                && ModelAttribute.IsMatch(source.Substring(0, declaration.Index).Split('{', '}', ';').Last());
         }
 
         public static bool UsesAny(IEnumerable<RpcField> fields, IReadOnlyList<string> types) =>
             types.Count > 0 && fields.Any(field => field.TypeName.Split('<', '>', ',', ' ', '[', ']').Any(name => name.StartsWith("global::", StringComparison.Ordinal) && types.Contains(name.Substring("global::".Length))));
 
-        public static IReadOnlyList<Type> TypesForThisEditor() =>
-            TypeCache.GetTypesWithAttribute<NetworkDataAttribute>()
-                .Where(type => UnityEditor.PackageManager.PackageInfo.FindForAssembly(type.Assembly) == null)
+        private static IReadOnlyList<Type> ProjectTypes(IEnumerable<Type> types)
+        {
+            var assemblies = new HashSet<string>(CompilationPipeline.GetAssemblies(AssembliesType.PlayerWithoutTestAssemblies).Select(assembly => assembly.name));
+            return types
+                .Where(type => assemblies.Contains(type.Assembly.GetName().Name) && UnityEditor.PackageManager.PackageInfo.FindForAssembly(type.Assembly) == null)
                 .ToList();
-
-        private static DataDeclarations Resolve(IReadOnlyList<DataSourceFile> files, out string error)
-        {
-            List<DataSourceClass> classes = files.SelectMany(file => file.Classes).ToList();
-            List<DataSourceClass> data = classes.Where(type => type.IsData).ToList();
-            List<DataSourceEnum> enums = files.SelectMany(file => file.Enums).ToList();
-            var used = new SortedDictionary<string, DataEnum>(StringComparer.Ordinal);
-            var errors = new List<string>();
-            foreach (DataSourceClass type in data.Where(type => type.Problem != null))
-            {
-                errors.Add($"{type.Where}: {type.Problem}");
-            }
-
-            foreach (IGrouping<string, DataSourceClass> same in classes.GroupBy(type => type.Name).Where(group => group.Count() > 1 && group.Any(type => type.IsData)))
-            {
-                errors.Add($"two network classes are named {same.Key}: {string.Join(" and ", same.Select(type => $"{type.FullName} in {type.File.Path}({type.Line})"))}; the message id comes from the class name without its namespace, so rename one of them");
-            }
-
-            var declarations = new List<DataDeclaration>();
-            foreach (DataSourceClass type in data.Where(type => type.Problem == null).OrderBy(type => type.Name, StringComparer.Ordinal))
-            {
-                if (type.HasOtherConstructor && !type.HasParameterlessConstructor)
-                {
-                    errors.Add($"{type.Where}: the class needs a constructor without parameters, because the generated code creates instances of it");
-                }
-
-                var fields = new List<RpcField>();
-                foreach (DataSourceField field in type.Fields)
-                {
-                    string shown = string.Concat(field.Type.Select(token => token.Text));
-                    string problem = field.Problem;
-                    string wireType = problem == null ? field.DeclaredWireType ?? WireType(type, field.Type, classes, enums, used, out problem) : null;
-                    if (wireType == null)
-                    {
-                        errors.Add($"{type.File.Path}({field.Line}): [NetworkData] {type.FullName}.{field.Name} has the type {shown}: {problem}");
-                        continue;
-                    }
-
-                    fields.Add(new RpcField(field.Name, wireType, shown, null));
-                }
-
-                declarations.Add(new DataDeclaration(type.FullName, type.File.Path, fields));
-            }
-
-            foreach (string name in used.Values.Select(value => value.Name).Where(name => classes.Any(type => type.Name == name)))
-            {
-                errors.Add($"the class name {name} is the name that com.fomoxa.networking gives an enum on the wire; rename the class");
-            }
-
-            error = errors.Count == 0 ? null : string.Join("\n", errors);
-            return error == null ? new DataDeclarations(declarations, used.Values.ToList(), classes.Where(type => type.IsModel).Select(type => type.FullName).ToList()) : null;
         }
 
-        private static string WireType(DataSourceClass owner, IReadOnlyList<CSharpToken> type, IReadOnlyList<DataSourceClass> classes, IReadOnlyList<DataSourceEnum> enums, SortedDictionary<string, DataEnum> used, out string problem)
+        private static string TypeProblem(Type type)
         {
-            problem = null;
-            CSharpToken last = type[type.Count - 1];
-            if (last.Is("?"))
+            if (type.GetCustomAttribute<NetworkAttribute>(false) != null)
             {
-                problem = "a nullable field cannot travel; send a bool next to it, or mark the field [NetworkIgnore]";
-                return null;
+                return "the class carries [Network] too; keep one of them";
             }
 
-            if (last.Is("]"))
+            if (type.GetMethod("<Clone>$") != null)
             {
-                problem = type.Count == 3 && type[0].IsWord("byte") ? "use ReadOnlyMemory<byte>" : "use List<T> for a field with several elements";
-                return null;
+                return "a record cannot be network data; use a class";
             }
 
-            int open = type.ToList().FindIndex(token => token.Is("<"));
-            string name = DottedName(open < 0 ? type : type.Take(open).ToList());
-            if (name == null)
+            if (type.IsNested)
             {
-                problem = "this form of type cannot travel; mark the field [NetworkIgnore], or give it [NetworkType(\"...\")]";
-                return null;
+                return "the class is inside another type; move it out";
             }
 
-            if (owner.File.Aliases.Contains(name))
-            {
-                problem = $"{name} is a using alias in this file; write the type itself";
-                return null;
-            }
-
-            if (open >= 0)
-            {
-                List<CSharpToken> element = type.Skip(open + 1).Take(type.Count - open - 2).ToList();
-                if (name == "ReadOnlyMemory" || name == "System.ReadOnlyMemory")
-                {
-                    problem = element.Count == 1 && element[0].IsWord("byte") ? null : "only ReadOnlyMemory<byte> can travel";
-                    return problem == null ? "bytes" : null;
-                }
-
-                if (name != "List" && name != "System.Collections.Generic.List")
-                {
-                    problem = "the only generic types that travel are List<T> and ReadOnlyMemory<byte>";
-                    return null;
-                }
-
-                return ElementWireType(owner, element, classes, enums, used, out problem);
-            }
-
-            if (Primitives.TryGetValue(name, out string primitive))
-            {
-                return primitive;
-            }
-
-            if (Matches(classes, candidate => candidate.FullName, name).Count > 0)
-            {
-                return name.Substring(name.LastIndexOf('.') + 1);
-            }
-
-            List<DataSourceEnum> found = Matches(enums, candidate => candidate.FullName, name);
-            if (found.Count > 0)
-            {
-                return EnumWireType(owner, name, found, used, out problem);
-            }
-
-            string simple = name.Substring(name.LastIndexOf('.') + 1);
-            if (FomoxaUnityTypes.TryGet(simple, out FomoxaUnityType unity) && (name == simple || name == unity.FullTypeName))
-            {
-                return simple;
-            }
-
-            problem = "it is not a primitive, a Unity type, or a [NetworkData] class, a [Network] model or an enum in the Models Folder; move its declaration there, mark the field [NetworkIgnore], or give it [NetworkType(\"...\")]";
-            return null;
-        }
-
-        private static string ElementWireType(DataSourceClass owner, IReadOnlyList<CSharpToken> element, IReadOnlyList<DataSourceClass> classes, IReadOnlyList<DataSourceEnum> enums, SortedDictionary<string, DataEnum> used, out string problem)
-        {
-            string wireType = WireType(owner, element, classes, enums, new SortedDictionary<string, DataEnum>(StringComparer.Ordinal), out problem);
-            if (wireType == null)
-            {
-                return null;
-            }
-
-            string leaf = wireType;
-            while (leaf.StartsWith("Array<", StringComparison.Ordinal))
-            {
-                leaf = leaf.Substring("Array<".Length, leaf.Length - "Array<".Length - 1);
-            }
-
-            if (leaf == "bytes" || Primitives.ContainsValue(leaf) || classes.Any(type => type.Name == leaf))
-            {
-                return "Array<" + wireType + ">";
-            }
-
-            problem = "a list of enums or Unity types cannot travel; put the value in a [NetworkData] class and send a list of that class";
-            return null;
-        }
-
-        private static string EnumWireType(DataSourceClass owner, string name, List<DataSourceEnum> found, SortedDictionary<string, DataEnum> used, out string problem)
-        {
-            problem = null;
-            if (found.Count > 1)
-            {
-                problem = $"several enums match {name}: {string.Join(" and ", found.Select(candidate => $"{candidate.FullName} in {candidate.File.Path}({candidate.Line})"))}; write its full name";
-                return null;
-            }
-
-            DataSourceEnum type = found[0];
             if (!type.IsPublic)
             {
-                problem = "the enum must be public, because the generated code reads and writes it";
-                return null;
+                return "the class must be public, because the generated code reads and writes it";
             }
 
-            if (type.File.Aliases.Contains(type.Underlying) || !Integers.TryGetValue(type.Underlying, out string wireType))
+            if (type.IsGenericType)
             {
-                problem = $"the underlying type {type.Underlying} of the enum is not written as sbyte, byte, short, ushort, int, uint, long or ulong";
-                return null;
+                return "the class is generic" + Explicit;
             }
 
-            var value = new DataEnum(type.FullName, type.Underlying, wireType);
-            if (used.TryGetValue(value.Name, out DataEnum other) && other.Type != value.Type)
+            if (type.BaseType != typeof(object))
             {
-                problem = $"the enums {other.Type} and {value.Type} have the same name; rename one of them";
-                return null;
+                return "the class has a base class" + Explicit;
             }
 
-            used[value.Name] = value;
-            return value.Name;
+            if (type.IsAbstract)
+            {
+                return "the class is " + (type.IsSealed ? "static" : "abstract") + Explicit;
+            }
+
+            return type.GetConstructor(Type.EmptyTypes) == null
+                ? "the class needs a public constructor without parameters, because the generated code creates instances of it"
+                : null;
         }
 
-        private static List<T> Matches<T>(IEnumerable<T> candidates, Func<T, string> fullName, string name) =>
-            candidates.Where(candidate => fullName(candidate) == name || fullName(candidate).EndsWith("." + name, StringComparison.Ordinal)).ToList();
-
-        private static string DottedName(IReadOnlyList<CSharpToken> type)
+        private static IEnumerable<MemberInfo> SentMembers(Type type)
         {
-            int start = type.Count > 2 && type[0].IsWord("global") && type[1].Is("::") ? 2 : 0;
-            for (int index = start; index < type.Count; index++)
+            foreach (FieldInfo field in type.GetFields(DeclaredFields).OrderBy(field => field.MetadataToken))
             {
-                bool named = (index - start) % 2 == 0;
-                if (named ? type[index].Kind != CSharpTokenKind.Name : !type[index].Is("."))
+                Match backing = BackingField.Match(field.Name);
+                MemberInfo member = backing.Success ? AutomaticProperty(type, backing.Groups[1].Value) : field.IsPublic && !field.IsInitOnly ? field : null;
+                if (member != null && member.GetCustomAttribute<NetworkIgnoreAttribute>(false) == null)
                 {
-                    return null;
+                    yield return member;
                 }
             }
-
-            return (type.Count - start) % 2 == 1 ? string.Concat(type.Skip(start).Select(token => token.Text)) : null;
         }
+
+        private static MemberInfo AutomaticProperty(Type type, string name)
+        {
+            PropertyInfo property = type.GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly);
+            return property?.GetGetMethod() != null && property.GetSetMethod() != null && !IsInitOnly(property.GetSetMethod()) ? property : null;
+        }
+
+        private static bool IsInitOnly(MethodInfo setter) =>
+            setter.ReturnParameter.GetRequiredCustomModifiers().Any(modifier => modifier.Name == "IsExternalInit");
+
+        private static Type TypeOf(MemberInfo member) => member is FieldInfo field ? field.FieldType : ((PropertyInfo)member).PropertyType;
+
+        private static Type Leaf(Type type) => type.IsArray ? Leaf(type.GetElementType()) : type.IsGenericType ? Leaf(type.GetGenericArguments()[0]) : type;
+
+        private static bool TryDescribe(Type type, string declared, out string wireType, out string typeName, out string problem)
+        {
+            problem = null;
+            if (declared != null)
+            {
+                wireType = declared;
+                typeName = FomoxaWireTypes.ModelTypeName(type);
+                problem = FomoxaWireTypes.IsWireTypeText(declared) ? null : $"[NetworkType(\"{declared}\")] is not a wire type";
+                return problem == null;
+            }
+
+            wireType = null;
+            typeName = null;
+            if (type.IsEnum)
+            {
+                return TryDescribe(Enum.GetUnderlyingType(type), null, out wireType, out typeName, out problem);
+            }
+
+            if (type.IsArray)
+            {
+                problem = type == typeof(byte[]) ? "use ReadOnlyMemory<byte>" : "use List<T> for a field with several elements";
+            }
+            else if (Nullable.GetUnderlyingType(type) != null)
+            {
+                problem = "a nullable field cannot travel; send a bool next to it, or mark the field [NetworkIgnore]";
+            }
+            else if (type == typeof(ReadOnlyMemory<byte>))
+            {
+                wireType = "bytes";
+                typeName = FomoxaWireTypes.ModelTypeName(type);
+            }
+            else if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>))
+            {
+                return TryDescribeList(type.GetGenericArguments()[0], out wireType, out typeName, out problem);
+            }
+            else if (type.IsGenericType)
+            {
+                problem = type.GetGenericTypeDefinition() == typeof(ReadOnlyMemory<>) ? "only ReadOnlyMemory<byte> can travel" : "the only generic types that travel are List<T> and ReadOnlyMemory<byte>";
+            }
+            else if (!FomoxaWireTypes.TryInfer(type, false, null, out wireType, out typeName, out _))
+            {
+                problem = "it is not a primitive, an enum, a Unity type, a [NetworkData] class or a [Network] model; mark the field [NetworkIgnore], or give it [NetworkType(\"...\")]";
+            }
+
+            return problem == null;
+        }
+
+        private static bool TryDescribeList(Type element, out string wireType, out string typeName, out string problem)
+        {
+            wireType = null;
+            typeName = null;
+            if (element.IsGenericType && element.GetGenericTypeDefinition() == typeof(List<>))
+            {
+                problem = "a list of lists cannot travel; put the inner list in a [NetworkData] class and send a list of that class";
+                return false;
+            }
+
+            if (element.FullName != null && FomoxaUnityTypes.TryGetWireTypeName(element.FullName, out _))
+            {
+                problem = "a list of Unity types cannot travel; put the value in a [NetworkData] class and send a list of that class";
+                return false;
+            }
+
+            if (!TryDescribe(element, null, out string elementWireType, out string elementTypeName, out problem))
+            {
+                return false;
+            }
+
+            wireType = "Array<" + elementWireType + ">";
+            typeName = "global::System.Collections.Generic.List<" + elementTypeName + ">";
+            return true;
+        }
+
+        private static string Initializer(Type type, string typeName)
+        {
+            if (type == typeof(string))
+            {
+                return "string.Empty";
+            }
+
+            return type.IsClass && !type.IsArray && !type.IsAbstract && type.GetConstructor(Type.EmptyTypes) != null ? "new " + typeName + "()" : null;
+        }
+
+        private static bool Contains(Type root, Type type, Dictionary<Type, List<MemberInfo>> nested, HashSet<Type> seen) =>
+            nested.TryGetValue(type, out List<MemberInfo> members)
+            && members.Select(TypeOf).Any(member => member == root || (seen.Add(member) && Contains(root, member, nested, seen)));
+
+        private static string Readable(Type type) => FomoxaWireTypes.Readable(type);
     }
 }

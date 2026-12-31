@@ -170,7 +170,7 @@ namespace Fomoxa.Unity.Editor
             IReadOnlyList<StateDeclaration> states,
             IReadOnlyList<MessageDeclaration> messages,
             IReadOnlyList<string> extraSourceFolders) =>
-            Run(projectRoot, modelsFolder, generatedFolder, fomoxacPath, systemModelsSource, channels, rpcs, states, messages, DataDeclarations.None, extraSourceFolders);
+            Run(projectRoot, modelsFolder, generatedFolder, fomoxacPath, systemModelsSource, channels, rpcs, states, messages, Array.Empty<DataDeclaration>(), extraSourceFolders);
 
         public static FomoxaGenerateResult Run(
             string projectRoot,
@@ -182,7 +182,7 @@ namespace Fomoxa.Unity.Editor
             IReadOnlyList<RpcDeclaration> rpcs,
             IReadOnlyList<StateDeclaration> states,
             IReadOnlyList<MessageDeclaration> messages,
-            DataDeclarations data,
+            IReadOnlyList<DataDeclaration> data,
             IReadOnlyList<string> extraSourceFolders)
         {
             if (channels == null)
@@ -259,13 +259,13 @@ namespace Fomoxa.Unity.Editor
             }
 
             changed |= messageModelsChanged;
-            if (!FomoxaDataModels.WriteModels(projectRoot, data.Classes, out bool dataModelsChanged, out string dataError))
+            if (!FomoxaDataModels.Write(projectRoot, generatedFolder, data, out bool dataModelsChanged, out string dataError))
             {
                 return FomoxaGenerateResult.Failure(dataError);
             }
 
             changed |= dataModelsChanged;
-            IReadOnlyList<string> sourceFolders = data.Classes.Count == 0 ? extraSourceFolders : new[] { FomoxaDataModels.Folder }.Concat(extraSourceFolders).ToList();
+            IReadOnlyList<string> sourceFolders = data.Count == 0 ? extraSourceFolders : new[] { generatedFolder.TrimEnd('/', '\\') + "/" + FomoxaDataModels.Folder }.Concat(extraSourceFolders).ToList();
             changed |= WriteIfChanged(tomlPath, Toml(modelsFolder, generatedFolder, sourceFolders));
 
             if (!RunFomoxac(fomoxacPath, projectRoot, out string warnings, out string error))
@@ -280,13 +280,7 @@ namespace Fomoxa.Unity.Editor
                 return FomoxaGenerateResult.Failure($"fomoxac did not write a namespaced {Path.Combine(outputFolder, NetSchemaFileName)}");
             }
 
-            if (!FomoxaDataModels.WriteEnumCodecs(outputFolder, namespaceName, data.Enums, out bool enumCodecsChanged, out string enumError))
-            {
-                return FomoxaGenerateResult.Failure(enumError);
-            }
-
-            changed |= enumCodecsChanged;
-            if (!FomoxaUnityCodecs.Write(projectRoot, outputFolder, namespaceName, data.Enums, out bool unityCodecsChanged, out string unityWarnings, out string unityError))
+            if (!FomoxaUnityCodecs.Write(projectRoot, outputFolder, namespaceName, out bool unityCodecsChanged, out string unityWarnings, out string unityError))
             {
                 return FomoxaGenerateResult.Failure(unityError);
             }
@@ -300,7 +294,7 @@ namespace Fomoxa.Unity.Editor
                 .Concat(rpcs.Select(rpc => rpc.Model + "." + SystemCodec))
                 .Concat(states.Select(state => state.Model + "." + SystemCodec))
                 .Concat(messages.Select(message => message.Model + "." + SystemCodec))
-                .Concat(data.Classes.Select(declaration => declaration.Model + "." + SystemCodec));
+                .Concat(data.Select(declaration => declaration.Model + "." + SystemCodec));
             string missing = needed.FirstOrDefault(message => !codecs.ContainsKey(message));
             if (missing != null)
             {
@@ -308,7 +302,7 @@ namespace Fomoxa.Unity.Editor
             }
 
             var adapterFiles = new HashSet<string>(StringComparer.Ordinal);
-            foreach (GeneratedCodec codec in codecs.Values.OrderBy(codec => codec.ClassName, StringComparer.Ordinal))
+            foreach (GeneratedCodec codec in codecs.Values.Where(codec => !FomoxaDataModels.IsModel(codec.ModelType)).OrderBy(codec => codec.ClassName, StringComparer.Ordinal))
             {
                 string adapterFile = AdapterName(codec.ClassName) + ".cs";
                 adapterFiles.Add(adapterFile);
@@ -433,7 +427,7 @@ namespace Fomoxa.Unity.Editor
             + (state.Kind == StateKind.State ? $"    [NetworkChannel(\"{SystemCodec}\", Channel.ReliableOrdered)]\n" : "")
             + $"    public sealed class {state.Model}\n"
             + "    {\n"
-            + string.Join("\n", state.Fields.Select(RpcModelField))
+            + string.Join("\n", state.Fields.Select(ModelField))
             + "    }\n"
             + "}\n";
 
@@ -449,7 +443,7 @@ namespace Fomoxa.Unity.Editor
             + $"    [NetworkChannel(\"{SystemCodec}\", Channel.{message.Channel})]\n"
             + $"    public sealed class {message.Model}\n"
             + "    {\n"
-            + string.Join("\n", message.Fields.Select(RpcModelField))
+            + string.Join("\n", message.Fields.Select(ModelField))
             + "    }\n"
             + "}\n";
 
@@ -465,11 +459,11 @@ namespace Fomoxa.Unity.Editor
             + $"    [NetworkChannel(\"{SystemCodec}\", Channel.{rpc.Channel})]\n"
             + $"    public sealed class {rpc.Model}\n"
             + "    {\n"
-            + string.Join("\n", rpc.Fields.Select(RpcModelField))
+            + string.Join("\n", rpc.Fields.Select(ModelField))
             + "    }\n"
             + "}\n";
 
-        private static string RpcModelField(RpcField field) =>
+        internal static string ModelField(RpcField field) =>
             $"        [Network(\"{field.WireType}\")]\n"
             + $"        [Codec(\"{SystemCodec}\")]\n"
             + $"        public {field.TypeName} {field.Name} {{ get; set; }}{(field.Initializer == null ? "" : " = " + field.Initializer + ";")}\n";

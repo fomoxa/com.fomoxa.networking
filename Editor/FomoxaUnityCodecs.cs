@@ -21,7 +21,7 @@ namespace Fomoxa.Unity.Editor
             "bool", "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f32", "f64", "string", "bytes",
         };
 
-        public static bool Write(string projectRoot, string outputFolder, string namespaceName, IReadOnlyList<DataEnum> enums, out bool changed, out string warnings, out string error)
+        public static bool Write(string projectRoot, string outputFolder, string namespaceName, out bool changed, out string warnings, out string error)
         {
             changed = false;
             warnings = null;
@@ -39,7 +39,7 @@ namespace Fomoxa.Unity.Editor
                 return false;
             }
 
-            SortedDictionary<string, SortedSet<string>> used = UnityTypeCodecs(models, enums, out List<string> unknown, out List<string> arrays);
+            SortedDictionary<string, SortedSet<string>> used = UnityTypeCodecs(models, out List<string> unknown, out List<string> arrays);
             string folder = Path.Combine(outputFolder, Folder);
             var expected = new HashSet<string>(StringComparer.Ordinal);
             foreach (KeyValuePair<string, SortedSet<string>> type in used)
@@ -72,7 +72,7 @@ namespace Fomoxa.Unity.Editor
                 }
             }
 
-            WriteInspectSchema(Path.Combine(projectRoot, InspectSchemaPath), schema, models, used, enums);
+            WriteInspectSchema(Path.Combine(projectRoot, InspectSchemaPath), schema, models, used);
             string joined = string.Join("\n", unknown
                 .Select(field => $"the field type {field} is neither a model nor a Unity type com.fomoxa.networking knows; write its codec by hand or register it with FomoxaUnityTypes.Register")
                 .Concat(arrays.Select(field => $"the field type {field} is an array of a Unity type; fomoxac writes the element type without its namespace, so the generated code does not compile; send the elements as separate fields or as a model")));
@@ -103,7 +103,7 @@ namespace Fomoxa.Unity.Editor
             return result.ToString();
         }
 
-        private static SortedDictionary<string, SortedSet<string>> UnityTypeCodecs(Dictionary<string, object> models, IReadOnlyList<DataEnum> enums, out List<string> unknown, out List<string> arrays)
+        private static SortedDictionary<string, SortedSet<string>> UnityTypeCodecs(Dictionary<string, object> models, out List<string> unknown, out List<string> arrays)
         {
             var used = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
             var unknownTypes = new SortedSet<string>(StringComparer.Ordinal);
@@ -119,11 +119,6 @@ namespace Fomoxa.Unity.Editor
                         string spelling = FomoxaJson.AsString(FomoxaJson.AsObject(fieldValue)["type"]);
                         string leaf = LeafType(spelling);
                         if (Primitives.Contains(leaf) || models.ContainsKey(leaf))
-                        {
-                            continue;
-                        }
-
-                        if (enums.Any(type => type.Name == leaf))
                         {
                             continue;
                         }
@@ -226,9 +221,9 @@ namespace Fomoxa.Unity.Editor
             }
         }
 
-        private static void WriteInspectSchema(string path, Dictionary<string, object> schema, Dictionary<string, object> models, SortedDictionary<string, SortedSet<string>> used, IReadOnlyList<DataEnum> enums)
+        private static void WriteInspectSchema(string path, Dictionary<string, object> schema, Dictionary<string, object> models, SortedDictionary<string, SortedSet<string>> used)
         {
-            if (used.Count == 0 && enums.Count == 0)
+            if (used.Count == 0)
             {
                 if (File.Exists(path) && File.ReadAllText(path).Contains(InspectSource))
                 {
@@ -242,11 +237,6 @@ namespace Fomoxa.Unity.Editor
             {
                 FomoxaUnityTypes.TryGet(type.Key, out FomoxaUnityType layout);
                 models[type.Key] = InspectModel(type.Key, layout.Fields, type.Value);
-            }
-
-            foreach (DataEnum type in enums)
-            {
-                models[type.Name] = InspectModel(type.Name, new[] { new FomoxaUnityField("Value", type.WireType) }, new[] { FomoxaGenerator.SystemCodec });
             }
 
             FomoxaGenerator.WriteIfChanged(path, FomoxaJson.Write(schema));
