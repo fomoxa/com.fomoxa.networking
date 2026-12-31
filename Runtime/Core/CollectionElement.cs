@@ -34,6 +34,26 @@ namespace Fomoxa.Networking
         }
     }
 
+    internal sealed class EnumElement<TEnum, TNumber> : CollectionElement<TEnum>
+    {
+        private readonly CollectionElement<TNumber> number;
+        private readonly Func<TNumber, TEnum> read;
+        private readonly Func<TEnum, TNumber> write;
+
+        public EnumElement(CollectionElement<TNumber> number, Func<TNumber, TEnum> read, Func<TEnum, TNumber> write)
+        {
+            this.number = number;
+            this.read = read;
+            this.write = write;
+        }
+
+        public override uint MessageId => number.MessageId;
+
+        public override ReadOnlyMemory<byte> Encode(TEnum value) => number.Encode(write(value));
+
+        public override TEnum Decode(ReadOnlyMemory<byte> bytes) => read(number.Decode(bytes));
+    }
+
     internal sealed class ValueElement<T, TModel> : CollectionElement<T>
         where TModel : class, new()
     {

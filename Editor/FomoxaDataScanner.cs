@@ -227,11 +227,6 @@ namespace Fomoxa.Unity.Editor
 
             wireType = null;
             typeName = null;
-            if (type.IsEnum)
-            {
-                return TryDescribe(Enum.GetUnderlyingType(type), null, out wireType, out typeName, out problem);
-            }
-
             if (type.IsArray)
             {
                 problem = type == typeof(byte[]) ? "use ReadOnlyMemory<byte>" : "use List<T> for a field with several elements";

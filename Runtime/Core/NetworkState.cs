@@ -200,6 +200,13 @@ namespace Fomoxa.Networking
             Bind(set, new SetSlot<T>(behaviour, index, Checked(set, nameof(set)), ValueOf<T>(index, "elements"), onChanged));
         }
 
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public void UseEnum<TEnum, TNumber>(Func<TNumber, TEnum> read, Func<TEnum, TNumber> write)
+            where TEnum : struct, Enum
+        {
+            Protocol.Collections.AddEnum(read ?? throw new ArgumentNullException(nameof(read)), write ?? throw new ArgumentNullException(nameof(write)));
+        }
+
         private static TCollection Checked<TCollection>(TCollection collection, string name)
             where TCollection : class
         {
@@ -226,7 +233,7 @@ namespace Fomoxa.Networking
         {
             if (!Protocol.Collections.TryGetValue(out CollectionElement<T> element))
             {
-                throw new HandlerRegistrationException($"{behaviour.DeclaringType.FullName} uses {typeof(T).FullName} as the {role} of collection {index}, which is not a primitive type; a model needs its codec, and keys and set elements must be primitive");
+                throw new HandlerRegistrationException($"{behaviour.DeclaringType.FullName} uses {typeof(T).FullName} as the {role} of collection {index}, which is not a primitive type; a model needs its codec, an enum needs UseEnum before the collection, and keys and set elements must be primitive or an enum");
             }
 
             return element;

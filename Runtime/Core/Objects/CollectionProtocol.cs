@@ -72,6 +72,15 @@ namespace Fomoxa.Networking.Objects
             return false;
         }
 
+        internal void AddEnum<TEnum, TNumber>(Func<TNumber, TEnum> read, Func<TEnum, TNumber> write)
+            where TEnum : struct, Enum
+        {
+            if (!values.ContainsKey(typeof(TEnum)) && TryGetValue(out CollectionElement<TNumber> number))
+            {
+                values.Add(typeof(TEnum), new EnumElement<TEnum, TNumber>(number, read, write));
+            }
+        }
+
         private void AddValue<T, TModel>(FomoxaRegistry registry, Func<TModel, T> read, Action<TModel, T> write)
             where TModel : class, new()
         {

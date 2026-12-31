@@ -547,6 +547,90 @@ namespace Fomoxa.Networking.Standalone.Tests
         }
 
         [Test]
+        public void EnumsTravelInEveryPlaceOfACollection()
+        {
+            var received = new Kinds();
+            clientPrefabs.Register(PrefabId + 2, Fingerprint, () => new StandaloneEntity(PrefabId + 2, new EntityBehaviour[] { received }));
+            Connect();
+            var kinds = new Kinds();
+            kinds.List.Add(Weapon.Sword);
+            kinds.Names[Weapon.Bow] = "bow";
+            server.ServerManager.Spawn(new StandaloneEntity(PrefabId + 2, new EntityBehaviour[] { kinds }));
+            Run(5);
+            Assert.AreEqual(kinds.Describe(), received.Describe());
+            CollectionAssert.IsEmpty(received.Changes);
+
+            kinds.List.Add((Weapon)200);
+            kinds.List[0] = Weapon.Bow;
+            kinds.Moods.Add(Mood.Low);
+            kinds.Moods.Add(Mood.High);
+            kinds.Moods.Remove(Mood.High);
+            kinds.Names[(Weapon)77] = "unknown";
+            kinds.Places["north"] = Mood.Low;
+            Run(5);
+
+            Assert.AreEqual("list [Bow,200] moods [Low] names [Bow=bow,77=unknown] places [north=Low]", received.Describe());
+            Assert.AreEqual(kinds.Describe(), received.Describe());
+            CollectionAssert.AreEqual(
+                new[] { "list Add 1 Bow 200", "list Set 0 Sword Bow", "moods Add 0 Low", "moods Add 0 High", "moods Remove High 0", "names Add 77  unknown", "places Add north 0 Low" },
+                received.Changes);
+        }
+
+        [Test]
+        public void ACollectionOfEnumsHasTheBytesOfItsNumbers()
+        {
+            Connect();
+            CollectionProtocol protocol = null;
+            server.ServerManager.Spawn(new StandaloneEntity(PrefabId + 2, new EntityBehaviour[]
+            {
+                new Registering(state =>
+                {
+                    protocol = CollectionProtocol.From(registry);
+                    protocol.AddEnum<Weapon, byte>(number => (Weapon)number, value => (byte)value);
+                    protocol.AddEnum<Mood, int>(number => (Mood)number, value => (int)value);
+                    protocol.AddEnum<Weapon, byte>(number => Weapon.Bow, value => 0);
+                }),
+            }));
+
+            Assert.IsTrue(protocol.TryGetValue(out CollectionElement<Weapon> weapon));
+            Assert.IsTrue(protocol.TryGetValue(out CollectionElement<byte> number));
+            Assert.AreEqual(number.MessageId, weapon.MessageId);
+            CollectionAssert.AreEqual(new byte[] { 200 }, weapon.Encode((Weapon)200).ToArray());
+            Assert.AreEqual((Weapon)200, weapon.Decode(new byte[] { 200 }));
+            Assert.IsTrue(protocol.TryGetValue(out CollectionElement<Mood> mood));
+            CollectionAssert.AreEqual(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF }, mood.Encode(Mood.Low).ToArray());
+            Assert.AreEqual(Mood.Low, mood.Decode(mood.Encode(Mood.Low).ToArray()));
+        }
+
+        [Test]
+        public void AnotherUnderlyingTypeOfAnEnumIsAnInvalidSpawn()
+        {
+            clientPrefabs.Register(PrefabId + 2, Fingerprint, () => new StandaloneEntity(PrefabId + 2, new EntityBehaviour[] { new Registering(state =>
+            {
+                state.UseEnum<Mood, int>(number => (Mood)number, value => (int)value);
+                state.Use(4, new NetworkList<Mood>());
+            }) }));
+            Connect();
+
+            server.ServerManager.Spawn(new StandaloneEntity(PrefabId + 2, new EntityBehaviour[] { new Registering(state =>
+            {
+                state.UseEnum<Weapon, byte>(number => (Weapon)number, value => (byte)value);
+                state.Use(4, new NetworkList<Weapon>());
+            }) }));
+            Run(5);
+
+            Assert.AreEqual(ObjectMismatchKind.InvalidSpawn, mismatches.Single().Kind);
+        }
+
+        [Test]
+        public void AnEnumThatIsNotDeclaredIsRefusedAtRegistration()
+        {
+            Connect();
+            var error = Assert.Throws<HandlerRegistrationException>(() => server.ServerManager.Spawn(new StandaloneEntity(PrefabId + 2, new EntityBehaviour[] { new Registering(state => state.Use(4, new NetworkList<Weapon>())) })));
+            StringAssert.Contains("an enum needs UseEnum before the collection", error.Message);
+        }
+
+        [Test]
         public void TheStateOfABehaviourReachesTheClientBeforeItsCollections()
         {
             var order = new List<string>();
@@ -723,6 +807,44 @@ namespace Fomoxa.Networking.Standalone.Tests
                 state.Use(2, Items, ObjectOwnerChangeNetAdapter.Instance, (operation, index, oldItem, newItem) => Changes.Add($"items {operation} {index} {Text(oldItem)} {Text(newItem)}"));
                 state.Use(0, Scores, (operation, key, oldValue, newValue) => Changes.Add($"scores {operation} {key} {oldValue} {newValue}"));
                 state.Use(7, Slots, ObjectOwnerChangeNetAdapter.Instance, (operation, key, oldValue, newValue) => Changes.Add($"slots {operation} {key} {Text(oldValue)} {Text(newValue)}"));
+            }
+        }
+
+        private enum Weapon : byte
+        {
+            Bow = 0,
+            Sword = 1,
+        }
+
+        private enum Mood
+        {
+            Low = -1,
+            High = 2,
+        }
+
+        private sealed class Kinds : EntityBehaviour
+        {
+            public NetworkList<Weapon> List { get; } = new NetworkList<Weapon>();
+
+            public NetworkSet<Mood> Moods { get; } = new NetworkSet<Mood>();
+
+            public NetworkDictionary<Weapon, string> Names { get; } = new NetworkDictionary<Weapon, string>();
+
+            public NetworkDictionary<string, Mood> Places { get; } = new NetworkDictionary<string, Mood>();
+
+            public List<string> Changes { get; } = new List<string>();
+
+            public string Describe() =>
+                $"list [{string.Join(",", List)}] moods [{string.Join(",", Moods.OrderBy(mood => mood))}] names [{string.Join(",", Names.OrderBy(entry => entry.Key).Select(entry => $"{entry.Key}={entry.Value}"))}] places [{string.Join(",", Places.Select(entry => $"{entry.Key}={entry.Value}"))}]";
+
+            protected override void OnRegisterState(NetworkState state)
+            {
+                state.UseEnum<Weapon, byte>(number => (Weapon)number, value => (byte)value);
+                state.UseEnum<Mood, int>(number => (Mood)number, value => (int)value);
+                state.Use(0, List, (operation, index, oldItem, newItem) => Changes.Add($"list {operation} {index} {oldItem} {newItem}"));
+                state.Use(1, Moods, (operation, oldItem, newItem) => Changes.Add($"moods {operation} {oldItem} {newItem}"));
+                state.Use(2, Names, (operation, key, oldValue, newValue) => Changes.Add($"names {operation} {key} {oldValue} {newValue}"));
+                state.Use(3, Places, (operation, key, oldValue, newValue) => Changes.Add($"places {operation} {key} {oldValue} {newValue}"));
             }
         }
 

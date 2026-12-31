@@ -27,6 +27,11 @@ namespace Fomoxa.Unity.Editor
 
         public static bool TryInfer(Type type, bool declared, string declaredWireType, out string wireType, out string typeName, out string initializer)
         {
+            if (type.IsEnum && !declared)
+            {
+                type = Enum.GetUnderlyingType(type);
+            }
+
             bool isPrimitive = Primitives.TryGetValue(type, out (string WireType, string TypeName) primitive);
             typeName = isPrimitive ? primitive.TypeName : ModelTypeName(type);
             initializer = type == typeof(string)

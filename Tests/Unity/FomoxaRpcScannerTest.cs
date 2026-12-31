@@ -218,6 +218,29 @@ namespace Fomoxa.Unity.Tests
                 fire.Fields.Select(field => field.Initializer));
         }
 
+        private enum Grip : byte
+        {
+            Loose = 0,
+        }
+
+        private sealed partial class Hand : NetworkBehaviour
+        {
+            [ServerRpc]
+            private void Hold(ulong peerId, Grip grip, DayOfWeek day)
+            {
+            }
+        }
+
+        [Test]
+        public void AnEnumParameterIsANumberInTheModel()
+        {
+            RpcDeclaration hold = Single(typeof(Hand), "Hold");
+
+            Assert.AreEqual(new[] { "u8", "i32" }, hold.Fields.Select(field => field.WireType));
+            Assert.AreEqual(new[] { "byte", "int" }, hold.Fields.Select(field => field.TypeName));
+            StringAssert.DoesNotContain("DayOfWeek", FomoxaGenerator.RpcModel(hold));
+        }
+
         [Test]
         public void NetworkTypeOverridesTheWireTypeAndChannelAndModelComeFromTheAttribute()
         {
