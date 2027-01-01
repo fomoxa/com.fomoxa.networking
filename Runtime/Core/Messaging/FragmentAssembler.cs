@@ -2,7 +2,7 @@ using System;
 
 namespace Fomoxa.Networking.Messaging
 {
-    public sealed class FragmentAssembler
+    internal sealed class FragmentAssembler
     {
         private byte[] buffer;
         private int filled;

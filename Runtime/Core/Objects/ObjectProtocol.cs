@@ -3,7 +3,7 @@ using Fomoxa.Networking.Messaging;
 
 namespace Fomoxa.Networking.Objects
 {
-    public sealed class ObjectProtocol
+    internal sealed class ObjectProtocol
     {
         public ObjectProtocol(
             IMessageCodec<LocalPeer> localPeerCodec,

@@ -248,7 +248,7 @@ namespace BundleFixture
             return channels;
         }
 
-        public static ObjectProtocol Protocol(MessageChannels channels) =>
+        internal static ObjectProtocol Protocol(MessageChannels channels) =>
             new ObjectProtocol(
                 LocalPeerNetAdapter.Instance,
                 ObjectSpawnNetAdapter.Instance,
@@ -263,19 +263,19 @@ namespace BundleFixture
                 OwnershipAnswerNetAdapter.Instance,
                 channels);
 
-        public static StateProtocol StateProtocol(MessageChannels channels) =>
+        internal static StateProtocol StateProtocol(MessageChannels channels) =>
             new StateProtocol(StateDeltaNetAdapter.Instance, StateResyncNetAdapter.Instance, AnimatorStateNetAdapter.Instance, AnimatorAuthorityNetAdapter.Instance, CollectionProtocol.From(Registry()), channels);
 
-        public static SceneProtocol SceneProtocol(MessageChannels channels) =>
+        internal static SceneProtocol SceneProtocol(MessageChannels channels) =>
             new SceneProtocol(SceneLoadNetAdapter.Instance, SceneUnloadNetAdapter.Instance, SceneLoadedNetAdapter.Instance, channels);
 
-        public static TransformProtocol TransformProtocol(MessageChannels channels) =>
+        internal static TransformProtocol TransformProtocol(MessageChannels channels) =>
             new TransformProtocol(TransformFrameNetAdapter.Instance, TransformSettleNetAdapter.Instance, TransformAuthorityNetAdapter.Instance, channels);
 
-        public static ClockProtocol ClockProtocol() =>
+        internal static ClockProtocol ClockProtocol() =>
             new ClockProtocol(TickPingNetAdapter.Instance, TickPongNetAdapter.Instance);
 
-        public static InputProtocol InputProtocol() =>
+        internal static InputProtocol InputProtocol() =>
             new InputProtocol(InputFramesNetAdapter.Instance, ReconcileStateNetAdapter.Instance);
 
         public static byte[] Spawn(uint objectId, uint prefabId, ulong ownerId, byte mask = 0, params float[] values)

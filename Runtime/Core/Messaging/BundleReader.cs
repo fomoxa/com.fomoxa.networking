@@ -2,7 +2,7 @@ using System;
 
 namespace Fomoxa.Networking.Messaging
 {
-    public sealed class BundleReader
+    internal sealed class BundleReader
     {
         private readonly BundleFormat format;
         private MessageBundle bundle = new MessageBundle();

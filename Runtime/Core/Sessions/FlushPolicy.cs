@@ -2,7 +2,7 @@ using Fomoxa.Net;
 
 namespace Fomoxa.Networking.Sessions
 {
-    public static class FlushPolicy
+    internal static class FlushPolicy
     {
         public static StopReason ToStopReason(DisconnectReason reason)
         {

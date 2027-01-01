@@ -4,7 +4,7 @@ using Fomoxa.Networking.Messaging;
 
 namespace Fomoxa.Networking.Objects
 {
-    public sealed class CollectionProtocol
+    internal sealed class CollectionProtocol
     {
         private readonly Dictionary<Type, object> values = new Dictionary<Type, object>();
 

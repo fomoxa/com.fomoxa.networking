@@ -5,7 +5,7 @@ using Fomoxa.Networking.Sessions;
 
 namespace Fomoxa.Networking.Timing
 {
-    public sealed class ClientClock
+    internal sealed class ClientClock
     {
         public const int StartupPings = 3;
 

@@ -3,7 +3,7 @@ using Fomoxa.Networking.Messaging;
 
 namespace Fomoxa.Networking.Objects
 {
-    public sealed class StateProtocol
+    internal sealed class StateProtocol
     {
         public StateProtocol(IMessageCodec<StateDelta> deltaCodec, IMessageCodec<StateResync> resyncCodec, IMessageCodec<AnimatorState> animatorCodec, IMessageCodec<AnimatorAuthority> animatorAuthorityCodec, CollectionProtocol collections, MessageChannels channels)
         {

@@ -2,7 +2,7 @@ using System;
 
 namespace Fomoxa.Networking.Messaging
 {
-    public static class ZeroRuns
+    internal static class ZeroRuns
     {
         public const int MaxRun = byte.MaxValue;
 

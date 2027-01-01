@@ -5,7 +5,7 @@ using Fomoxa.Networking.Sessions;
 
 namespace Fomoxa.Networking.Timing
 {
-    public sealed class ServerClock
+    internal sealed class ServerClock
     {
         private readonly ServerSession session;
         private readonly ClockProtocol protocol;

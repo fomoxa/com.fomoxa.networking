@@ -10,7 +10,7 @@ namespace Fomoxa.Networking.Sessions
 {
     internal delegate bool PeerStartHandler(ulong peerId, out uint failedMessageId, out Exception exception);
 
-    public sealed class ServerSession
+    internal sealed class ServerSession
     {
         private readonly Schema schema;
         private readonly SessionConfig config;

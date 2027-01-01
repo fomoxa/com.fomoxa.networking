@@ -1,6 +1,6 @@
 namespace Fomoxa.Networking
 {
-    public enum AnimatorParameterKind
+    internal enum AnimatorParameterKind
     {
         Float = 1,
         Integer = 2,

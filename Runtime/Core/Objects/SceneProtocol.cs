@@ -3,7 +3,7 @@ using Fomoxa.Networking.Messaging;
 
 namespace Fomoxa.Networking.Objects
 {
-    public sealed class SceneProtocol
+    internal sealed class SceneProtocol
     {
         public SceneProtocol(IMessageCodec<SceneLoad> loadCodec, IMessageCodec<SceneUnload> unloadCodec, IMessageCodec<SceneLoaded> loadedCodec, MessageChannels channels)
         {

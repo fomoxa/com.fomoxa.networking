@@ -2,7 +2,7 @@ using System;
 
 namespace Fomoxa.Networking.Messaging
 {
-    public enum OutgoingKind
+    internal enum OutgoingKind
     {
         Queued,
         Ack,
@@ -12,7 +12,7 @@ namespace Fomoxa.Networking.Messaging
         ReliableFrame,
     }
 
-    public readonly struct OutgoingEntry
+    internal readonly struct OutgoingEntry
     {
         private OutgoingEntry(OutgoingKind kind, uint messageId, ReadOnlyMemory<byte> data, int inFlightIndex, int splitEnd, int queueIndex = -1, int memberStart = 0, int memberCount = 0)
         {

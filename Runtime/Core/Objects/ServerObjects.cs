@@ -6,7 +6,7 @@ using Fomoxa.Networking.Simulation;
 
 namespace Fomoxa.Networking.Objects
 {
-    public sealed class ServerObjects
+    internal sealed class ServerObjects
     {
         private readonly ServerSession session;
         private readonly ObjectProtocol protocol;

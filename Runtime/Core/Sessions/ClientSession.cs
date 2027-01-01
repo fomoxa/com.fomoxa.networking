@@ -8,7 +8,7 @@ using Fomoxa.Networking.Transports;
 
 namespace Fomoxa.Networking.Sessions
 {
-    public sealed class ClientSession
+    internal sealed class ClientSession
     {
         private const int LeaveAttempts = 3;
 

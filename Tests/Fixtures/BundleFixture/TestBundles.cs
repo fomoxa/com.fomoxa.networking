@@ -9,7 +9,7 @@ namespace BundleFixture
         public static BundleFormat Format(int frameBudget = FomoxaWire.MaxDataFrameSize) =>
             new BundleFormat(MessageBundleNetAdapter.Instance, frameBudget);
 
-        public static SessionProtocol Protocol(MessageChannels channels = null, int frameBudget = FomoxaWire.MaxDataFrameSize)
+        internal static SessionProtocol Protocol(MessageChannels channels = null, int frameBudget = FomoxaWire.MaxDataFrameSize)
         {
             channels ??= new MessageChannels();
             channels.Set(FragmentStartId, Channel.ReliableOrdered);

@@ -5,14 +5,14 @@ using Fomoxa.Networking.Transports;
 
 namespace Fomoxa.Networking.Sessions
 {
-    public sealed class ReconnectPolicy
+    internal sealed class ReconnectPolicy
     {
         public int MaxRetries { get; set; } = -1;
 
         public TimeSpan Interval { get; set; } = TimeSpan.FromSeconds(0.5);
     }
 
-    public sealed class ClientReconnector
+    internal sealed class ClientReconnector
     {
         private readonly ClientSession session;
         private readonly ReconnectPolicy policy;

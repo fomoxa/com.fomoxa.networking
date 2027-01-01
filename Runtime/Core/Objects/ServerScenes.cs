@@ -5,7 +5,7 @@ using Fomoxa.Networking.Sessions;
 
 namespace Fomoxa.Networking.Objects
 {
-    public sealed class ServerScenes
+    internal sealed class ServerScenes
     {
         private readonly ServerObjects objects;
         private readonly ServerSession session;

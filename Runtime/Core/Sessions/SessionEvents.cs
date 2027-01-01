@@ -158,7 +158,7 @@ namespace Fomoxa.Networking.Sessions
         public bool Disconnect { get; set; } = true;
     }
 
-    public sealed class SessionLimits
+    internal sealed class SessionLimits
     {
         public int MessageCapacity { get; set; } = 1024;
 

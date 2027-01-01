@@ -4,7 +4,7 @@ using Fomoxa.Networking.Objects;
 
 namespace Fomoxa.Networking.Messaging
 {
-    public sealed class ObjectFraming
+    internal sealed class ObjectFraming
     {
         public const ushort VariableBodyLength = ushort.MaxValue;
         public const int FrameHeaderLength = sizeof(uint) + sizeof(ushort) + sizeof(uint);

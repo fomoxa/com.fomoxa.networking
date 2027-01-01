@@ -3,7 +3,7 @@ using Fomoxa.Networking.Objects;
 
 namespace Fomoxa.Networking.Messaging
 {
-    public sealed class SessionProtocol
+    internal sealed class SessionProtocol
     {
         private ObjectFraming objects;
 

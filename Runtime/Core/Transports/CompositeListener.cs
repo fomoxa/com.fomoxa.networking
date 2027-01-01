@@ -5,7 +5,7 @@ using Fomoxa.Net.Transports;
 
 namespace Fomoxa.Networking.Transports
 {
-    public sealed class CompositeListener : IListenerTransport
+    internal sealed class CompositeListener : IListenerTransport
     {
         private readonly IListenerTransport[] listeners;
         private readonly int[] budgets;

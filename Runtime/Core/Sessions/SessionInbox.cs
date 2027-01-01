@@ -5,7 +5,7 @@ using Fomoxa.Networking.Messaging;
 
 namespace Fomoxa.Networking.Sessions
 {
-    public sealed class SessionInbox
+    internal sealed class SessionInbox
     {
         private readonly SessionProtocol protocol;
         private readonly MessageDispatcher dispatcher;

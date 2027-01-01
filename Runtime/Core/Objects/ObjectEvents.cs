@@ -122,14 +122,14 @@ namespace Fomoxa.Networking.Objects
         public ushort NestedIndex { get; }
     }
 
-    public interface IObjectSpawner
+    internal interface IObjectSpawner
     {
         SpawnResult Spawn(in SpawnedObject spawned);
 
         void Despawn(uint objectId);
     }
 
-    public readonly struct ObjectOwnerChangedArgs
+    internal readonly struct ObjectOwnerChangedArgs
     {
         public ObjectOwnerChangedArgs(uint objectId, ulong previousOwnerId, ulong ownerId)
         {
@@ -145,7 +145,7 @@ namespace Fomoxa.Networking.Objects
         public ulong OwnerId { get; }
     }
 
-    public readonly struct ObjectSceneMovedArgs
+    internal readonly struct ObjectSceneMovedArgs
     {
         public ObjectSceneMovedArgs(uint objectId, NetworkScene previousScene, NetworkScene scene, uint tick)
         {
@@ -164,7 +164,7 @@ namespace Fomoxa.Networking.Objects
         public uint Tick { get; }
     }
 
-    public readonly struct ObjectParentChangedArgs
+    internal readonly struct ObjectParentChangedArgs
     {
         public ObjectParentChangedArgs(uint objectId, uint previousParentId, uint parentId, uint tick)
         {
@@ -183,7 +183,7 @@ namespace Fomoxa.Networking.Objects
         public uint Tick { get; }
     }
 
-    public readonly struct ObserverAddedArgs
+    internal readonly struct ObserverAddedArgs
     {
         public ObserverAddedArgs(uint objectId, ulong peerId)
         {

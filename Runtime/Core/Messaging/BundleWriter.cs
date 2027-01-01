@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Fomoxa.Networking.Messaging
 {
-    public sealed class BundleWriter
+    internal sealed class BundleWriter
     {
         private readonly BundleFormat format;
         private readonly MessageBundle bundle = new MessageBundle();

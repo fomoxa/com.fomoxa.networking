@@ -2,7 +2,7 @@ using System;
 
 namespace Fomoxa.Networking.Timing
 {
-    public sealed class ClockEstimator
+    internal sealed class ClockEstimator
     {
         public const double SpeedAdjustPerTick = 0.05;
         public const int OutlierFactor = 2;

@@ -3,7 +3,7 @@ using Fomoxa.Networking.Messaging;
 
 namespace Fomoxa.Networking.Prediction
 {
-    public sealed class InputProtocol
+    internal sealed class InputProtocol
     {
         public InputProtocol(IMessageCodec<InputFrames> framesCodec, IMessageCodec<ReconcileState> reconcileCodec)
         {

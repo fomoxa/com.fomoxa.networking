@@ -3,7 +3,7 @@ using Fomoxa.Networking.Messaging;
 
 namespace Fomoxa.Networking.Objects
 {
-    public sealed class TransformProtocol
+    internal sealed class TransformProtocol
     {
         public TransformProtocol(IMessageCodec<TransformFrame> frameCodec, IMessageCodec<TransformSettle> settleCodec, IMessageCodec<TransformAuthority> authorityCodec, MessageChannels channels)
         {

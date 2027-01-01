@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Fomoxa.Networking.Objects
 {
-    public readonly struct ObjectRow
+    internal readonly struct ObjectRow
     {
         public ObjectRow(uint objectId, uint prefabId, ulong ownerId)
             : this(objectId, prefabId, 0, ownerId)
@@ -57,7 +57,7 @@ namespace Fomoxa.Networking.Objects
             new ObjectRow(ObjectId, PrefabId, SceneObjectId, ownerId, scene, parentId, IsNested, NestedIndex);
     }
 
-    public sealed class ObjectTable
+    internal sealed class ObjectTable
     {
         private readonly Dictionary<uint, LinkedListNode<ObjectRow>> index = new Dictionary<uint, LinkedListNode<ObjectRow>>();
         private readonly LinkedList<ObjectRow> spawnOrder = new LinkedList<ObjectRow>();

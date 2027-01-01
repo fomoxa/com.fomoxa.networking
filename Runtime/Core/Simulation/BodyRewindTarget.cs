@@ -3,7 +3,7 @@ using System.Numerics;
 
 namespace Fomoxa.Networking.Simulation
 {
-    public sealed class BodyRewindTarget : IRewindTarget
+    internal sealed class BodyRewindTarget : IRewindTarget
     {
         private readonly PhysicsBody body;
 

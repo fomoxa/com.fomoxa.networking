@@ -3,7 +3,7 @@ using System.Buffers.Binary;
 
 namespace Fomoxa.Networking.Messaging
 {
-    public static class SeqHeader
+    internal static class SeqHeader
     {
         public const int Length = 2;
 

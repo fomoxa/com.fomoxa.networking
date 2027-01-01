@@ -23,7 +23,7 @@ namespace Fomoxa.Networking.Prediction
         public byte BehaviourIndex { get; }
     }
 
-    public sealed class ServerInputs
+    internal sealed class ServerInputs
     {
         private readonly ServerObjects objects;
         private readonly InputProtocol protocol;

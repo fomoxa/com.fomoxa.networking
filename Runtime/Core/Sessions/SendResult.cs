@@ -14,7 +14,7 @@ namespace Fomoxa.Networking.Sessions
         TooLargeForReassembly,
     }
 
-    public static class SendResults
+    internal static class SendResults
     {
         public static SendResult From(EnqueueResult result)
         {

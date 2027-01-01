@@ -7,7 +7,7 @@ using Fomoxa.Networking.Messaging;
 
 namespace Fomoxa.Networking.Sessions
 {
-    public sealed class SessionOutbox
+    internal sealed class SessionOutbox
     {
         private readonly OutgoingQueue queue;
         private readonly SessionProtocol protocol;

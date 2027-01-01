@@ -3,7 +3,7 @@ using Fomoxa.Networking.Messaging;
 
 namespace Fomoxa.Networking.Timing
 {
-    public sealed class ClockProtocol
+    internal sealed class ClockProtocol
     {
         public const short NoInputLead = short.MinValue;
 

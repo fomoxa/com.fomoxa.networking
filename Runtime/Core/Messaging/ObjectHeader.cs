@@ -3,7 +3,7 @@ using System.Buffers.Binary;
 
 namespace Fomoxa.Networking.Messaging
 {
-    public static class ObjectHeader
+    internal static class ObjectHeader
     {
         public const int UnreliableLength = 5;
 

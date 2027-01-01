@@ -2,7 +2,7 @@ using System;
 
 namespace Fomoxa.Networking.Timing
 {
-    public sealed class ClockSettings
+    internal sealed class ClockSettings
     {
         private TimeSpan pingInterval = TimeSpan.FromSeconds(1);
         private int inputBuffer = 2;

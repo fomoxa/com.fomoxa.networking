@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Fomoxa.Networking.Messaging
 {
-    public enum ReliableVerdict
+    internal enum ReliableVerdict
     {
         Deliver,
         Buffer,
@@ -11,7 +11,7 @@ namespace Fomoxa.Networking.Messaging
         OutOfWindow,
     }
 
-    public sealed class ReliableChannel
+    internal sealed class ReliableChannel
     {
         public const int MaxWindow = 16384;
         public const int AckMaskBits = 32;

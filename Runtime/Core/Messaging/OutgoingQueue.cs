@@ -4,9 +4,9 @@ using Fomoxa.Net;
 
 namespace Fomoxa.Networking.Messaging
 {
-    public delegate SendStatus MessageSender(uint messageId, ReadOnlySpan<byte> payload);
+    internal delegate SendStatus MessageSender(uint messageId, ReadOnlySpan<byte> payload);
 
-    public enum EnqueueResult
+    internal enum EnqueueResult
     {
         Queued,
         Full,
@@ -16,7 +16,7 @@ namespace Fomoxa.Networking.Messaging
         TooLargeForReassembly,
     }
 
-    public readonly struct QueuedMessage
+    internal readonly struct QueuedMessage
     {
         public QueuedMessage(uint messageId, byte[] payload)
             : this(messageId, payload, false)
@@ -37,7 +37,7 @@ namespace Fomoxa.Networking.Messaging
         public byte[] Payload { get; }
     }
 
-    public sealed class OutgoingQueue
+    internal sealed class OutgoingQueue
     {
         private readonly Queue<QueuedMessage> pending = new Queue<QueuedMessage>();
         private readonly int capacity;

@@ -5,7 +5,7 @@ using Fomoxa.Networking.Messaging;
 
 namespace Fomoxa.Networking.Objects
 {
-    public readonly struct SpawnData
+    internal readonly struct SpawnData
     {
         public SpawnData(uint prefabFingerprint, Vector3 position, Quaternion rotation, Vector3 scale, IReadOnlyList<ReadOnlyMemory<byte>> states = null)
             : this(prefabFingerprint, position, rotation, scale, states, null)
@@ -35,9 +35,9 @@ namespace Fomoxa.Networking.Objects
         public IReadOnlyList<ReadOnlyMemory<byte>> Collections { get; }
     }
 
-    public delegate SpawnData SpawnSource(uint objectId);
+    internal delegate SpawnData SpawnSource(uint objectId);
 
-    public static class SpawnTransform
+    internal static class SpawnTransform
     {
         public const byte PositionBit = 1;
         public const byte RotationBit = 2;
