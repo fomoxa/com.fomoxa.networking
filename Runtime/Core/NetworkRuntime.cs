@@ -132,6 +132,13 @@ namespace Fomoxa.Networking
             }
         }
 
+        public static bool IsCompatible(string coreVersion, string builtFor)
+        {
+            System.Version core = System.Version.Parse(coreVersion);
+            System.Version needed = System.Version.Parse(builtFor);
+            return core.Major == needed.Major && core.Minor == needed.Minor && core.Build >= needed.Build;
+        }
+
         public ServerManager ServerManager { get; }
 
         public ClientManager ClientManager { get; }

@@ -139,6 +139,16 @@ namespace Fomoxa.Networking.Tests
             Assert.AreEqual(version.Groups[1].Value, NetworkRuntime.Version);
         }
 
+        [TestCase("0.14.0", "0.14.0", true)]
+        [TestCase("0.14.10", "0.14.9", true)]
+        [TestCase("0.14.1", "0.14.2", false)]
+        [TestCase("0.15.0", "0.14.0", false)]
+        [TestCase("1.14.0", "0.14.0", false)]
+        public void APackageWorksWithTheCoreItWasBuiltForAndItsLaterPatches(string core, string builtFor, bool works)
+        {
+            Assert.AreEqual(works, NetworkRuntime.IsCompatible(core, builtFor));
+        }
+
         private static string PackageManifestPath([CallerFilePath] string testFile = "") =>
             Path.Combine(Path.GetDirectoryName(testFile), "..", "..", "package.json");
 
