@@ -119,9 +119,13 @@ The documentation is in [fomoxa/unity-docs](https://github.com/fomoxa/unity-docs
 - [Concepts](https://github.com/fomoxa/unity-docs/blob/main/concepts/architecture.md)
 - [Console server](https://github.com/fomoxa/unity-docs/blob/main/console-server/overview.md)
 - [Example: Red Runner offline to online](https://github.com/fomoxa/unity-docs/blob/main/examples/redrunner/README.md)
-- [Example: a game on a Kubernetes cluster with Agones and Nakama](https://github.com/fomoxa/unity-docs/blob/main/examples/infra-demo/README.md)
+- [Example: a game on a Kubernetes cluster with Agones and Postgres](https://github.com/fomoxa/unity-docs/blob/main/examples/infra-demo/README.md)
 - [API reference](https://github.com/fomoxa/unity-docs/blob/main/reference/api.md)
 - [Troubleshooting](https://github.com/fomoxa/unity-docs/blob/main/getting-started/troubleshooting.md)
+
+## Getting help
+
+Ask questions and suggest features in the Fomoxa [Discussions](https://github.com/fomoxa/community/discussions). Report bugs in [the issues of this repository](https://github.com/fomoxa/com.fomoxa.networking/issues); the form asks for the versions and the steps that are needed to find the cause. The [troubleshooting page](https://github.com/fomoxa/unity-docs/blob/main/getting-started/troubleshooting.md) covers common errors.
 
 ## Physics and console servers
 

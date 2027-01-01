@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Questions and ideas
+    url: https://github.com/fomoxa/community/discussions
+    about: Ask for help or suggest a feature in the Discussions of Fomoxa
   - name: Troubleshooting
     url: https://fomoxa.gitbook.io/unity-docs/get-started/troubleshooting
     about: Error messages of the package and what to do about them
